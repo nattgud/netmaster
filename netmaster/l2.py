@@ -1,6 +1,7 @@
-"""Layer 2 access via scapy + Npcap: ARP scans, passive listening and DHCP probes.
+"""Layer 2 access: ARP scans, passive listening and DHCP probes. Windows uses scapy + Npcap (this file), Linux
+plain packet sockets (l2_linux.py).
 
-All of this is optional. Without Npcap the app falls back to the Windows ARP table.
+All of this is optional. Without it the app falls back to the ARP table of the operating system.
 """
 from __future__ import annotations
 
@@ -10,6 +11,15 @@ import threading
 import time
 
 log = logging.getLogger("netmaster.l2")
+
+
+def make_l2():
+    """The right implementation for this computer."""
+    import sys
+    if sys.platform.startswith("linux"):
+        from .l2_linux import L2Linux
+        return L2Linux()
+    return L2()
 
 
 def norm_mac(mac: str) -> str:
@@ -80,9 +90,20 @@ class L2:
             pkts = sn.stop() or []
         return [parse_dhcp(p) for p in pkts]
 
-    # --- passiv avlyssning ---
-    def start_sniffer(self, on_packet) -> None:
-        from scapy.all import AsyncSniffer
+    # --- passive listening ---
+    def start_sniffer(self, on_arp, on_dhcp) -> None:
+        """on_arp(ip, mac) for every ARP reply, on_dhcp(message) for every DHCP reply. Called from a thread."""
+        from scapy.all import ARP, BOOTP, AsyncSniffer
+
+        def on_packet(p) -> None:
+            try:
+                if p.haslayer(ARP):
+                    if p[ARP].op == 2:  # is-at (replies and gratuitous)
+                        on_arp(p[ARP].psrc, norm_mac(p[ARP].hwsrc))
+                elif p.haslayer(BOOTP):
+                    on_dhcp(parse_dhcp(p))
+            except Exception:
+                log.debug("Could not parse packet", exc_info=True)
         self._sniffer = AsyncSniffer(iface=self.iface, filter="arp or (udp and src port 67)",
                                      store=False, prn=on_packet)
         self._sniffer.start()

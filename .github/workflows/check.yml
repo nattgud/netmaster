@@ -30,6 +30,13 @@ jobs:
           rows = open("web/i18n/strings.tsv", encoding="utf-8").read().splitlines()
           bad = [i + 1 for i, r in enumerate(rows) if r and len(r.split("\t")) != 7]
           assert not bad, f"wrong column count on lines {bad}"
+      - name: The Home Assistant app has the same version
+        shell: python
+        run: |
+          import re
+          a = re.search(r'__version__ = "(.+?)"', open("netmaster/__init__.py", encoding="utf-8-sig").read()).group(1)
+          b = re.search(r'^version: "(.+?)"', open("homeassistant/config.yaml", encoding="utf-8").read(), re.M).group(1)
+          assert a == b, f"netmaster/__init__.py says {a}, homeassistant/config.yaml says {b}"
       - name: Module index is up to date
         run: |
           python scripts/build_module_index.py

@@ -1,4 +1,4 @@
-"""Protection against rogue DHCP servers and tampered DNS, plus passive listening via Npcap."""
+"""Protection against rogue DHCP servers and tampered DNS, plus passive listening."""
 from __future__ import annotations
 
 import asyncio
@@ -186,7 +186,7 @@ class DnsGuard:
 
 
 class PassiveSniffer:
-    """Receives packets from the Npcap thread and passes them into the event loop."""
+    """Receives ARP and DHCP replies from the capture thread and passes them into the event loop."""
 
     def __init__(self, l2, inventory, dhcp: DhcpGuard):
         self.l2, self.inventory, self.dhcp = l2, inventory, dhcp
@@ -198,21 +198,16 @@ class PassiveSniffer:
             return
         self.loop = asyncio.get_running_loop()
         try:
-            self.l2.start_sniffer(self._on_packet)
+            self.l2.start_sniffer(self._on_arp, self._on_dhcp)
             log.info("Passive ARP and DHCP sniffing started")
         except Exception as e:
             log.warning("Could not start sniffing: %s", e)
 
-    def _on_packet(self, p) -> None:  # runs in the Npcap thread
+    # both run in the capture thread
+    def _on_arp(self, ip: str, mac: str) -> None:
         self.packets += 1
-        try:
-            from scapy.all import ARP, BOOTP
-            from .l2 import norm_mac, parse_dhcp
-            if p.haslayer(ARP) and p[ARP].op == 2:  # is-at (replies and gratuitous)
-                row = (p[ARP].psrc, norm_mac(p[ARP].hwsrc))
-                self.loop.call_soon_threadsafe(self.inventory.ingest, [row], "avlyssning")
-            elif p.haslayer(BOOTP):
-                offer = parse_dhcp(p)
-                self.loop.call_soon_threadsafe(self.dhcp.handle, offer, "avlyssning")
-        except Exception:
-            log.debug("Could not parse packet", exc_info=True)
+        self.loop.call_soon_threadsafe(self.inventory.ingest, [(ip, mac)], "avlyssning")
+
+    def _on_dhcp(self, offer: dict) -> None:
+        self.packets += 1
+        self.loop.call_soon_threadsafe(self.dhcp.handle, offer, "avlyssning")

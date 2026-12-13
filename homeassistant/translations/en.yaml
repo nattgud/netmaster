@@ -1,0 +1,10 @@
+configuration:
+  ssl:
+    name: HTTPS on port 9181
+    description: Needed for notifications on your phone. Uses a certificate from the ssl folder, for example from the DuckDNS or Let's Encrypt app.
+  certfile:
+    name: Certificate file
+    description: The certificate's file name in the ssl folder.
+  keyfile:
+    name: Private key file
+    description: The key's file name in the ssl folder.

@@ -10,14 +10,14 @@ from contextlib import asynccontextmanager
 from fastapi import Body, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__
+from . import __version__, host
 from .auth import KEY_PREFIX
 from .config import WEB_DIR, load_config
 from .db import Database
 from .guards import DhcpGuard, DnsGuard, PassiveSniffer
 from .hub import EventService, Hub
 from .inventory import Inventory
-from .l2 import L2
+from .l2 import make_l2
 from .monitors import CallQuality, DnsMonitor, FreezeWatch, NetworkMonitor
 from .oui import OuiDb
 from .push import Push
@@ -42,7 +42,7 @@ async def _prune_loop(cfg, db) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     cfg = load_config()
-    db = Database(cfg.db_path)
+    db = Database(cfg.db_path, max(0.0, cfg.save_delay_min) * 60)
     hub = Hub()
     events = EventService(db, hub)
 
@@ -61,7 +61,7 @@ async def lifespan(app: FastAPI):
 
     oui = OuiDb(cfg.db_path.parent / "manuf.txt")
     await asyncio.to_thread(oui.load)
-    l2 = L2()
+    l2 = make_l2()
     await asyncio.to_thread(l2.init, net.gateway.host if net.gateway else None)
     inventory = Inventory(cfg, db, hub, events, net, oui, l2)
     await inventory.setup()
@@ -85,7 +85,7 @@ async def lifespan(app: FastAPI):
     s.l2, s.inventory, s.dhcp, s.dnsguard = l2, inventory, dhcp, dnsguard
     from .modules import ModuleManager
     s.modules = await asyncio.to_thread(ModuleManager, cfg, db, events, syslog, inventory, net,
-                                        lambda: s.hostflows.local_ip)
+                                        lambda: s.hostflows.local_ip or inventory.local_ip)
     from .insights import Exposure, PortScanner, Services, SpeedTest, Usage, WifiWatch
     s.modules.pause_fn = lambda mac, on, via: set_paused(s, mac, on, via)
     s.modules.protected_fn = lambda: _protected(s)
@@ -126,7 +126,7 @@ async def lifespan(app: FastAPI):
     sniffer.start()
     s.hostflows.start()
     events.emit("system", "info", "NetMaster started",
-                f"Version {__version__}. Npcap: {'active' if l2.available else l2.reason}.", "netmaster")
+                f"Version {__version__}. {'Npcap' if host.IS_WIN else 'Packet capture'}: {'active' if l2.available else l2.reason}.", "netmaster")
     try:
         yield
     finally:
@@ -142,21 +142,23 @@ def _status(app: FastAPI) -> dict:
     s = app.state
     return {
         **s.net.status(), "dns": s.dns.status(), "freeze": s.freeze.status(), "dnsfilter": s.modules.dns_status(), "protected": _protected(s), "calls": s.calls.status(), "syslog": s.syslog.status(), "version": __version__,
-        "build": s.build, "router": s.modules.router_status(), "modules": s.modules.status(),
+        "build": s.build, "platform": "homeassistant" if host.HOME_ASSISTANT else "windows" if host.IS_WIN else "linux", "router": s.modules.router_status(), "modules": s.modules.status(),
         "security": {
             "l2": {"available": s.l2.available, "reason": s.l2.reason, "iface": s.l2.iface_name},
             "inventory": s.inventory.status(), "dhcp": s.dhcp.status(), "dns": s.dnsguard.status(),
         },
         "push": s.push.status(),
         "services": s.services.status() + s.modules.services(), "speedtest": s.speed.status(), "update": s.updater.status(),
-        "checks": s.checks.status(), "ports": s.ports.status(), "exposure": s.exposure.status(), "host_flows": s.hostflows.status(),
+        "checks": s.checks.status(), "ports": s.ports.status(), "exposure": s.exposure.status(), "host_flows": s.hostflows.status() if host.IS_WIN else None,
     }
 
 
 async def _status_loop(app: FastAPI) -> None:
     while True:
         await asyncio.sleep(app.state.cfg.ping_interval)
-        app.state.hub.publish("status", _status(app))
+        app.state.db.flush(due_only=True)
+        if app.state.hub.listening:  # nobody is looking: skip the work
+            app.state.hub.publish("status", _status(app))
 
 
 app = FastAPI(title="NetMaster", version=__version__, lifespan=lifespan,
@@ -547,19 +549,76 @@ def put_settings(request: Request, body: dict = Body(...)):
     for s in SETTINGS:  # most settings take effect at once
         if not s.get("restart"):
             setattr(cfg, s["key"], getattr(fresh, s["key"]))
+    request.app.state.db.delay_s = max(0.0, cfg.save_delay_min) * 60
     return {"ok": True, "restart_needed": restart}
 
 
 @app.post("/api/restart")
 async def restart(request: Request):
     """Stops NetMaster. The service (or scripts/run.ps1) starts it again within seconds."""
-    import os
-
     async def later():
         await asyncio.sleep(0.5)
-        os._exit(3)
+        request.app.state.db.flush()
+        host.restart_process()
     asyncio.create_task(later())
     return {"ok": True}
+
+
+# --- backup, and moving to another computer ---
+def _confirm_password(request: Request, password) -> None:
+    """Backups hold saved passwords, so a forgotten open tab must not be enough."""
+    if _ingress(request):
+        return  # Home Assistant has checked who it is, and there may be no NetMaster password yet
+    a, ip = request.app.state.auth, request.client.host if request.client else "?"
+    if a.limited(ip):
+        raise HTTPException(429, "Too many failed attempts. Wait 15 minutes.")
+    if not a.check(str(password or "")):
+        a.failed(ip)
+        raise HTTPException(403, "Wrong password")
+
+
+@app.post("/api/backup")
+async def backup_create(request: Request, body: dict = Body(default={})):
+    """Everything in one zip: history, devices, settings, saved passwords and modules."""
+    import os
+    import tempfile
+    from pathlib import Path
+
+    from fastapi.responses import FileResponse
+    from starlette.background import BackgroundTask
+
+    from . import backup
+    from .config import DATA_DIR
+    await asyncio.to_thread(_confirm_password, request, body.get("password"))
+    fd, name = tempfile.mkstemp(prefix="backup-", suffix=".zip", dir=DATA_DIR)
+    os.close(fd)
+    path = Path(name)
+    try:
+        await asyncio.to_thread(backup.create, request.app.state.db, path)
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+    return FileResponse(path, media_type="application/zip", filename=f"NetMaster-{time.strftime('%Y-%m-%d')}.zip",
+                        background=BackgroundTask(path.unlink, missing_ok=True))
+
+
+@app.post("/api/restore")
+async def backup_restore(request: Request):
+    """Body: the backup file. Header X-Password (percent-encoded): this NetMaster's password. Restart afterwards."""
+    from urllib.parse import unquote
+
+    from . import backup
+    await asyncio.to_thread(_confirm_password, request, unquote(request.headers.get("x-password", "")))
+    try:
+        with backup.INCOMING.open("wb") as f:
+            async for chunk in request.stream():
+                await asyncio.to_thread(f.write, chunk)
+        meta = await asyncio.to_thread(backup.stage, backup.INCOMING)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    finally:
+        backup.INCOMING.unlink(missing_ok=True)
+    return {"ok": True, "created": meta.get("created"), "version": meta.get("version")}
 
 
 # --- first-run guide and access ---
@@ -585,6 +644,12 @@ def _tailscale() -> dict:
 @app.get("/api/setup/info")
 async def setup_info(request: Request):
     s, cfg = request.app.state, request.app.state.cfg
+    if host.HOME_ASSISTANT:
+        ip = s.inventory.local_ip
+        ssl = bool(host.ssl_files())
+        return {"gateway": s.net.gateway.host if s.net.gateway else None, "local_ip": ip, "lan_cidr": cfg.lan_cidr,
+                "http_host": cfg.http_host, "http_port": cfg.http_port, "https": ssl, "tailscale": {},
+                "urls": {"home_network": (f"https://{ip}:{host.APP_PORT_HTTPS}" if ssl else f"http://{ip}:{host.APP_PORT}") if ip else None}}
     ts = await asyncio.to_thread(_tailscale)
     https = bool(cfg.https_cert and cfg.https_key)
     scheme, ip = "https" if https else "http", s.inventory.local_ip
@@ -704,8 +769,16 @@ def _token(request) -> str | None:
     return request.headers.get("x-api-key", "").strip() or request.cookies.get("nm_session")
 
 
+def _ingress(request) -> bool:
+    """A request through Home Assistant's own page. Home Assistant has already checked the login, and its proxy
+    address cannot be reached or used from the home network."""
+    return bool(host.INGRESS_IP and request.client) and request.client.host == host.INGRESS_IP
+
+
 def _is_local(request: Request) -> bool:
     """A request from this computer itself, not forwarded by a proxy (tailscale serve, nginx, ...)."""
+    if host.HOME_ASSISTANT:  # other apps share the computer's address, so only Home Assistant's own page counts
+        return _ingress(request)
     proxied = any(h in request.headers for h in ("x-forwarded-for", "forwarded", "x-real-ip", "tailscale-user-login"))
     return bool(request.client) and request.client.host in ("127.0.0.1", "::1") and not proxied
 
@@ -722,8 +795,9 @@ def _login_response(request: Request, token: str):
 @app.get("/api/auth/state")
 def auth_state(request: Request):
     a = request.app.state.auth
-    logged_in = a.valid(_token(request))
-    return {"setup_needed": a.needs_setup, "logged_in": logged_in,
+    ingress = _ingress(request)
+    logged_in = ingress or a.valid(_token(request))
+    return {"ingress": ingress, "homeassistant": host.HOME_ASSISTANT, "setup_needed": a.needs_setup, "logged_in": logged_in,
             "setup_local": a.needs_setup and _is_local(request),
             "wizard_needed": logged_in and not request.app.state.db.get_meta("setup_done")}
 
@@ -748,7 +822,8 @@ def auth_setup(request: Request, body: dict = Body(...)):
     import secrets
     if not _is_local(request) and not hmac.compare_digest(str(body.get("code", "")).strip(), a.setup_code() or secrets.token_hex(16)):
         a.failed(ip)
-        raise HTTPException(403, "Wrong setup code. It is in data/setup-code.txt on the NetMaster computer.")
+        raise HTTPException(403, "Open NetMaster inside Home Assistant first and choose a password there, under Settings → Account."
+                            if host.HOME_ASSISTANT else "Wrong setup code. It is in data/setup-code.txt on the NetMaster computer.")
     try:
         a.set_password(str(body.get("password", "")))
     except ValueError as e:
@@ -779,11 +854,12 @@ def auth_logout(request: Request):
 @app.post("/api/auth/password")
 def auth_password(request: Request, body: dict = Body(...)):
     a, ip = request.app.state.auth, request.client.host if request.client else "?"
-    if not a.valid(_token(request)):
+    ingress = _ingress(request)  # Home Assistant's admin may choose a new one without knowing the old
+    if not (ingress or a.valid(_token(request))):
         raise HTTPException(401, "Not logged in")
-    if a.limited(ip):
+    if not ingress and a.limited(ip):
         raise HTTPException(429, "Too many failed attempts. Wait 15 minutes.")
-    if not a.check(str(body.get("current", ""))):
+    if not ingress and not a.check(str(body.get("current", ""))):
         a.failed(ip)
         raise HTTPException(403, "The current password is wrong")
     try:
@@ -797,7 +873,7 @@ def auth_password(request: Request, body: dict = Body(...)):
 @app.post("/api/auth/logout-all")
 def auth_logout_all(request: Request):
     a = request.app.state.auth
-    if not a.valid(_token(request)):
+    if not (_ingress(request) or a.valid(_token(request))):
         raise HTTPException(401, "Not logged in")
     a.end_all(keep=_token(request))
     return {"ok": True}
@@ -806,7 +882,7 @@ def auth_logout_all(request: Request):
 @app.websocket("/ws")
 async def ws(websocket: WebSocket):
     a, token = websocket.app.state.auth, _token(websocket)
-    if not (a.valid(token) or a.key_scope(token, websocket.client.host if websocket.client else "")):
+    if not (_ingress(websocket) or a.valid(token) or a.key_scope(token, websocket.client.host if websocket.client else "")):
         await websocket.close(code=4401)
         return
     await websocket.accept()
@@ -827,6 +903,8 @@ async def require_login(request: Request, call_next):
     """Everything under /api needs a login, except the login endpoints themselves."""
     from fastapi.responses import JSONResponse
     path = request.url.path
+    if _ingress(request):  # Home Assistant's page has its own login and cross-site protection
+        return await call_next(request)
     if path.startswith("/api/") and not path.startswith("/api/auth/"):
         if request.method not in ("GET", "HEAD", "OPTIONS"):
             # Block cross-site requests (CSRF): the browser always sends Origin on those.
@@ -853,7 +931,8 @@ async def require_login(request: Request, call_next):
 
 
 # What an API key may never do: only someone logged in with the password manages access and code.
-KEY_ADMIN = ("/api/keys", "/api/settings", "/api/restart", "/api/setup/", "/api/update", "/api/push/")
+KEY_ADMIN = ("/api/keys", "/api/settings", "/api/restart", "/api/setup/", "/api/update", "/api/push/",
+             "/api/backup", "/api/restore")
 
 
 def _key_refused(method: str, path: str, scope: str) -> str | None:

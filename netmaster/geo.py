@@ -5,6 +5,7 @@ import asyncio
 import ipaddress
 import json
 import logging
+import os
 import re
 import subprocess
 import time
@@ -67,9 +68,18 @@ class Geo:
     # ------------------------------------------------ traceroute
     @staticmethod
     def _tracert(ip: str) -> list[dict]:
+        hops = []
+        if os.name != "nt":
+            # " 3  80.91.1.1  8.123 ms", or " 3  *" for a router that does not answer
+            out = subprocess.run(["traceroute", "-n", "-m", "20", "-q", "1", "-w", "1", ip], capture_output=True,
+                                 text=True, errors="replace", timeout=90).stdout
+            for line in out.splitlines()[1:]:
+                m = re.match(r"^\s*(\d+)\s+(\d{1,3}(?:\.\d{1,3}){3})\s+([\d.]+) ms", line)
+                if m:
+                    hops.append({"n": int(m.group(1)), "ip": m.group(2), "ms": round(float(m.group(3)))})
+            return hops
         out = subprocess.run(["tracert", "-d", "-h", "20", "-w", "600", ip], capture_output=True, timeout=90,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.decode("cp850", "replace")
-        hops = []
         for line in out.splitlines():
             m = re.match(r"^\s*(\d+)\s+(.*?)(\d{1,3}(?:\.\d{1,3}){3})\s*$", line)
             if not m:

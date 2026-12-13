@@ -1,0 +1,10 @@
+configuration:
+  ssl:
+    name: HTTPS på port 9181
+    description: Behövs för notiser i mobilen. Använder ett certifikat från mappen ssl, till exempel från appen DuckDNS eller Let's Encrypt.
+  certfile:
+    name: Certifikatfil
+    description: Certifikatets filnamn i mappen ssl.
+  keyfile:
+    name: Privat nyckelfil
+    description: Nyckelns filnamn i mappen ssl.

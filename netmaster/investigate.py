@@ -53,7 +53,8 @@ async def _run(cmd: list[str], timeout: float = 6) -> str:
 
 
 async def ping_ttl(ip: str) -> int | None:
-    m = re.search(r"TTL=(\d+)", await _run(["ping", "-n", "2", "-w", "800", ip]), re.I)
+    cmd = ["ping", "-n", "2", "-w", "800", ip] if NOWIN else ["ping", "-c", "2", "-W", "1", ip]
+    m = re.search(r"TTL=(\d+)", await _run(cmd), re.I)
     return int(m.group(1)) if m else None
 
 

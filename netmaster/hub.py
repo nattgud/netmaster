@@ -19,6 +19,10 @@ class Hub:
     def unsubscribe(self, q: asyncio.Queue) -> None:
         self._clients.discard(q)
 
+    @property
+    def listening(self) -> bool:
+        return bool(self._clients)
+
     def publish(self, type_: str, data) -> None:
         msg = {"type": type_, "data": data}
         for q in list(self._clients):

@@ -4,6 +4,8 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const STATE_LABEL = { up: 'OK', degraded: 'Degraded', down: 'Down', unknown: 'Unknown' };
 const CAT_LABEL = { security: 'Security', disruption: 'Disruption', system: 'System', presence: 'Presence' };
 const SERIES_COLORS = ['--s1', '--s2', '--s3', '--s4', '--s5', '--s6', '--s7'];
+// Empty normally. Inside Home Assistant's own page NetMaster lives under a longer address.
+const BASE = location.pathname.replace(/\/[^/]*$/, '');
 const NOTIFY_SEVERITIES = new Set(['warning', 'critical']);
 
 const state = {
@@ -18,7 +20,8 @@ const state = {
   devices: new Map(),
   devFilter: 'all',
   editing: null,
-  push: { supported: 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window, sub: null },
+  auth: {},
+  push: { supported: !BASE && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window, sub: null },
 };
 
 // ---------- helpers ----------
@@ -43,7 +46,7 @@ const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyV
 async function api(path, method = 'GET', body) {
   const opts = { method, cache: 'no-store' };
   if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers = { 'content-type': 'application/json' }; }
-  const r = await fetch(path, opts);
+  const r = await fetch(BASE + path, opts);
   if (!r.ok) {
     let msg = `${path}: ${r.status}`;
     try { const j = await r.json(); if (typeof j.detail === 'string') msg = j.detail; } catch { /* not JSON */ }
@@ -1140,7 +1143,7 @@ $('#devices').addEventListener('click', async (e) => {
     if (!state.hist?.[mac]) api(`/api/usage/${mac}?hours=24`).then((h) => { (state.hist ||= {})[mac] = h; renderDevices(); });
     try {
       // The server sends one line of JSON per finished step, so you can see how far it has come.
-      const r = await fetch(`/api/devices/${mac}/investigate`, { method: 'POST', cache: 'no-store' });
+      const r = await fetch(`${BASE}/api/devices/${mac}/investigate`, { method: 'POST', cache: 'no-store' });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const reader = r.body.getReader(), dec = new TextDecoder();
       let buf = '';
@@ -1651,14 +1654,16 @@ function renderSecurity() {
   const ago = (ts) => (ts ? `${fmtAgo(ts)} ago` : 'not yet');
   const gwMismatch = !inv.arp_ok;
   $('#sec-panel').innerHTML = [
-    row('Npcap', l2.available
+    row(state.status.platform === 'windows' ? 'Npcap' : 'Network listening', l2.available
       ? `<b>Active</b> on ${esc(l2.iface || '')}. Real-time ARP and DHCP monitoring.`
-      : `<b class="danger-text">Missing</b> – ${esc(l2.reason || '')}. Basic protection via the ARP table works, but rogue DHCP detection requires Npcap (npcap.com).`),
+      : state.status.platform === 'windows'
+        ? `<b class="danger-text">Missing</b> – ${esc(l2.reason || '')}. Basic protection via the ARP table works, but rogue DHCP detection requires Npcap (npcap.com).`
+        : `<b class="danger-text">Off</b> – ${esc(l2.reason || '')}. Basic protection via the ARP table works, but not rogue DHCP detection.`),
     row('ARP protection', gwMismatch
       ? `<b class="danger-text">Router MAC has changed!</b> Expected ${esc(inv.gateway_mac)}, now ${esc(inv.current_gateway_mac)}.`
       : `<b>OK</b>. Main router MAC: <span class="mono">${esc(inv.gateway_mac || 'learning…')}</span>`,
       gwMismatch ? '<button class="ghost" id="accept-gw">I replaced my router</button>' : ''),
-    row('DHCP check', !dhcp.enabled ? 'Requires Npcap.'
+    row('DHCP check', !dhcp.enabled ? (state.status.platform === 'windows' ? 'Requires Npcap.' : 'Not active.')
       : dhcp.rogue.length ? `<b class="danger-text">Unknown DHCP server: ${esc(dhcp.rogue.join(', '))}</b>`
         : `<b>${dhcp.last_check ? 'OK' : 'Waiting'}</b>. Allowed: ${esc(dhcp.allowed.join(', '))}. Last checked ${ago(dhcp.last_check)}.`),
     row('DNS check', dns.problems.length ? `<b class="danger-text">Tampered answers:</b> ${esc(dns.problems.join('; '))}`
@@ -1754,7 +1759,12 @@ function renderPushPanel() {
   const isIOS = /iPhone|iPad/.test(navigator.userAgent);
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   let v, act = '';
-  if (!state.push.supported) {
+  if (BASE) {
+    const url = state.auth.url;
+    v = `<span>Notifications come from NetMaster's own page, not from inside Home Assistant.</span> ${url?.startsWith('https')
+      ? `<span>On your phone, open this address, or the name your certificate is for, and add it to the home screen:</span> <a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>`
+      : '<span>Phones need HTTPS for this. Turn it on in the Configuration tab of the NetMaster app in Home Assistant.</span>'}`;
+  } else if (!state.push.supported) {
     v = isIOS && !standalone
       ? 'On iPhone/iPad: open the Share menu and choose <b>Add to Home Screen</b>. Then open the app from there and enable notifications.'
       : 'This browser does not support push notifications (requires HTTPS, e.g. via Tailscale).';
@@ -1789,7 +1799,7 @@ async function notify(ev) {
 let ws, retry = 0, chartTimer;
 function connect() {
   const conn = $('#conn');
-  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${BASE}/ws`);
   ws.onopen = () => {
     retry = 0;
     conn.className = 'conn ok'; conn.lastElementChild.textContent = 'Live';
@@ -1814,6 +1824,7 @@ function connect() {
       }
       const trafficChanged = data.router?.last_ok !== state.status?.router?.last_ok;
       const first = !state.status;
+      if (!data.host_flows) $('#ov-grid [data-ov="programs"]')?.remove();
       renderStatus(data);
       updateModStatus();
       renderUpdate(data.update);
@@ -1855,6 +1866,14 @@ async function showLogin() {
   let a = { setup_needed: false, setup_local: false };
   try { a = await api('/api/auth/state'); } catch { /* server unreachable: show the login form anyway */ }
   const el = $('#login'), setup = a.setup_needed;
+  if (setup && a.homeassistant && !a.ingress) {
+    el.innerHTML = `<div class="login-box"><img src="icons/icon-192.png" alt="" width="56" height="56"><h1>NetMaster</h1>
+      <p>Open NetMaster inside Home Assistant first and choose a password there, under Settings → Account.</p>
+      <button type="button" onclick="location.reload()">Try again</button>${window.i18n?.picker() || ''}</div>`;
+    el.hidden = false;
+    document.body.classList.add('locked');
+    return;
+  }
   el.innerHTML = `<form class="login-box" id="login-form">
     <img src="icons/icon-192.png" alt="" width="56" height="56"><h1>NetMaster</h1>
     <p class="muted small">${setup ? 'Welcome! Choose a password for NetMaster (at least 8 characters).' : 'Log in to continue.'}</p>
@@ -1876,6 +1895,16 @@ async function showLogin() {
   });
 }
 async function renderAccount() {
+  if (state.auth.ingress) {  // Home Assistant takes care of the login here
+    const url = state.auth.url;
+    $('#account-panel').innerHTML = `<div class="muted small">Inside Home Assistant you are already logged in. The password is for opening NetMaster directly, for example as an app on your phone.</div>
+      ${url ? `<div class="small"><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></div>` : ''}
+      <form id="pw-form" class="cfg-row"><input type="password" id="pw-new" placeholder="New password (at least 8 characters)" autocomplete="new-password" required>
+        <div class="cfg-actions"><button type="submit">${state.auth.setup_needed ? 'Set password' : 'Change password'}</button><span id="pw-msg" class="small"></span></div></form>
+      <div class="cfg-actions"><button class="ghost" id="logout-all">Log out all other devices</button></div>
+      <label class="cfg-row"><span>Language</span>${window.i18n?.picker() || ''}</label>`;
+    return;
+  }
   $('#account-panel').innerHTML = `<form id="pw-form" class="cfg-row">
       <input type="password" id="pw-cur" placeholder="Current password" autocomplete="current-password" required>
       <input type="password" id="pw-new" placeholder="New password (at least 8 characters)" autocomplete="new-password" required>
@@ -1883,6 +1912,53 @@ async function renderAccount() {
     <div class="cfg-actions"><button class="ghost" id="logout">Log out</button><button class="ghost" id="logout-all">Log out all other devices</button></div>
     <label class="cfg-row"><span>Language</span>${window.i18n?.picker() || ''}</label>`;
 }
+// ---------- backup, and moving to another computer ----------
+function renderBackup() {
+  const pw = (id) => (state.auth.ingress ? '' : `<input type="password" id="${id}" placeholder="Your NetMaster password" autocomplete="current-password" required>`);
+  $('#backup-panel').innerHTML = `<div class="muted small">The file holds everything: history, devices, settings, modules and the saved passwords of your routers and services. Keep it in a safe place.</div>
+    <form id="bak-form" class="cfg-row">${pw('bak-pw')}<div class="cfg-actions"><button type="submit">Download backup</button><span id="bak-msg" class="small"></span></div></form>
+    <form id="res-form" class="cfg-row"><b>Restore from a file</b><span class="muted small">Replaces everything in this NetMaster. Works between Windows and Home Assistant.</span>
+      <input type="file" id="res-file" accept=".zip,application/zip" required>${pw('res-pw')}
+      <div class="cfg-actions"><button type="submit" class="ghost">Restore</button><span id="res-msg" class="small"></span></div></form>`;
+}
+// After a restart: load the page again as soon as the server answers.
+function reloadWhenBack() {
+  const t = setInterval(async () => {
+    try { if ((await fetch(`${BASE}/api/auth/state`, { cache: 'no-store' })).ok) { clearInterval(t); location.reload(); } } catch { /* still down */ }
+  }, 2000);
+}
+document.addEventListener('submit', async (e) => {
+  if (e.target.id !== 'bak-form' && e.target.id !== 'res-form') return;
+  e.preventDefault();
+  const make = e.target.id === 'bak-form', msg = $(make ? '#bak-msg' : '#res-msg'), b = e.target.querySelector('button');
+  const say = (t, cls = '') => { msg.textContent = t; msg.className = `small ${cls}`; };
+  const fail = async (r) => { let d; try { d = (await r.json()).detail; } catch { /* not JSON */ } throw new Error(typeof d === 'string' ? d : `Error ${r.status}`); };
+  if (!make && !confirm('Replace everything in this NetMaster with the backup? What is here now is lost.')) return;
+  b.disabled = true;
+  try {
+    if (make) {
+      say('Preparing the file…');
+      const r = await fetch(`${BASE}/api/backup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: $('#bak-pw')?.value || '' }) });
+      if (!r.ok) await fail(r);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(await r.blob());
+      a.download = /filename="?([^";]+)/.exec(r.headers.get('content-disposition') || '')?.[1] || 'NetMaster.zip';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      say('Saved in your downloads.', 'ok-text');
+      e.target.reset();
+    } else {
+      say('Uploading…');
+      const r = await fetch(`${BASE}/api/restore`, { method: 'POST', headers: { 'content-type': 'application/zip', 'x-password': encodeURIComponent($('#res-pw')?.value || '') }, body: $('#res-file').files[0] });
+      if (!r.ok) await fail(r);
+      await api('/api/restart', 'POST');
+      say('Restarting…');
+      setTimeout(reloadWhenBack, 4000);
+      return;
+    }
+  } catch (err) { say(err.message, 'danger-text'); }
+  b.disabled = false;
+});
 // ---------- API keys: other programs (monitoring, ticket systems, scripts) use the REST API ----------
 const KEY_SCOPE = { read: 'Read only', control: 'Read and control' };
 async function renderApiKeys(newKey) {
@@ -1896,7 +1972,7 @@ async function renderApiKeys(newKey) {
       <div class="small"><b>Copy the key now.</b> <span>It is not shown again.</span></div>
       <div class="key-line"><code id="key-value">${esc(state.newApiKey)}</code><button type="button" class="small" id="key-copy">Copy</button><button type="button" class="ghost small" id="key-hide">Done</button></div></div>` : '';
   el.innerHTML = `<div class="muted small"><span>Other programs send the key in the header Authorization: Bearer (or X-API-Key). A key can never change the password, keys, settings or modules.</span>
-      <a href="api/docs" target="_blank" rel="noopener">API reference</a></div>
+      ${BASE ? '' : '<a href="api/docs" target="_blank" rel="noopener">API reference</a>'}</div>
     ${fresh}
     ${keys.length ? `<ul class="mod-rows key-list">${keys.map((k) => `<li>
       <span class="mono">${esc(k.name)}</span><span class="muted"><span>${esc(KEY_SCOPE[k.scope] || k.scope)}</span> · <code>${esc(k.hint)}</code> · <span>${
@@ -1934,7 +2010,7 @@ document.addEventListener('submit', async (e) => {
   e.preventDefault();
   const msg = $('#pw-msg');
   try {
-    await api('/api/auth/password', 'POST', { current: $('#pw-cur').value, new: $('#pw-new').value });
+    await api('/api/auth/password', 'POST', { current: $('#pw-cur')?.value || '', new: $('#pw-new').value });
     msg.textContent = 'Password changed. Other devices have been logged out.'; msg.className = 'small ok-text';
     e.target.reset();
   } catch (err) { msg.textContent = err.message; msg.className = 'small danger-text'; }
@@ -1954,7 +2030,9 @@ async function showWizard(step = 0) {
   document.body.classList.add('wizard-open');
   const nav = (next, label = 'Next') => `<div class="cfg-actions wiz-nav">${step ? '<button type="button" class="ghost" data-wiz="back">Back</button>' : ''}
     <button type="button" data-wiz="${next}">${label}</button><button type="button" class="ghost small" data-wiz="skip">Skip the guide</button></div>`;
-  const head = `<div class="wiz-steps">${steps.map((t, i) => `<span class="${i === step ? 'on' : i < step ? 'done' : ''}">${i + 1}. ${t}</span>`).join('')}</div>`;
+  const shown = steps.filter((t) => !(state.auth.homeassistant && t === 'Access'));  // Home Assistant decides who gets in
+  const at = shown.indexOf(steps[step]);
+  const head = `<div class="wiz-steps">${shown.map((t, i) => `<span class="${i === at ? 'on' : i < at ? 'done' : ''}">${i + 1}. ${t}</span>`).join('')}</div>`;
   if ($('#wiz-body #mod-panel')) $('#mod-home').append($('#mod-panel'));  // put the module list back
   const info = state.wizInfo ||= await api('/api/setup/info').catch(() => ({}));
   let body = '';
@@ -1979,6 +2057,7 @@ async function showWizard(step = 0) {
     const u = info.urls || {};
     body = `<h2>All set</h2><p>NetMaster is now watching your network. It learns your devices during the first 30 minutes.</p>
       <ul class="small">${u.this_computer ? `<li>On this computer: <span class="mono">${esc(u.this_computer)}</span></li>` : ''}${u.home_network ? `<li>At home: <span class="mono">${esc(u.home_network)}</span></li>` : ''}${u.tailscale ? `<li>With Tailscale: <span class="mono">${esc(u.tailscale)}</span></li>` : ''}</ul>
+      ${state.auth.ingress ? '<p class="small">To open it outside Home Assistant, first choose a password under Settings → Account.</p>' : ''}
       <p class="muted small">Tip: open NetMaster on your phone and choose "Add to home screen", then press "Enable notifications".</p>${nav('done', 'Finish')}`;
   }
   el.innerHTML = `<div class="wiz-box">${head}<div id="wiz-body">${body}</div></div>`;
@@ -1995,7 +2074,7 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   const act = b.dataset.wiz, step = state.wizStep || 0;
   try {
-    if (act === 'back') return showWizard(step - 1);
+    if (act === 'back') return showWizard(step - (state.auth.homeassistant && step === 3 ? 2 : 1));
     if (act === 'net') {
       const body = {};
       $('#wiz-net').querySelectorAll('[data-cfg]').forEach((i) => {
@@ -2018,15 +2097,20 @@ document.addEventListener('click', async (e) => {
       if (state.wizRestart) { await api('/api/restart', 'POST').catch(() => {}); setTimeout(() => location.reload(), 8000); }
       return;
     }
-    showWizard(step + 1);
+    showWizard(step + (state.auth.homeassistant && step === 1 ? 2 : 1));
   } catch (err) { alert(err.message); }
 });
 
 // ---------- start ----------
 async function start() {
   try {
-    const a = await api('/api/auth/state');
+    const a = state.auth = await api('/api/auth/state');
     if (!a.logged_in) { showLogin(); return; }
+    renderBackup();
+    if (a.ingress) {
+      renderAccount();
+      api('/api/setup/info').then((i) => { a.url = i.urls?.home_network; renderAccount(); renderPushPanel(); }).catch(() => {});
+    }
     if (a.wizard_needed) showWizard();
   } catch { /* offline: try the WebSocket anyway, it retries */ }
   updateNotifyBtn();
@@ -2037,7 +2121,7 @@ async function start() {
   initPush();
   if (location.hash === '#events') showTab('events');
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('SW', e));
+if (!BASE && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('SW', e));
 start();
 
 // A click on a "new program" event (or its push notification, via #proc=name) shows the program on the map.
@@ -2119,6 +2203,8 @@ function renderUpdate(u) {
       <div class="row">${u.can_update ? '<button type="button" id="update-go">Update now</button>' : ''}
         ${u.url ? `<a class="small" href="${esc(u.url)}" target="_blank" rel="noopener">Release on GitHub</a>` : ''}</div>
       ${u.why_not ? `<div class="muted small">${esc(u.why_not)}</div>` : ''}`;
+  } else if (u.managed) {
+    html = `<div>NetMaster ${esc(u.current)} · <span class="muted small">Home Assistant tells you when there is a new version</span></div>`;
   } else {
     html = `<div>NetMaster ${esc(u.current)} · <span class="muted small">${u.latest ? 'up to date' : 'no release found yet'}${u.checked ? ` · checked ${fmtAgo(u.checked)} ago` : ''}</span>
       <button type="button" class="link small" id="update-check">Check now</button></div>`;

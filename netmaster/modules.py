@@ -20,6 +20,7 @@ import time
 import urllib.request
 from pathlib import Path
 
+from . import host
 from .config import DATA_DIR, load_settings
 from .sdk import Busy, Context, ModuleBase
 
@@ -28,6 +29,8 @@ log = logging.getLogger("netmaster.modules")
 INSTALLED = DATA_DIR / "modules"
 STATE_FILE = DATA_DIR / "modules.json"
 SECRETS_FILE = DATA_DIR / "secrets.json"
+# In the Home Assistant app the program itself is replaced by every update, so what modules need is kept with the data.
+PACKAGES = DATA_DIR / "python" / f"{sys.version_info[0]}.{sys.version_info[1]}" if host.HOME_ASSISTANT else None
 ID_RX = re.compile(r"^[a-z0-9_]{1,40}$")
 FILE_RX = re.compile(r"^[A-Za-z0-9_\-]+(\.[A-Za-z0-9]+)?$")
 TYPES = ("text", "password", "number", "bool", "select")
@@ -43,6 +46,10 @@ CREATE INDEX IF NOT EXISTS module_metrics_idx ON module_metrics(module, key, ts)
 """
 METRICS_KEEP_S = 30 * 86400
 METRIC_EVERY_S = 60        # at most one stored value per metric and minute
+
+
+if PACKAGES and str(PACKAGES) not in sys.path:
+    sys.path.append(str(PACKAGES))  # last, so NetMaster's own packages always win
 
 
 def _read_json(path: Path, default):
@@ -175,6 +182,19 @@ class ModuleManager:
             raise TypeError("module.py has no class Module(ModuleBase)")
         return cls
 
+    @staticmethod
+    def _missing(requires: list[str]) -> bool:
+        """Whether a package that a module needs is not installed (after a restore, or a new Python version)."""
+        from importlib.metadata import PackageNotFoundError, distribution
+        for r in requires:
+            try:
+                distribution(re.split(r"[\[<>=!~; ]", r, maxsplit=1)[0])
+            except PackageNotFoundError:
+                return True
+            except ValueError:
+                pass
+        return False
+
     def start(self, mid: str) -> None:
         self.stop(mid)
         meta = self.installed().get(mid)
@@ -223,8 +243,24 @@ class ModuleManager:
 
     def start_all(self) -> None:
         self.refresh_types()
-        for mid in self.installed():
-            self.start(mid)
+        for mid, meta in self.installed().items():
+            if host.HOME_ASSISTANT and self._missing(meta.get("requires") or []):
+                self.tasks[mid] = asyncio.create_task(self._start_with_packages(mid, meta))
+            else:
+                self.start(mid)
+
+    async def _start_with_packages(self, mid: str, meta: dict) -> None:
+        self.load_errors[mid] = "Installing what the module needs…"
+        while True:
+            try:
+                await asyncio.to_thread(self._pip, meta["requires"], lambda pct, step: None)
+                break
+            except Exception as e:  # probably no internet yet
+                self.load_errors[mid] = str(e)[:300]
+                await asyncio.sleep(120)
+        self.load_errors.pop(mid, None)
+        self.tasks.pop(mid, None)  # this task: start() must not cancel it
+        self.start(mid)
 
     # ---------- what modules add to the rest of the app ----------
     def refresh_types(self) -> None:
@@ -585,8 +621,12 @@ class ModuleManager:
     def _pip(requires: list[str], progress) -> None:
         """pip install, with a rough progress estimate from its output (30% -> 95%)."""
         progress(30, "Installing requirements: " + ", ".join(requires))
+        where = []
+        if PACKAGES:
+            PACKAGES.mkdir(parents=True, exist_ok=True)
+            where = ["--target", str(PACKAGES), "--upgrade", "--no-cache-dir", "--root-user-action", "ignore"]
         p = subprocess.Popen([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--progress-bar", "off",
-                              *requires], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                              *where, *requires], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         pct, tail = 30.0, []
         for line in p.stdout:
@@ -597,6 +637,7 @@ class ModuleManager:
                 progress(pct, line[:120])
         if p.wait(timeout=900) != 0:
             raise RuntimeError("Could not install requirements: " + " | ".join(tail)[-400:])
+        importlib.invalidate_caches()
 
     def start_install(self, mid: str) -> None:
         """Runs install() in the background; follow it in self.jobs[mid]."""

@@ -1,6 +1,6 @@
 # NetMaster
 
-NetMaster watches your home network for **disruptions** and **intruders**, and alerts you in a web app (PWA) that works on both computers and phones. It runs on an always-on Windows computer in your home.
+NetMaster watches your home network for **disruptions** and **intruders**, and alerts you in a web app (PWA) that works on both computers and phones. It runs on an always-on Windows computer in your home, or as an app in Home Assistant (for example on a Raspberry Pi).
 
 ## What it does
 
@@ -49,6 +49,17 @@ What the setup does:
 
 Optional but recommended: install [Npcap](https://npcap.com) for real-time ARP/DHCP protection and per-program traffic, then run the setup again.
 
+## Install (Home Assistant)
+
+For Home Assistant OS on a Raspberry Pi 4/5 or a PC (64-bit).
+
+1. Open **Settings → Apps → App store**, the menu in the corner → **Repositories**, and add `https://github.com/nattgud/netmaster`.
+2. Install **NetMaster**, start it and turn on **Show in sidebar**.
+
+It is made to go easy on an SD card and on Home Assistant itself. Moving from Windows, notifications on your phone and the rest is described in [homeassistant/DOCS.md](homeassistant/DOCS.md). Everything from the Windows version is there except *Programs on the server*.
+
+## More about the Windows version
+
 ### The tray icon
 
 The NetMaster icon in the taskbar corner shows whether NetMaster runs. Its menu can:
@@ -78,7 +89,7 @@ To run it by hand (for troubleshooting, with the task stopped):
 
 ### Releases
 
-Push a tag such as `v1.0.0`. The *Release* workflow builds `NetMaster-Setup.exe` (Inno Setup) and `NetMaster.zip` and publishes them.
+Push a tag such as `v1.0.0`. The *Release* workflow builds `NetMaster-Setup.exe` (Inno Setup), `NetMaster.zip` and the Home Assistant image (`ghcr.io/nattgud/netmaster`) and publishes them. `version` in `homeassistant/config.yaml` must be the same as in `netmaster/__init__.py`.
 
 ## First start
 
@@ -110,6 +121,8 @@ Modules read logs straight from supported routers. Any router that can send sysl
 
 Everything stays on your computer, in `data/`: the SQLite database (`netmaster.db`), settings (`settings.json`), module settings (`modules.json`), module passwords (`secrets.json`), installed modules (`modules/`) and the push key (`vapid_private.pem`). Outside requests: the vendor list (wireshark.org, monthly), IP locations (ip-api.com), exposure lookups (Shodan InternetDB), speed tests (Cloudflare), and module downloads from the module source.
 
+**Settings → Move or back up** puts all of it in one file, which any other NetMaster can restore, Windows or Home Assistant. The file contains the saved passwords.
+
 ## Layout
 
 ```
@@ -126,11 +139,15 @@ netmaster/     the server (FastAPI)
   hostflows.py   programs on the server that use the internet
   investigate.py "what is this device?"
   push.py        Web Push
+  l2.py, l2_linux.py    ARP and DHCP on Windows (Npcap) and Linux (packet sockets)
+  backup.py      backup and moving to another computer
+  host.py        differences between Windows and the Home Assistant app
   tray.py        the Windows tray icon
   syslog.py, rules.py   syslog receiver and log rules
 web/           the PWA (plain JavaScript, no build step); translations in web/i18n/strings.tsv
 modules/       the module marketplace (index.json + one folder per module), served straight from this repo
 scripts/       install-service.ps1, uninstall-service.ps1, run.ps1, service.ps1, tray.pyw, build_module_index.py
+homeassistant/ the Home Assistant app (config.yaml, Dockerfile, its documentation)
 installer/     Inno Setup script for NetMaster-Setup.exe
 install.ps1    the one-line installer
 ```

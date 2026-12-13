@@ -12,7 +12,6 @@ from collections import deque
 
 from cryptography.hazmat.primitives import serialization
 from py_vapid import Vapid
-from pywebpush import WebPushException, webpush
 
 log = logging.getLogger("netmaster.push")
 RANK = {"info": 0, "notice": 1, "warning": 2, "critical": 3}
@@ -243,6 +242,7 @@ class Push:
         return sum(results)
 
     def _send(self, sub: dict, payload: dict, urgent: bool) -> bool:
+        from pywebpush import WebPushException, webpush  # 15 MB of memory, so not before it is needed
         try:
             webpush(subscription_info=json.loads(sub["data"]), data=json.dumps(payload),
                     vapid_private_key=self.vapid, vapid_claims={"sub": self.cfg.push_contact},

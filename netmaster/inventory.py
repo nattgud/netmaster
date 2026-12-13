@@ -204,7 +204,7 @@ class Inventory:
             changed = True
         d["last_seen"] = now
         if changed or now - self._saved.get(mac, 0) > SAVE_EVERY_S:
-            self._save(d)
+            self._save(d, lazy=not changed)
 
     def observe_dhcp(self, ip: str, mac: str, hostname: str | None) -> None:
         """From the router log (DHCPACK). Often gives the device's own name."""
@@ -212,9 +212,9 @@ class Inventory:
         if self._valid(ip, mac):
             self.observe(ip, mac, "dhcp", hostname=hostname if hostname and hostname != "*" else None)
 
-    def _save(self, d: dict) -> None:
+    def _save(self, d: dict, lazy: bool = False) -> None:
         self._saved[d["mac"]] = time.time()
-        self.db.device_upsert(d)
+        self.db.device_upsert(d, lazy)
         self.hub.publish("device", d)
 
     async def _resolve_name(self, mac: str) -> None:

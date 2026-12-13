@@ -123,7 +123,7 @@ class Auth:
             return False
         if now - self._touched.get(h, 0) > 300:  # sliding expiry, but don't write on every request
             self._touched[h] = now
-            self.db.execute("UPDATE sessions SET last_seen = ? WHERE token_hash = ?", [(now, h)])
+            self.db.execute("UPDATE sessions SET last_seen = ? WHERE token_hash = ?", [(now, h)], lazy=True)
         return True
 
     def end(self, token: str | None) -> None:
@@ -162,7 +162,7 @@ class Auth:
             return None
         if now - self._touched.get(h, 0) > 60:
             self._touched[h] = now
-            self.db.execute("UPDATE api_keys SET last_used = ?, last_ip = ? WHERE key_hash = ?", [(now, ip[:64], h)])
+            self.db.execute("UPDATE api_keys SET last_used = ?, last_ip = ? WHERE key_hash = ?", [(now, ip[:64], h)], lazy=True)
         return rows[0]["scope"]
 
     def prune(self) -> None:

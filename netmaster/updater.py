@@ -16,7 +16,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from . import __version__
+from . import __version__, host
 
 log = logging.getLogger("netmaster.update")
 REPO = "nattgud/netmaster"
@@ -113,6 +113,8 @@ class Updater:
         return self.status()
 
     async def run(self) -> None:
+        if host.HOME_ASSISTANT:
+            return  # Home Assistant looks for new versions, tells you and installs them
         await asyncio.sleep(30)  # let everything else start first
         while True:
             await self.check()
@@ -125,6 +127,8 @@ class Updater:
     @staticmethod
     def can_update() -> tuple[bool, str | None]:
         """Only a Windows install run by the NetMaster scheduled task can update itself."""
+        if host.HOME_ASSISTANT:
+            return False, "Update NetMaster in Home Assistant, under Settings → Apps."
         if sys.platform != "win32":
             return False, "Automatic updates only work on Windows. Download the new version from GitHub."
         if not (ROOT / "scripts" / "install-service.ps1").exists():
@@ -138,7 +142,7 @@ class Updater:
         return {"current": __version__, "latest": (self.latest or {}).get("version"), "available": self.available,
                 "notes": (self.latest or {}).get("notes"), "url": (self.latest or {}).get("url"),
                 "published": (self.latest or {}).get("published"), "checked": self.checked, "error": self.error,
-                "can_update": ok, "why_not": why, "updating": self.updating}
+                "can_update": ok, "why_not": why, "updating": self.updating, "managed": host.HOME_ASSISTANT}
 
     # ---------- updating ----------
     def start(self) -> None:

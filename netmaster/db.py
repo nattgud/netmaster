@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import sqlite3
 import threading
 import time
@@ -91,16 +92,33 @@ CREATE TABLE IF NOT EXISTS push_subs(
 DEVICE_COLS = ("mac", "ip", "hostname", "vendor", "name", "trusted", "randomized", "first_seen", "last_seen", "watch", "share")
 
 
-class Database:
-    """Thin SQLite wrapper. The calls are small and fast, so they run directly in the event loop."""
+# Measurements and logs: nice to have, but a few lost minutes after a power cut do no harm.
+# With delay_s set they are written to disk together, see Database.
+LAZY = {"samples", "syslog", "usage", "wifi", "calls", "speedtests", "module_metrics", "geo", "dnsq"}
+_TABLE = re.compile(r"^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+(\w+)", re.I)
 
-    def __init__(self, path: Path):
+
+class Database:
+    """Thin SQLite wrapper. The calls are small and fast, so they run directly in the event loop.
+
+    delay_s > 0 is the SD card mode: measurements stay in an open transaction (in memory) and reach the disk at most
+    every delay_s seconds. Everything in the app reads through this one connection, so it sees them at once. Events,
+    devices, settings and logins are still saved right away, and take the waiting measurements with them.
+    """
+
+    def __init__(self, path: Path, delay_s: float = 0):
         path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
+        self.delay_s = delay_s
+        self._dirty_since: float | None = None
+        self.commits = 0
         self._conn = sqlite3.connect(path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.execute("PRAGMA synchronous=NORMAL")
+        self._conn.execute("PRAGMA temp_store=MEMORY")
+        self._conn.execute("PRAGMA cache_spill=OFF")  # waiting rows must not be written early
+        self._conn.execute("PRAGMA cache_size=-4000")  # 4 MB
         self._conn.executescript(SCHEMA)
         # Speed tests: what the test itself got, and what other devices used at the same time
         for col in ("test_down_mbps", "test_up_mbps", "others_down_mbps", "others_up_mbps"):
@@ -121,28 +139,71 @@ class Database:
 
     def close(self) -> None:
         with self._lock:
+            self._commit()
             self._conn.close()
+
+    # --- when things reach the disk ---
+    def _commit(self) -> None:
+        if self._conn.in_transaction:
+            self.commits += 1
+        self._conn.commit()
+        self._dirty_since = None
+
+    def _write(self, sql: str, rows, lazy: bool):
+        """Runs sql for every row. A failing statement only undoes itself, not the measurements that are waiting."""
+        if not self._conn.in_transaction:
+            self._conn.execute("BEGIN")
+        self._conn.execute("SAVEPOINT w")
+        try:
+            cur = self._conn.executemany(sql, rows) if isinstance(rows, list) else self._conn.execute(sql, rows)
+        except BaseException:
+            self._conn.execute("ROLLBACK TO w")
+            self._conn.execute("RELEASE w")
+            if not self._dirty_since:
+                self._conn.rollback()
+            raise
+        self._conn.execute("RELEASE w")
+        now = time.monotonic()
+        if not lazy or not self.delay_s or now - (self._dirty_since or now) >= self.delay_s:
+            self._commit()
+        elif self._dirty_since is None:
+            self._dirty_since = now
+        return cur
+
+    def flush(self, due_only: bool = False) -> None:
+        """Saves everything that is waiting, or with due_only: only if it has waited long enough."""
+        with self._lock:
+            if not due_only or (self._dirty_since and time.monotonic() - self._dirty_since >= self.delay_s):
+                self._commit()
+
+    def snapshot(self, dest: Path) -> None:
+        """A consistent copy of the whole database in one file (for the backup)."""
+        with self._lock:
+            self._commit()
+            out = sqlite3.connect(dest)
+            try:
+                self._conn.backup(out)
+            finally:
+                out.close()
 
     # --- skrivning ---
     def insert_event(self, ts, category, severity, title, detail, source) -> int:
-        with self._lock, self._conn:
-            cur = self._conn.execute(
+        with self._lock:
+            return self._write(
                 "INSERT INTO events(ts, category, severity, title, detail, source) VALUES (?,?,?,?,?,?)",
-                (ts, category, severity, title, detail, source),
-            )
-            return cur.lastrowid
+                (ts, category, severity, title, detail, source), lazy=False,
+            ).lastrowid
 
     def insert_samples(self, rows: list[tuple[float, str, float | None]]) -> None:
-        with self._lock, self._conn:
-            self._conn.executemany("INSERT INTO samples(ts, target, ms) VALUES (?,?,?)", rows)
+        with self._lock:
+            self._write("INSERT INTO samples(ts, target, ms) VALUES (?,?,?)", rows, lazy=True)
 
     def insert_syslog(self, ts, host, facility, severity, message) -> int:
-        with self._lock, self._conn:
-            cur = self._conn.execute(
+        with self._lock:
+            return self._write(
                 "INSERT INTO syslog(ts, host, facility, severity, message) VALUES (?,?,?,?,?)",
-                (ts, host, facility, severity, message),
-            )
-            return cur.lastrowid
+                (ts, host, facility, severity, message), lazy=True,
+            ).lastrowid
 
     def prune(self, sample_days: int, syslog_days: int) -> None:
         now = time.time()
@@ -160,10 +221,11 @@ class Database:
         with self._lock:
             return [dict(r) for r in self._conn.execute(sql, params)]
 
-    def execute(self, sql: str, rows) -> None:
-        """Runs sql for every row in rows (a list of tuples)."""
-        with self._lock, self._conn:
-            self._conn.executemany(sql, rows)
+    def execute(self, sql: str, rows, lazy: bool = False) -> None:
+        """Runs sql for every row in rows (a list of tuples). lazy: may wait in SD card mode (measurements always may)."""
+        m = _TABLE.match(sql)
+        with self._lock:
+            self._write(sql, list(rows), lazy=lazy or (bool(m) and m.group(1).lower() in LAZY))
 
     # --- meta (key/value) ---
     def get_meta(self, key: str) -> str | None:
@@ -172,25 +234,28 @@ class Database:
             return r["value"] if r else None
 
     def set_meta(self, key: str, value: str | None) -> None:
-        with self._lock, self._conn:
+        # "Read until here" marks are saved together with the rows they belong to
+        lazy = key.endswith(("_last_ts", "_log_last"))
+        with self._lock:
             if value is None:
-                self._conn.execute("DELETE FROM meta WHERE key = ?", (key,))
+                self._write("DELETE FROM meta WHERE key = ?", (key,), lazy)
             else:
-                self._conn.execute("INSERT INTO meta(key, value) VALUES (?, ?) "
-                                   "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+                self._write("INSERT INTO meta(key, value) VALUES (?, ?) "
+                            "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value), lazy)
 
     # --- devices ---
     def devices(self) -> list[dict]:
         with self._lock:
             return [dict(r) for r in self._conn.execute("SELECT * FROM devices")]
 
-    def device_upsert(self, d: dict) -> None:
+    def device_upsert(self, d: dict, lazy: bool = False) -> None:
+        """lazy: only "last seen" changed, which may wait in SD card mode."""
         cols = ", ".join(DEVICE_COLS)
         marks = ", ".join("?" for _ in DEVICE_COLS)
         updates = ", ".join(f"{c} = excluded.{c}" for c in DEVICE_COLS if c != "mac")
-        with self._lock, self._conn:
-            self._conn.execute(f"INSERT INTO devices({cols}) VALUES ({marks}) ON CONFLICT(mac) DO UPDATE SET {updates}",
-                               tuple(int(bool(d.get(c))) if c in ("watch", "share") else d.get(c) for c in DEVICE_COLS))
+        with self._lock:
+            self._write(f"INSERT INTO devices({cols}) VALUES ({marks}) ON CONFLICT(mac) DO UPDATE SET {updates}",
+                        tuple(int(bool(d.get(c))) if c in ("watch", "share") else d.get(c) for c in DEVICE_COLS), lazy)
 
     def device_delete(self, mac: str) -> None:
         with self._lock, self._conn:

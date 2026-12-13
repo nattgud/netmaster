@@ -14,6 +14,8 @@ import threading
 import time
 from collections import defaultdict, deque
 
+from .host import IS_WIN
+
 log = logging.getLogger("netmaster.hostflows")
 
 _PRIVATE = "net 10.0.0.0/8 or net 172.16.0.0/12 or net 192.168.0.0/16 or net 169.254.0.0/16"
@@ -48,6 +50,9 @@ class HostFlows:
 
     # ------------------------------------------------ collection (Npcap thread)
     def start(self) -> None:
+        if not IS_WIN:  # in a container it would only see its own traffic, and capturing everything costs CPU
+            self.error = "Only available on Windows"
+            return
         if not self.l2.available:
             self.error = "Npcap missing"
             return

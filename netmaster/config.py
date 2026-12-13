@@ -13,6 +13,8 @@ import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
+from . import host
+
 log = logging.getLogger("netmaster.config")
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -48,6 +50,7 @@ class Config:
     db_path: Path = DATA_DIR / "netmaster.db"
     sample_retention_days: int = 7
     syslog_retention_days: int = 30
+    save_delay_min: float = 0.0  # SD card mode: write measurements to disk this often, 0 = at once
 
     # Routers and access points: IP = name. Used to name log sources and to check that each one answers.
     routers: dict[str, str] = field(default_factory=dict)
@@ -113,6 +116,9 @@ SETTINGS: list[dict] = [
      "help": "Devices seen during this time count as known."},
     {"key": "sample_retention_days", "section": "Storage", "label": "Keep measurements (days)", "type": "int"},
     {"key": "syslog_retention_days", "section": "Storage", "label": "Keep router logs (days)", "type": "int"},
+    {"key": "save_delay_min", "section": "Storage", "label": "Save measurements to disk every (minutes)", "type": "float",
+     "help": "0 = at once. 5 wears much less on an SD card. Alerts, devices and settings are always saved at once, "
+             "but a power cut can lose the latest minutes of the graphs and router logs."},
     {"key": "http_host", "section": "Server", "label": "Listen on address", "type": "str", "restart": True,
      "help": "127.0.0.1 = only this computer (reach it from other devices with Tailscale or a reverse proxy). "
              "0.0.0.0 = every device on your home network."},
@@ -173,18 +179,29 @@ def save_settings(changes: dict) -> dict:
     return data
 
 
+# In the Home Assistant app these follow from the app's own page in Home Assistant.
+HA_FIXED = ("http_host", "http_port", "https_cert", "https_key")
+
+
 def settings_view(cfg: Config) -> dict:
     """Settings with current values, for the Settings tab."""
-    return {"fields": [s | {"value": getattr(cfg, s["key"])} for s in SETTINGS]}
+    return {"fields": [s | {"value": getattr(cfg, s["key"])} for s in SETTINGS
+                       if not (host.HOME_ASSISTANT and s["key"] in HA_FIXED)]}
 
 
 def load_config() -> Config:
     cfg = Config()
+    if host.HOME_ASSISTANT:  # gentle defaults: an SD card and a small computer that has other things to do
+        cfg.save_delay_min = 5.0
+        cfg.speedtest_interval_min = 60.0
     for key, value in load_settings().items():
         if key in _TYPES and key != "db_path":
             setattr(cfg, key, value if value != "" else _TYPES[key].default)
     cfg.gateway = cfg.gateway or None
     cfg.uplink = cfg.uplink or None
+    if host.HOME_ASSISTANT:
+        cfg.http_host, cfg.http_port = "0.0.0.0", host.APP_PORT
+        cfg.https_cert = cfg.https_key = ""
     return cfg
 
 
