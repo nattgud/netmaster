@@ -121,7 +121,7 @@ Modules read logs straight from supported routers. Any router that can send sysl
 
 Everything stays on your computer, in `data/`: the SQLite database (`netmaster.db`), settings (`settings.json`), module settings (`modules.json`), module passwords (`secrets.json`), installed modules (`modules/`) and the push key (`vapid_private.pem`). Outside requests: the vendor list (wireshark.org, monthly), IP locations (ip-api.com), exposure lookups (Shodan InternetDB), speed tests (Cloudflare), and module downloads from the module source.
 
-**Settings → Move or back up** puts all of it in one file, which any other NetMaster can restore, Windows or Home Assistant. The file contains the saved passwords.
+**Settings → Move or back up** puts all of it in one file, which any other NetMaster can restore, Windows or Home Assistant. You choose whether the history (measurements, logs and events) is included. The file always contains the saved passwords.
 
 ## Layout
 

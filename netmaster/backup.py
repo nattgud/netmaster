@@ -19,6 +19,7 @@ from pathlib import Path
 
 from . import __version__, host
 from .config import DATA_DIR
+from .db import HISTORY, copy_tables
 
 log = logging.getLogger("netmaster.backup")
 
@@ -104,14 +105,18 @@ def get(job_id: str) -> Job | None:
     return _job if _job and secrets.compare_digest(_job.id.encode(), job_id.encode()) else None
 
 
-def create(db, job: Job) -> None:
+def create(db, job: Job, history: bool = True) -> None:
     """Blocking. Writes the backup to a file in the data folder and puts it in job.path."""
-    if shutil.disk_usage(DATA_DIR).free < db.path.stat().st_size * 1.6:
+    if history and shutil.disk_usage(DATA_DIR).free < db.path.stat().st_size * 1.6:
         raise ValueError("There is not enough free disk space")
     job.path = dest = DATA_DIR / f"backup-{secrets.token_hex(6)}.zip"
     snap = dest.with_suffix(".db")
     try:
-        db.snapshot(snap, lambda part: job.progress("copy", part))
+        if history:
+            db.snapshot(snap, lambda part: job.progress("copy", part))
+        else:
+            job.name = job.name.replace("NetMaster-", "NetMaster-settings-")
+            db.snapshot_without_history(snap)
         con = sqlite3.connect(snap)
         con.execute("PRAGMA synchronous=OFF")
         con.execute("PRAGMA journal_mode=DELETE")
@@ -120,7 +125,7 @@ def create(db, job: Job) -> None:
         con.close()
         job.progress("pack")
         with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
-            z.writestr("backup.json", json.dumps({"app": "netmaster", "version": __version__, "platform": _platform(),
+            z.writestr("backup.json", json.dumps({"app": "netmaster", "version": __version__, "platform": _platform(), "history": history,
                                                   "created": time.time()}))
             size, done = max(1, snap.stat().st_size), 0
             with snap.open("rb") as a, z.open(zipfile.ZipInfo.from_file(snap, DB), "w", force_zip64=True) as b:
@@ -198,6 +203,20 @@ def _drop_machine_settings(path: Path) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False), "utf-8")
 
 
+def _keep_history() -> None:
+    """The backup has no history, so this NetMaster keeps its own and only gets the other tables.
+    One transaction: after a power cut it is simply done again."""
+    new, cur = sqlite3.connect(STAGED / DB), sqlite3.connect(DATA_DIR / DB, isolation_level=None)
+    try:
+        cur.execute("BEGIN IMMEDIATE")
+        copy_tables(new, cur, only_if=lambda table: table not in HISTORY)
+        cur.execute("COMMIT")
+    finally:
+        new.close()
+        cur.close()
+    (STAGED / DB).unlink()
+
+
 def discard() -> None:
     shutil.rmtree(STAGED, ignore_errors=True)
 
@@ -212,8 +231,12 @@ def apply_pending() -> None:
         discard()
         return
     log.info("Restoring a backup")
-    for suffix in ("-wal", "-shm"):
-        (DATA_DIR / (DB + suffix)).unlink(missing_ok=True)
+    meta = json.loads((STAGED / "ready").read_text("utf-8"))
+    if not meta.get("history", True) and (STAGED / DB).is_file() and (DATA_DIR / DB).is_file():
+        _keep_history()
+    if (STAGED / DB).is_file():
+        for suffix in ("-wal", "-shm"):
+            (DATA_DIR / (DB + suffix)).unlink(missing_ok=True)
     # Safe to repeat after a power cut: what has already moved is simply no longer in the staging folder.
     # Anything the backup does not have keeps its current version.
     for name in (*TREES, *FILES):

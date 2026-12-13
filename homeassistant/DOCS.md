@@ -23,7 +23,7 @@ A renewed certificate is used after NetMaster has been restarted.
 ## Moving from a Windows computer
 
 1. On the Windows computer: update NetMaster, then **Settings → Move or back up → Download backup**.
-2. Here: **Settings → Move or back up → Restore**, and pick the file. Devices, history, settings, modules and passwords come along.
+2. Here: **Settings → Move or back up → Restore**, and pick the file. Devices, settings, modules and passwords come along, and the history too unless you chose a file without it.
 3. Check these, since the server has a new address:
    - Routers that send their log to NetMaster must send it to Home Assistant's address instead (UDP port 5140 unless you changed it).
    - Modules that connected to `localhost` or `127.0.0.1` need the old computer's address.

@@ -588,11 +588,12 @@ def _start_job(work) -> dict:
 @app.post("/api/backup")
 async def backup_create(request: Request, body: dict = Body(default={})):
     """Starts making one zip with everything: history, devices, settings, saved passwords and modules.
+    With "history": false the measurements, logs and events are left out.
     Follow it with GET /api/backup/{job}, then fetch /api/backup/{job}/file."""
     from . import backup
     await asyncio.to_thread(_confirm_password, request, body.get("password"))
-    db = request.app.state.db
-    return _start_job(lambda job: backup.create(db, job))
+    db, history = request.app.state.db, body.get("history") is not False
+    return _start_job(lambda job: backup.create(db, job, history))
 
 
 @app.get("/api/backup/{job}")

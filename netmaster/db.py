@@ -95,7 +95,24 @@ DEVICE_COLS = ("mac", "ip", "hostname", "vendor", "name", "trusted", "randomized
 # Measurements and logs: nice to have, but a few lost minutes after a power cut do no harm.
 # With delay_s set they are written to disk together, see Database.
 LAZY = {"samples", "syslog", "usage", "wifi", "calls", "speedtests", "module_metrics", "geo", "dnsq"}
+# What a backup without history leaves out. Everything else (devices, settings, passwords, keys) is always in it.
+HISTORY = LAZY | {"events"}
 _TABLE = re.compile(r"^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+(\w+)", re.I)
+
+
+def copy_tables(src, dst, skip_rows=frozenset(), only_if=lambda name: True) -> None:
+    """Copies tables with their indexes from one connection to another, replacing those that exist. Does not commit."""
+    items = src.execute("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL "
+                        "AND name NOT LIKE 'sqlite_%' ORDER BY type != 'table'").fetchall()
+    for kind, name, table, sql in items:
+        if not only_if(table):
+            continue
+        if kind == "table":
+            dst.execute(f'DROP TABLE IF EXISTS "{name}"')
+        dst.execute(sql)
+        if kind == "table" and name not in skip_rows:
+            cur = src.execute(f'SELECT * FROM "{name}"')
+            dst.executemany(f'INSERT INTO "{name}" VALUES ({",".join("?" * len(cur.description))})', cur)
 
 
 class Database:
@@ -188,6 +205,18 @@ class Database:
             con.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()  # from here on it sees no new writes
             out.execute("PRAGMA synchronous=OFF")  # a temporary file
             con.backup(out, pages=1024, progress=lambda _, left, total: progress(1 - left / max(1, total)))
+        finally:
+            out.close()
+            con.close()
+
+    def snapshot_without_history(self, dest: Path) -> None:
+        """Like snapshot, but the history tables are left empty. Small, so it is done in a moment."""
+        self.flush()
+        con, out = sqlite3.connect(self.path), sqlite3.connect(dest)
+        try:
+            con.execute("BEGIN")
+            copy_tables(con, out, skip_rows=HISTORY)
+            out.commit()
         finally:
             out.close()
             con.close()

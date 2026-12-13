@@ -1915,9 +1915,10 @@ async function renderAccount() {
 // ---------- backup, and moving to another computer ----------
 function renderBackup() {
   const pw = (id) => (state.auth.ingress ? '' : `<input type="password" id="${id}" placeholder="Your NetMaster password" autocomplete="current-password" required>`);
-  $('#backup-panel').innerHTML = `<div class="muted small">The file holds everything: history, devices, settings, modules and the saved passwords of your routers and services. Keep it in a safe place.</div>
-    <form id="bak-form" class="cfg-row">${pw('bak-pw')}<div class="cfg-actions"><button type="submit">Download backup</button><span id="bak-msg" class="small"></span></div></form>
-    <form id="res-form" class="cfg-row"><b>Restore from a file</b><span class="muted small">Replaces everything in this NetMaster. Works between Windows and Home Assistant.</span>
+  $('#backup-panel').innerHTML = `<div class="muted small">The file contains the saved passwords of your routers and services. Keep it in a safe place.</div>
+    <form id="bak-form" class="cfg-row"><select id="bak-what" aria-label="What to include">
+      <option value="all">Everything, including history</option><option value="settings">Only devices, settings, modules and passwords</option></select>${pw('bak-pw')}<div class="cfg-actions"><button type="submit">Download backup</button><span id="bak-msg" class="small"></span></div></form>
+    <form id="res-form" class="cfg-row"><b>Restore from a file</b><span class="muted small">Replaces devices, settings, modules and passwords here. History is replaced only if the file contains it. Works between Windows and Home Assistant.</span>
       <input type="file" id="res-file" accept=".zip,application/zip" required>${pw('res-pw')}
       <div class="cfg-actions"><button type="submit" class="ghost">Restore</button><span id="res-msg" class="small"></span></div></form>`;
 }
@@ -1933,15 +1934,15 @@ document.addEventListener('submit', async (e) => {
   const make = e.target.id === 'bak-form', msg = $(make ? '#bak-msg' : '#res-msg'), b = e.target.querySelector('button');
   const say = (t, cls = '') => { msg.textContent = t; msg.className = `small ${cls}`; };
   const fail = async (r) => { let d; try { d = (await r.json()).detail; } catch { /* not JSON */ } throw new Error(typeof d === 'string' ? d : `Error ${r.status}`); };
-  if (!make && !confirm('Replace everything in this NetMaster with the backup? What is here now is lost.')) return;
+  if (!make && !confirm('Replace what is in this NetMaster with the backup? Devices, settings, modules and passwords here are lost.')) return;
   b.disabled = true;
   try {
     if (make) {
       say('Preparing the file…');
-      const r = await fetch(`${BASE}/api/backup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: $('#bak-pw')?.value || '' }) });
+      const r = await fetch(`${BASE}/api/backup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: $('#bak-pw')?.value || '', history: $('#bak-what').value === 'all' }) });
       if (!r.ok) await fail(r);
       const { job } = await r.json();
-      e.target.reset();
+      if ($('#bak-pw')) $('#bak-pw').value = '';
       await followJob(job, say, fail);
       // An ordinary link, so the browser shows the download and big files do not have to fit in memory
       const a = Object.assign(document.createElement('a'), { href: `${BASE}/api/backup/${job}/file`, download: '', textContent: 'Save the file again' });
