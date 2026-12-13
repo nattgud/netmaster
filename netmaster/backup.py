@@ -9,8 +9,10 @@ from __future__ import annotations
 import json
 import logging
 import re
+import secrets
 import shutil
 import sqlite3
+import threading
 import time
 import zipfile
 from pathlib import Path
@@ -36,20 +38,96 @@ def _platform() -> str:
     return "homeassistant" if host.HOME_ASSISTANT else "windows" if host.IS_WIN else "linux"
 
 
-def create(db, dest: Path) -> None:
-    """Blocking. Writes the backup to dest."""
+class Job:
+    """Making or checking a backup can take minutes, so it runs in its own thread and the page asks how far it is.
+    The id is secret: only the page that gave the password knows it, and it is needed to fetch the file."""
+
+    KEEP_S = 1800
+
+    def __init__(self, work):
+        self.id = secrets.token_urlsafe(24)
+        self.step, self.part, self.error = "copy", 0.0, None
+        self.path: Path | None = None
+        self.name = f"NetMaster-{time.strftime('%Y-%m-%d')}.zip"
+        self._work = work
+
+    def progress(self, step: str, part: float = 0.0) -> None:
+        self.step, self.part = step, part
+
+    def run(self) -> None:
+        try:
+            self._work(self)
+            self.progress("ready", 1.0)
+        except ValueError as e:
+            self.error = str(e)
+        except Exception as e:
+            log.exception("The backup failed")
+            self.error = f"{type(e).__name__}: {e}"
+        if self.error:
+            self.clean()
+        elif self.path:
+            t = threading.Timer(self.KEEP_S, self.clean)  # it holds passwords, so it does not stay around
+            t.daemon = True
+            t.start()
+
+    @property
+    def running(self) -> bool:
+        return self.step != "ready" and not self.error
+
+    def clean(self) -> None:
+        if self.path:
+            try:
+                self.path.unlink(missing_ok=True)
+            except OSError:
+                pass  # being downloaded right now; removed at the next start
+
+    def state(self) -> dict:
+        return {"step": self.step, "percent": int(self.part * 100), "error": self.error}
+
+
+_job: Job | None = None
+
+
+def start(work) -> Job:
+    """Runs work(job) in the background. One at a time; raises ValueError if one is already running."""
+    global _job
+    if _job and _job.running:
+        raise ValueError("A backup is already being made")
+    if _job:
+        _job.clean()
+    _job = Job(work)
+    threading.Thread(target=_job.run, name="backup", daemon=True).start()
+    return _job
+
+
+def get(job_id: str) -> Job | None:
+    return _job if _job and secrets.compare_digest(_job.id.encode(), job_id.encode()) else None
+
+
+def create(db, job: Job) -> None:
+    """Blocking. Writes the backup to a file in the data folder and puts it in job.path."""
+    if shutil.disk_usage(DATA_DIR).free < db.path.stat().st_size * 1.6:
+        raise ValueError("There is not enough free disk space")
+    job.path = dest = DATA_DIR / f"backup-{secrets.token_hex(6)}.zip"
     snap = dest.with_suffix(".db")
     try:
-        db.snapshot(snap)
+        db.snapshot(snap, lambda part: job.progress("copy", part))
         con = sqlite3.connect(snap)
+        con.execute("PRAGMA synchronous=OFF")
+        con.execute("PRAGMA journal_mode=DELETE")
         with con:
             con.execute("DELETE FROM sessions")  # logins belong to this installation
-        con.execute("PRAGMA journal_mode=DELETE")
         con.close()
-        with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
+        job.progress("pack")
+        with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
             z.writestr("backup.json", json.dumps({"app": "netmaster", "version": __version__, "platform": _platform(),
                                                   "created": time.time()}))
-            z.write(snap, DB)
+            size, done = max(1, snap.stat().st_size), 0
+            with snap.open("rb") as a, z.open(zipfile.ZipInfo.from_file(snap, DB), "w", force_zip64=True) as b:
+                while chunk := a.read(1 << 20):
+                    b.write(chunk)
+                    done += len(chunk)
+                    job.progress("pack", done / size)
             for name in FILES[1:]:
                 if (DATA_DIR / name).is_file():
                     z.write(DATA_DIR / name, name)
@@ -58,7 +136,8 @@ def create(db, dest: Path) -> None:
                     if p.is_file() and not p.is_symlink() and "__pycache__" not in p.parts:
                         z.write(p, p.relative_to(DATA_DIR).as_posix())
     finally:
-        snap.unlink(missing_ok=True)
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            Path(f"{snap}{suffix}").unlink(missing_ok=True)
 
 
 def stage(src: Path) -> dict:
@@ -126,6 +205,9 @@ def discard() -> None:
 def apply_pending() -> None:
     """At startup, before the database is opened: swaps in a restore that was checked earlier."""
     INCOMING.unlink(missing_ok=True)
+    for p in DATA_DIR.glob("backup-*"):  # unfinished or not picked up
+        if p.suffix in (".zip", ".db") or p.name.endswith(("-wal", "-shm", "-journal")):
+            p.unlink(missing_ok=True)
     if not (STAGED / "ready").is_file():
         discard()
         return

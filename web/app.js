@@ -1940,17 +1940,17 @@ document.addEventListener('submit', async (e) => {
       say('Preparing the file…');
       const r = await fetch(`${BASE}/api/backup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: $('#bak-pw')?.value || '' }) });
       if (!r.ok) await fail(r);
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(await r.blob());
-      a.download = /filename="?([^";]+)/.exec(r.headers.get('content-disposition') || '')?.[1] || 'NetMaster.zip';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      say('Saved in your downloads.', 'ok-text');
+      const { job } = await r.json();
       e.target.reset();
+      await followJob(job, say, fail);
+      // An ordinary link, so the browser shows the download and big files do not have to fit in memory
+      const a = Object.assign(document.createElement('a'), { href: `${BASE}/api/backup/${job}/file`, download: '', textContent: 'Save the file again' });
+      say('The file is ready. It is in your downloads.', 'ok-text');
+      msg.append(' ', a);
+      a.click();
     } else {
-      say('Uploading…');
-      const r = await fetch(`${BASE}/api/restore`, { method: 'POST', headers: { 'content-type': 'application/zip', 'x-password': encodeURIComponent($('#res-pw')?.value || '') }, body: $('#res-file').files[0] });
-      if (!r.ok) await fail(r);
+      const job = await upload($('#res-file').files[0], $('#res-pw')?.value || '', say);
+      await followJob(job, say, fail);
       await api('/api/restart', 'POST');
       say('Restarting…');
       setTimeout(reloadWhenBack, 4000);
@@ -1959,6 +1959,39 @@ document.addEventListener('submit', async (e) => {
   } catch (err) { say(err.message, 'danger-text'); }
   b.disabled = false;
 });
+const JOB_STEP = { copy: 'Copying the database…', pack: 'Compressing…', check: 'Checking the file…' };
+async function followJob(job, say, fail) {
+  for (let misses = 0; ;) {
+    let r;
+    try { r = await fetch(`${BASE}/api/backup/${job}`, { cache: 'no-store' }); misses = 0; } catch (err) { if (++misses > 20) throw err; }
+    if (r && !r.ok) await fail(r);
+    if (r) {
+      const s = await r.json();
+      if (s.error) throw new Error(s.error);
+      if (s.step === 'ready') return;
+      say(s.step === 'check' ? JOB_STEP.check : `${JOB_STEP[s.step]} ${s.percent} %`);
+    }
+    await new Promise((ok) => setTimeout(ok, 700));
+  }
+}
+// XMLHttpRequest, because fetch cannot tell how much has been sent
+function upload(file, password, say) {
+  return new Promise((ok, no) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', `${BASE}/api/restore`);
+    x.setRequestHeader('content-type', 'application/zip');
+    x.setRequestHeader('x-password', encodeURIComponent(password));
+    say('Uploading…');
+    x.upload.onprogress = (p) => { if (p.lengthComputable) say(p.loaded < p.total ? `Uploading… ${Math.floor(p.loaded / p.total * 100)} %` : 'Checking the file…'); };
+    x.onerror = () => no(new Error('The connection was lost'));
+    x.onload = () => {
+      let d = {};
+      try { d = JSON.parse(x.responseText); } catch { /* not JSON */ }
+      if (x.status === 200) ok(d.job); else no(new Error(typeof d.detail === 'string' ? d.detail : `Error ${x.status}`));
+    };
+    x.send(file);
+  });
+}
 // ---------- API keys: other programs (monitoring, ticket systems, scripts) use the REST API ----------
 const KEY_SCOPE = { read: 'Read only', control: 'Read and control' };
 async function renderApiKeys(newKey) {

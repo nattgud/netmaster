@@ -577,34 +577,48 @@ def _confirm_password(request: Request, password) -> None:
         raise HTTPException(403, "Wrong password")
 
 
+def _start_job(work) -> dict:
+    from . import backup
+    try:
+        return {"job": backup.start(work).id}
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+
+
 @app.post("/api/backup")
 async def backup_create(request: Request, body: dict = Body(default={})):
-    """Everything in one zip: history, devices, settings, saved passwords and modules."""
-    import os
-    import tempfile
-    from pathlib import Path
+    """Starts making one zip with everything: history, devices, settings, saved passwords and modules.
+    Follow it with GET /api/backup/{job}, then fetch /api/backup/{job}/file."""
+    from . import backup
+    await asyncio.to_thread(_confirm_password, request, body.get("password"))
+    db = request.app.state.db
+    return _start_job(lambda job: backup.create(db, job))
 
+
+@app.get("/api/backup/{job}")
+def backup_state(job: str):
+    from . import backup
+    j = backup.get(job)
+    if not j:
+        raise HTTPException(404, "The backup was interrupted. Try again.")
+    return j.state()
+
+
+@app.get("/api/backup/{job}/file")
+def backup_file(job: str):
     from fastapi.responses import FileResponse
-    from starlette.background import BackgroundTask
 
     from . import backup
-    from .config import DATA_DIR
-    await asyncio.to_thread(_confirm_password, request, body.get("password"))
-    fd, name = tempfile.mkstemp(prefix="backup-", suffix=".zip", dir=DATA_DIR)
-    os.close(fd)
-    path = Path(name)
-    try:
-        await asyncio.to_thread(backup.create, request.app.state.db, path)
-    except Exception:
-        path.unlink(missing_ok=True)
-        raise
-    return FileResponse(path, media_type="application/zip", filename=f"NetMaster-{time.strftime('%Y-%m-%d')}.zip",
-                        background=BackgroundTask(path.unlink, missing_ok=True))
+    j = backup.get(job)
+    if not j or j.running or not j.path or not j.path.is_file():
+        raise HTTPException(404, "The file is no longer there. Make a new backup.")
+    return FileResponse(j.path, media_type="application/zip", filename=j.name, headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/restore")
 async def backup_restore(request: Request):
-    """Body: the backup file. Header X-Password (percent-encoded): this NetMaster's password. Restart afterwards."""
+    """Body: the backup file. Header X-Password (percent-encoded): this NetMaster's password.
+    Follow the check with GET /api/backup/{job}; when it is ready, restart."""
     from urllib.parse import unquote
 
     from . import backup
@@ -613,12 +627,14 @@ async def backup_restore(request: Request):
         with backup.INCOMING.open("wb") as f:
             async for chunk in request.stream():
                 await asyncio.to_thread(f.write, chunk)
-        meta = await asyncio.to_thread(backup.stage, backup.INCOMING)
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-    finally:
+    except BaseException:
         backup.INCOMING.unlink(missing_ok=True)
-    return {"ok": True, "created": meta.get("created"), "version": meta.get("version")}
+        raise
+
+    def check(job):
+        job.progress("check")
+        backup.stage(backup.INCOMING)
+    return _start_job(check)
 
 
 # --- first-run guide and access ---
@@ -937,7 +953,7 @@ KEY_ADMIN = ("/api/keys", "/api/settings", "/api/restart", "/api/setup/", "/api/
 
 def _key_refused(method: str, path: str, scope: str) -> str | None:
     write = method not in ("GET", "HEAD", "OPTIONS")
-    if path.startswith("/api/keys") or (write and (path.startswith(KEY_ADMIN) or (
+    if path.startswith(("/api/keys", "/api/backup")) or (write and (path.startswith(KEY_ADMIN) or (
             path.startswith("/api/modules/") and "/action/" not in path))):
         return "API keys cannot change settings, modules or access. Log in with the password for that."
     if write and scope != "control":

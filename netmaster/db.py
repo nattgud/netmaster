@@ -109,6 +109,7 @@ class Database:
     def __init__(self, path: Path, delay_s: float = 0):
         path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
+        self.path = path
         self.delay_s = delay_s
         self._dirty_since: float | None = None
         self.commits = 0
@@ -176,15 +177,20 @@ class Database:
             if not due_only or (self._dirty_since and time.monotonic() - self._dirty_since >= self.delay_s):
                 self._commit()
 
-    def snapshot(self, dest: Path) -> None:
-        """A consistent copy of the whole database in one file (for the backup)."""
-        with self._lock:
-            self._commit()
-            out = sqlite3.connect(dest)
-            try:
-                self._conn.backup(out)
-            finally:
-                out.close()
+    def snapshot(self, dest: Path, progress=lambda part: None) -> None:
+        """A consistent copy of the whole database in one file (for the backup). Can take minutes, so it reads through
+        its own connection: NetMaster keeps saving meanwhile, and the copy holds what was there at the start."""
+        self.flush()
+        con, out = sqlite3.connect(self.path), sqlite3.connect(dest)
+        try:
+            con.execute("PRAGMA query_only=ON")
+            con.execute("BEGIN")
+            con.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()  # from here on it sees no new writes
+            out.execute("PRAGMA synchronous=OFF")  # a temporary file
+            con.backup(out, pages=1024, progress=lambda _, left, total: progress(1 - left / max(1, total)))
+        finally:
+            out.close()
+            con.close()
 
     # --- skrivning ---
     def insert_event(self, ts, category, severity, title, detail, source) -> int:
