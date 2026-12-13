@@ -176,6 +176,7 @@ function renderStatus(s) {
       <span class="sub">${c.sub}</span>
     </div>`).join('');
   $$('#cards [data-goto]').forEach((el) => el.addEventListener('click', () => showTab(el.dataset.goto)));
+  updateNotifyBtn();
   if (!$('#tab-security').hidden) renderSecurity();
   if (!$('#tab-settings').hidden) renderPushPanel();
   if (!$('#tab-devices').hidden) renderDevices();
@@ -1312,6 +1313,7 @@ $('#adg-rules').addEventListener('click', async (e) => {
 
 function renderSettings() {
   renderPushPanel();
+  loadHaPhones();
   renderNotifPrefs();
   renderAdgRules();
   renderModules();
@@ -1751,14 +1753,59 @@ async function disablePush() {
   renderPushPanel();
 }
 function updateNotifyBtn() {
-  notifyBtn.hidden = !state.push.supported || !!state.push.sub;
+  const ha = state.status?.push?.ha;
+  notifyBtn.hidden = ha ? ha.on.length > 0 || !!state.push.sub : !state.push.supported || !!state.push.sub;
 }
-notifyBtn.addEventListener('click', () => enablePush().catch((e) => alert(`Could not enable notifications: ${e.message}`)));
+// Home Assistant: which phones with its app get the notifications
+async function loadHaPhones() {
+  if (!state.status?.push?.ha) return;
+  try { state.push.ha = await api('/api/push/ha'); } catch (e) { state.push.ha = { phones: [], error: e.message }; }
+  renderPushPanel();
+}
+function haPhonesHtml(ha) {
+  const d = state.push.ha;
+  if (!d) return row('Phones with the Home Assistant app', 'Loading…');
+  const list = d.phones.map((p) => `<div class="cfg-actions"><label><input type="checkbox" data-ha-phone="${esc(p.id)}" ${ha.on.includes(p.id) ? 'checked' : ''}> <span>${esc(p.name)}</span></label>
+    ${p.missing ? '<span class="danger-text small">No longer in Home Assistant</span>' : ha.on.includes(p.id) ? `<button type="button" class="ghost" data-ha-test="${esc(p.id)}">Send test</button>` : ''}</div>`).join('');
+  const v = d.error ? `<span class="danger-text">${esc(d.error)}</span>`
+    : list || '<span>No phones found. Install the Home Assistant app on your phone, log in and allow notifications. Then come back here.</span>';
+  return row('Phones with the Home Assistant app', v, '<button type="button" class="ghost" id="ha-reload">Search again</button>') + (d.phones.length
+    ? row('Critical alerts', `<label><input type="checkbox" id="ha-loud" ${ha.loud ? 'checked' : ''}> <span>Sound even when the phone is silent</span></label>`) : '');
+}
+$('#push-panel').addEventListener('change', async (e) => {
+  const c = e.target, ha = state.status?.push?.ha;
+  if (!ha || !(c.dataset.haPhone || c.id === 'ha-loud')) return;
+  const body = c.id === 'ha-loud' ? { loud: c.checked } : { on: c.checked ? [...ha.on, c.dataset.haPhone] : ha.on.filter((p) => p !== c.dataset.haPhone) };
+  try { state.status.push.ha = await api('/api/push/ha', 'PUT', body); } catch (err) { alert(err.message); state.push.html = null; }
+  updateNotifyBtn();
+  renderPushPanel();
+});
+$('#push-panel').addEventListener('click', async (e) => {
+  if (e.target.id === 'ha-reload') { state.push.ha = null; renderPushPanel(); loadHaPhones(); return; }
+  const b = e.target.closest('[data-ha-test]');
+  if (!b) return;
+  b.disabled = true;
+  const r = await api('/api/push/test', 'POST', { endpoint: `ha:${b.dataset.haTest}` }).catch((err) => ({ sent: 0, error: err.message }));
+  b.disabled = false;
+  if (!r.sent) alert(`Test notification failed${r.error ? `: ${r.error}` : ''}`);
+});
+function showPushPanel() {
+  showTab('settings');
+  const p = document.querySelector('.panel[data-fold="push"]');
+  if (p.classList.contains('folded')) p.querySelector('.fold').click();
+  p.scrollIntoView({ block: 'center' });
+}
+notifyBtn.addEventListener('click', () => {
+  if (state.status?.push?.ha) showPushPanel();
+  else enablePush().catch((e) => alert(`Could not enable notifications: ${e.message}`));
+});
 function renderPushPanel() {
   const p = state.status?.push;
   const isIOS = /iPhone|iPad/.test(navigator.userAgent);
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const ha = p?.ha;
   let v, act = '';
+  if (ha && !state.push.ha && !state.push.haAsked) { state.push.haAsked = true; loadHaPhones(); }
   if (BASE) {
     const url = state.auth.url;
     v = `<span>Notifications come from NetMaster's own page, not from inside Home Assistant.</span> ${url?.startsWith('https')
@@ -1775,8 +1822,12 @@ function renderPushPanel() {
     v = 'Off for this device.';
     act = '<button class="primary" id="push-on">Enable notifications</button>';
   }
-  $('#push-panel').innerHTML = row('This device', v, act) +
-    (p ? row('All devices', `${p.subscribers} device${p.subscribers === 1 ? '' : 's'} get notifications.${p.last_error ? ` <span class="danger-text">Last error: ${esc(p.last_error)}</span>` : ''}`) : '');
+  const html = (ha ? haPhonesHtml(ha) : '') + row(ha ? 'Without the Home Assistant app' : 'This device', v, act) +
+    (ha && ha.on.length && (state.push.sub || p.subscribers > ha.on.length) ? row('', '<span>A phone with both ways turned on gets every notification twice.</span>') : '') +
+    (p ? row('All devices', `${p.subscribers === 1 ? '1 device gets notifications.' : `${p.subscribers} devices get notifications.`}${p.last_error ? ` <span class="danger-text">Last error: ${esc(p.last_error)}</span>` : ''}`) : '');
+  if (html === state.push.html && $('#push-panel').childElementCount) return; // nothing new: leave what the user is pressing
+  state.push.html = html;
+  $('#push-panel').innerHTML = html;
   $('#push-on')?.addEventListener('click', () => enablePush().catch((e) => alert(`Could not enable notifications: ${e.message}`)));
   $('#push-off')?.addEventListener('click', () => disablePush());
   $('#push-test')?.addEventListener('click', async (e) => {
@@ -2092,7 +2143,7 @@ async function showWizard(step = 0) {
     body = `<h2>All set</h2><p>NetMaster is now watching your network. It learns your devices during the first 30 minutes.</p>
       <ul class="small">${u.this_computer ? `<li>On this computer: <span class="mono">${esc(u.this_computer)}</span></li>` : ''}${u.home_network ? `<li>At home: <span class="mono">${esc(u.home_network)}</span></li>` : ''}${u.tailscale ? `<li>With Tailscale: <span class="mono">${esc(u.tailscale)}</span></li>` : ''}</ul>
       ${state.auth.ingress ? '<p class="small">To open it outside Home Assistant, first choose a password under Settings → Account.</p>' : ''}
-      <p class="muted small">Tip: open NetMaster on your phone and choose "Add to home screen", then press "Enable notifications".</p>${nav('done', 'Finish')}`;
+      <p class="muted small">${state.status?.push?.ha ? 'Choose which phones get notifications under Settings → Notifications.' : 'Tip: open NetMaster on your phone and choose "Add to home screen", then press "Enable notifications".'}</p>${nav('done', 'Finish')}`;
   }
   el.innerHTML = `<div class="wiz-box">${head}<div id="wiz-body">${body}</div></div>`;
   if (step === 1) { $('#wiz-mods').append($('#mod-panel')); renderModules(); }

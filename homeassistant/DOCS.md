@@ -8,15 +8,21 @@ A short guide checks the network settings and lets you install modules for your 
 
 Give the Home Assistant computer a fixed address (DHCP reservation) in your router if it does not have one.
 
-## Open it on your phone, with notifications
+## Notifications on your phone
 
-Notifications come from NetMaster's own page, not from the Home Assistant app.
+1. Install the *Home Assistant* app on the phone, log in and allow notifications.
+2. In NetMaster: **Settings → Notifications**. Tick the phones that should get notifications, and press **Send test**.
+
+This needs no certificate, and works away from home too. A tap on the notification opens NetMaster in Home Assistant. Critical alerts can also sound when the phone is silent. What to notify about is chosen under **What to notify about**, the same for all phones.
+
+NetMaster has access to Home Assistant's API for this. It only uses it to find your phones and send to them.
+
+## Open it outside Home Assistant (optional)
 
 1. In NetMaster: choose a password under **Settings → Account**.
-2. Here, on the **Configuration** tab: turn on **HTTPS on port 9181**. It needs a valid certificate in the `ssl` folder, for example from the *DuckDNS* or *Let's Encrypt* app. Restart NetMaster.
-3. On the phone: open `https://<the name your certificate is for>:9181`, add it to the home screen, and press **Enable notifications**.
+2. Open `http://<Home Assistant's address>:9180` in a browser at home.
 
-Without HTTPS, `http://<Home Assistant's address>:9180` works in any browser at home, but without notifications.
+To get notifications without the Home Assistant app, NetMaster's own page needs HTTPS: turn on **HTTPS on port 9181** on the **Configuration** tab here. It needs a valid certificate in the `ssl` folder, for example from the *DuckDNS* or *Let's Encrypt* app. Restart NetMaster, open `https://<the name your certificate is for>:9181` on the phone, add it to the home screen, and press **Enable notifications**. Use only one of the two ways on each phone, or every notification comes twice.
 
 A renewed certificate is used after NetMaster has been restarted.
 
@@ -29,7 +35,7 @@ A renewed certificate is used after NetMaster has been restarted.
    - Modules that connected to `localhost` or `127.0.0.1` need the old computer's address.
    - If NetMaster reaches the router through an access point or switch, fill in *Device the server is connected through* again.
 4. Stop NetMaster on the Windows computer. Otherwise you get every alert twice.
-5. Turn on notifications again on each phone, from the new address.
+5. Choose which phones get notifications, see above. Remove the old NetMaster app from their home screens.
 
 ## Easy on the SD card and on Home Assistant
 

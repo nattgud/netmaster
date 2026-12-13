@@ -180,6 +180,10 @@ def stage(src: Path) -> dict:
             raise ValueError("The database in the backup is damaged")
         if meta.get("platform") != _platform():
             _drop_machine_settings(STAGED / "settings.json")
+            con = sqlite3.connect(STAGED / DB)
+            with con:  # phones signed up at the old address; left in, they would get every alert twice
+                con.execute("DELETE FROM push_subs")
+            con.close()
         (STAGED / "ready").write_text(json.dumps(meta), "utf-8")  # last: without this file nothing is restored
     except (zipfile.BadZipFile, sqlite3.DatabaseError, json.JSONDecodeError, OSError, KeyError) as e:
         discard()

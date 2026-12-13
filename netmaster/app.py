@@ -522,6 +522,31 @@ def push_mute(request: Request, body: dict = Body(...)):
     return push.set_prefs(muted=muted)
 
 
+@app.get("/api/push/ha")
+async def push_ha(request: Request):
+    """Phones with the Home Assistant app (only when NetMaster runs in Home Assistant)."""
+    ha = request.app.state.push.ha
+    if not ha.available:
+        raise HTTPException(404, "NetMaster does not run in Home Assistant")
+    try:
+        return {"phones": await asyncio.to_thread(ha.phones), "error": None}
+    except Exception as e:
+        return {"phones": [], "error": str(e)}
+
+
+@app.put("/api/push/ha")
+async def push_ha_set(request: Request, body: dict = Body(...)):
+    """{on: [phone ids], loud: critical alerts sound even when the phone is silent}"""
+    ha = request.app.state.push.ha
+    if not ha.available:
+        raise HTTPException(404, "NetMaster does not run in Home Assistant")
+    try:
+        ha.set(body.get("on"), body.get("loud"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return ha.status()
+
+
 @app.post("/api/push/test")
 async def push_test(request: Request, body: dict = Body(default={})):
     sent = await request.app.state.push.send_all(

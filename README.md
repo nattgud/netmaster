@@ -18,7 +18,7 @@ NetMaster watches your home network for **disruptions** and **intruders**, and a
 | Exposure | Scans your devices for risky open ports, and checks what the internet can see on your public IP (Shodan InternetDB). |
 | Programs on the server | Shows which programs on the NetMaster computer use the internet and where they connect, on a map (needs Npcap). |
 | Router logs | Optional syslog receiver that turns logins, attacks, WAN drops, reboots and changed settings into events. |
-| Notifications | Web Push to phones and computers, even when the app is closed. Every kind can be turned on or off. |
+| Notifications | Web Push to phones and computers, even when the app is closed. In Home Assistant: through the Home Assistant app on your phone, without HTTPS. Every kind can be turned on or off. |
 | Modules | Support for specific routers and services (TP-Link, NETGEAR, AdGuard Home, Home Assistant, Jellyfin ...) is installed from a built-in marketplace. See [modules/README.md](modules/README.md). |
 | Home Assistant | The *Home Assistant (MQTT)* module sends security alerts (one fixed `event_type` per alert type, plus device triggers for the automation editor), the number of unknown devices, and the devices you pick (presence, IP, MAC, top 3 sites and an Internet pause switch) through your MQTT broker. |
 
@@ -138,7 +138,8 @@ netmaster/     the server (FastAPI)
   insights.py    traffic, port scans, exposure, speed tests, services, Wi-Fi
   hostflows.py   programs on the server that use the internet
   investigate.py "what is this device?"
-  push.py        Web Push
+  push.py        what to notify about, and Web Push
+  ha_notify.py   notifications through the Home Assistant app
   l2.py, l2_linux.py    ARP and DHCP on Windows (Npcap) and Linux (packet sockets)
   backup.py      backup and moving to another computer
   host.py        differences between Windows and the Home Assistant app

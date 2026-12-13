@@ -13,6 +13,8 @@ from collections import deque
 from cryptography.hazmat.primitives import serialization
 from py_vapid import Vapid
 
+from .ha_notify import HaNotify
+
 log = logging.getLogger("netmaster.push")
 RANK = {"info": 0, "notice": 1, "warning": 2, "critical": 3}
 from .rules import RULES
@@ -128,6 +130,7 @@ class Push:
         self.public_key = ""
         self._sent: deque[float] = deque()
         self.last_error: str | None = None
+        self.ha = HaNotify(db)
 
     def setup(self) -> None:
         self.key_path.parent.mkdir(parents=True, exist_ok=True)
@@ -238,8 +241,19 @@ class Push:
             return 0
         self._sent.append(now)
         subs = [s for s in self.db.push_subs() if only is None or s["endpoint"] == only]
-        results = await asyncio.gather(*(asyncio.to_thread(self._send, s, payload, urgent) for s in subs))
+        phones = [p for p in self.ha.on if only is None or only == f"ha:{p}"] if self.ha.available else []
+        results = await asyncio.gather(*(asyncio.to_thread(self._send, s, payload, urgent) for s in subs),
+                                       *(self._send_ha(p, payload, urgent, retry=only is None) for p in phones))
         return sum(results)
+
+    async def _send_ha(self, phone: str, payload: dict, urgent: bool, retry: bool) -> bool:
+        error = await self.ha.send(phone, payload, urgent, retry)
+        if error:
+            self.last_error = error
+            log.warning("Notification to %s failed: %s", phone, error)
+        elif not self.db.push_subs():
+            self.last_error = None
+        return not error
 
     def _send(self, sub: dict, payload: dict, urgent: bool) -> bool:
         from pywebpush import WebPushException, webpush  # 15 MB of memory, so not before it is needed
@@ -262,5 +276,5 @@ class Push:
         return False
 
     def status(self) -> dict:
-        return {"subscribers": len(self.db.push_subs()),
+        return {"subscribers": len(self.db.push_subs()) + (len(self.ha.on) if self.ha.available else 0), "ha": self.ha.status(),
                 "last_error": self.last_error}
