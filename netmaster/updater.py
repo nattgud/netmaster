@@ -108,7 +108,7 @@ class Updater:
         if self.available and self._told() != self.latest["version"]:
             self._set_told(self.latest["version"])
             self.events.emit("system", "notice", f"NetMaster {self.latest['version']} is available",
-                             f"You have {__version__}. Update under Settings → General.", "netmaster",
+                             f"You have {__version__}. Update under Settings → Server and backup.", "netmaster",
                              kind="netmaster_update")
         return self.status()
 

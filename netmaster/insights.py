@@ -6,8 +6,11 @@ import asyncio
 import http.client
 import json
 import logging
+import socket
+import ssl
 import statistics
 import time
+import urllib.error
 import urllib.request
 
 log = logging.getLogger("netmaster.insights")
@@ -360,6 +363,22 @@ class SpeedTest:
 
 
 # ---------------------------------------------------------------- important services
+def site_error(e: Exception) -> str:
+    """Why a site could not be reached, in words that make sense in a notification."""
+    if isinstance(e, urllib.error.HTTPError):
+        return f"The site answers with error {e.code}."
+    why = getattr(e, "reason", e)
+    if isinstance(why, ssl.SSLCertVerificationError):
+        return f"The certificate is not trusted ({why.verify_message})."
+    if isinstance(why, TimeoutError):
+        return "No answer within 6 seconds."
+    if isinstance(why, ConnectionRefusedError):
+        return "Nothing answers at that address."
+    if isinstance(why, socket.gaierror):
+        return "The name could not be found."
+    return f"{type(why).__name__}: {why}"[:160]
+
+
 class Services:
     """Monitors important web services over HTTP and alerts when they go down."""
 
@@ -368,8 +387,17 @@ class Services:
 
     def __init__(self, cfg, events):
         self.cfg, self.events = cfg, events
-        self.state = {name: {"name": name, "url": url, "state": "unknown", "ms": None, "since": None,
-                             "error": None, "fails": 0} for name, url in cfg.services.items()}
+        self.state: dict[str, dict] = {}
+        self._wake: asyncio.Event | None = None
+        self.sync()
+
+    def sync(self) -> None:
+        """Follows the list in the settings: added, changed and removed sites take effect at once."""
+        self.state = {name: old if (old := self.state.get(name)) and old["url"] == url else
+                      {"name": name, "url": url, "state": "unknown", "ms": None, "since": None, "error": None, "fails": 0}
+                      for name, url in self.cfg.services.items()}
+        if self._wake:
+            self._wake.set()
 
     def _get(self, url: str) -> float:
         t = time.perf_counter()
@@ -392,18 +420,26 @@ class Services:
                 s["state"], s["since"] = "up", time.time()
         except Exception as e:
             s["fails"] += 1
-            s["error"] = f"{type(e).__name__}: {e}"[:160]
+            s["error"] = site_error(e)
             if s["fails"] >= self.FAILS_BEFORE_ALERT and s["state"] != "down":
                 s["state"], s["since"] = "down", time.time()
                 self.events.emit("disruption", "critical", f"{s['name']} is down", s["error"], s["url"])
 
     async def run(self) -> None:
+        self._wake = asyncio.Event()
+        new_only = False
         while True:
-            await asyncio.gather(*(self._check(s) for s in self.state.values()))
-            await asyncio.sleep(self.INTERVAL_S)
+            self._wake.clear()
+            await asyncio.gather(*(self._check(s) for s in list(self.state.values())
+                                   if not new_only or (s["state"] == "unknown" and not s["fails"])))
+            try:
+                await asyncio.wait_for(self._wake.wait(), self.INTERVAL_S)
+                new_only = True  # something was added: check that at once, the others keep their pace
+            except asyncio.TimeoutError:
+                new_only = False
 
     def status(self) -> list[dict]:
-        return [{k: v for k, v in s.items() if k != "fails"} for s in self.state.values()]
+        return [{k: v for k, v in s.items() if k != "fails"} | {"own": True} for s in self.state.values()]
 
 
 # ---------------------------------------------------------------- Wi-Fi

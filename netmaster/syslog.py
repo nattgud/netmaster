@@ -53,7 +53,7 @@ class SyslogServer:
         except OSError as e:
             self.error = str(e)
             self.events.emit("system", "warning", f"Cannot receive router logs (udp/{self.cfg.syslog_port})",
-                             f"{e}. Is NetMaster running twice? Otherwise change the port in config.toml.", "netmaster")
+                             f"{e}. Is NetMaster running twice? Otherwise change the port under Settings → Server and backup.", "netmaster")
 
     def stop(self) -> None:
         if self.transport:
@@ -77,7 +77,8 @@ class SyslogServer:
                 self.events.emit("system", "info", f"Receiving logs from {name}", host, host)
             else:
                 self.events.emit("security", "notice", "Logs from unknown source",
-                                 f"{host} sends syslog but is not listed under [routers] in config.toml.", host, kind="unknown_log_source")
+                                 f"{host} sends its log here but is not one of your routers. "
+                                 'Open the device and turn on "Router or access point" if it is.', host, kind="unknown_log_source")
         src["count"] += 1
         src["last_seen"] = ts
 

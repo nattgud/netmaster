@@ -7,6 +7,7 @@ NetMaster watches your home network for **disruptions** and **intruders**, and a
 | Area | How |
 |---|---|
 | Internet and router | Pings the main router and several internet targets. Tells "the router is unreachable" apart from "the internet is down", and one outage gives one alert, not five. |
+| Monitoring | One list of everything that should always work: websites and services, devices and ports, routers, certificates, domain names and cloud services. Press **Add**, and get an alert when something stops working. |
 | Access points | Pings every router and access point you list, and logs short freezes. |
 | DNS | Asks the router's DNS and public DNS directly (bypassing the Windows cache) and alerts when lookups get slow or fail. |
 | Call quality | Measures delay, jitter and packet loss every second, the things that make video calls stutter. |
@@ -19,10 +20,10 @@ NetMaster watches your home network for **disruptions** and **intruders**, and a
 | Programs on the server | Shows which programs on the NetMaster computer use the internet and where they connect, on a map (needs Npcap). |
 | Router logs | Optional syslog receiver that turns logins, attacks, WAN drops, reboots and changed settings into events. |
 | Notifications | Web Push to phones and computers, even when the app is closed. In Home Assistant: through the Home Assistant app on your phone, without HTTPS. Every kind can be turned on or off. |
-| Modules | Support for specific routers and services (TP-Link, NETGEAR, AdGuard Home, Home Assistant, Jellyfin ...) is installed from a built-in marketplace. See [modules/README.md](modules/README.md). |
+| Modules | Support for specific routers and services (TP-Link, NETGEAR, AdGuard Home, Home Assistant, Jellyfin, StatusGator ...) is installed from a built-in marketplace. See [modules/README.md](modules/README.md). |
 | Home Assistant | The *Home Assistant (MQTT)* module sends security alerts (one fixed `event_type` per alert type, plus device triggers for the automation editor), the number of unknown devices, and the devices you pick (presence, IP, MAC, top 3 sites and an Internet pause switch) through your MQTT broker. |
 
-The app is in English, Swedish, Chinese, Hindi, Spanish, Arabic and French (Settings → Account → Language).
+The app is in English, Swedish, Chinese, Hindi, Spanish, Arabic and French (Settings → Account and access → Language).
 
 ## Install (Windows)
 
@@ -102,26 +103,26 @@ Opening it from another device before a password is set asks for a setup code. T
 Pick one (the guide can set up the first two):
 
 - **Only this computer** (default, safest): NetMaster listens on `127.0.0.1`. Use one of the options below to reach it from elsewhere.
-- **Your home network:** set *Listen on address* to `0.0.0.0` (Settings → General → Server). Open `http://<computer-ip>:8000` on your phone while at home. NetMaster opens the firewall for private networks only. Push notifications on phones need HTTPS, so they don't work this way.
+- **Your home network:** set *Listen on address* to `0.0.0.0` (Settings → Server and backup). Open `http://<computer-ip>:8000` on your phone while at home. NetMaster opens the firewall for private networks only. Push notifications on phones need HTTPS, so they don't work this way.
 - **Tailscale** (free, optional): reach NetMaster from anywhere with HTTPS and notifications. Install Tailscale on the computer and your phone, then press *Publish with Tailscale* in the guide, or run `tailscale serve --bg 8000`.
-- **Your own reverse proxy or certificate:** point a reverse proxy (Caddy, nginx, IIS ...) at `127.0.0.1:8000`, or set *HTTPS certificate file* and *HTTPS key file* in Settings.
+- **Your own reverse proxy or certificate:** point a reverse proxy (Caddy, nginx, IIS ...) at `127.0.0.1:8000`, or set *HTTPS certificate file* and *HTTPS key file* under Settings → Server and backup.
 
 On the phone, choose **Add to Home Screen** (on iPhone this is needed for notifications, iOS 16.4 or later), then press **Enable notifications** in the app.
 
 ## Router logs (optional)
 
-Modules read logs straight from supported routers. Any router that can send syslog can also send its log to the NetMaster computer, UDP port 5140 by default (Settings → General → Server). Give the NetMaster computer a fixed address (DHCP reservation) in your router first. Everything that comes in shows on the **Logs** tab. The rules in `netmaster/rules.py` turn known lines into events.
+Modules read logs straight from supported routers. Any router that can send syslog can also send its log to the NetMaster computer, UDP port 5140 by default (Settings → Server and backup). Give the NetMaster computer a fixed address (DHCP reservation) in your router first. Everything that comes in shows under **Events → Router logs**. The rules in `netmaster/rules.py` turn known lines into events.
 
 ## Connecting other systems
 
-- **REST API:** create a key under Settings → API keys and send it as `Authorization: Bearer nm_...` (or `X-API-Key`). A key can read only, or read and control (approve, pause, scan). No key can change the password, keys, settings or modules. The reference is at `/api/docs` (log in first) and `/api/openapi.json`.
+- **REST API:** create a key under Settings → Account and access and send it as `Authorization: Bearer nm_...` (or `X-API-Key`). A key can read only, or read and control (approve, pause, scan). No key can change the password, keys, settings or modules. The reference is at `/api/docs` (log in first) and `/api/openapi.json`.
 - **Modules** (Settings → Modules): *Webhook* sends alerts to ServiceNow, PagerDuty, Teams, Slack, n8n and the like. *Prometheus metrics* lets Prometheus, Grafana, Zabbix and Datadog read the measurements. *SIEM / syslog* sends alerts as syslog, CEF or JSON to Sentinel, Splunk, Wazuh, Graylog or Elastic. *Home Assistant (MQTT)* shares devices and alerts with Home Assistant.
 
 ## Data and privacy
 
 Everything stays on your computer, in `data/`: the SQLite database (`netmaster.db`), settings (`settings.json`), module settings (`modules.json`), module passwords (`secrets.json`), installed modules (`modules/`) and the push key (`vapid_private.pem`). Outside requests: the vendor list (wireshark.org, monthly), IP locations (ip-api.com), exposure lookups (Shodan InternetDB), speed tests (Cloudflare), and module downloads from the module source.
 
-**Settings → Move or back up** puts all of it in one file, which any other NetMaster can restore, Windows or Home Assistant. You choose whether the history (measurements, logs and events) is included. The file always contains the saved passwords.
+**Settings → Server and backup** puts all of it in one file, which any other NetMaster can restore, Windows or Home Assistant. You choose whether the history (measurements, logs and events) is included. The file always contains the saved passwords.
 
 ## Layout
 

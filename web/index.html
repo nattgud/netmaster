@@ -24,12 +24,12 @@
       <span>NetMaster</span>
     </div>
     <nav class="tabs" role="tablist">
-      <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
-      <button role="tab" data-tab="events">Events</button>
-      <button role="tab" data-tab="devices">Devices</button>
-      <button role="tab" data-tab="security">Security</button>
-        <button role="tab" data-tab="logs">Logs</button>
-      <button role="tab" data-tab="settings">Settings</button>
+      <button role="tab" data-tab="overview" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg><span>Overview</span></button>
+      <button role="tab" data-tab="events"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg><span>Events</span></button>
+      <button role="tab" data-tab="devices"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="10" rx="1.5"/><path d="M6 19h7"/><rect x="17" y="9" width="5" height="10" rx="1"/></svg><span>Devices</span></button>
+      <button role="tab" data-tab="watch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></svg><span>Monitoring</span></button>
+      <button role="tab" data-tab="security"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg><span>Security</span></button>
+      <button role="tab" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Settings</span></button>
     </nav>
     <div class="top-right">
       <button id="notify-btn" class="ghost" hidden>Enable notifications</button>
@@ -104,7 +104,11 @@
     </section>
 
     <section id="tab-events" class="tab" hidden>
-      <div class="panel">
+      <div class="seg view-seg" id="ev-view">
+        <button data-view="events" aria-pressed="true">Events</button>
+        <button data-view="logs" aria-pressed="false">Router logs</button>
+      </div>
+      <div class="panel" id="view-events">
         <div class="panel-head">
           <h2>Events</h2>
           <div class="seg" id="ev-filter">
@@ -118,6 +122,14 @@
         <ul class="events" id="events"></ul>
         <div class="ev-more small" id="ev-more" hidden></div>
       </div>
+      <div class="panel" id="view-logs" hidden>
+        <div class="panel-head">
+          <h2>Router logs</h2>
+          <input id="log-search" type="search" placeholder="Filter…" aria-label="Filter logs">
+        </div>
+        <div id="log-help" class="help"></div>
+        <div class="logs" id="logs"></div>
+      </div>
     </section>
 
     <section id="tab-devices" class="tab" hidden>
@@ -129,6 +141,7 @@
               <button data-f="all" aria-pressed="true">All</button>
               <button data-f="new">Not approved</button>
               <button data-f="online">Online</button>
+              <button data-f="noname">No name</button>
             </div>
             <input id="dev-search" type="search" placeholder="Search name, IP, MAC…" aria-label="Search devices">
             <button class="ghost" id="dev-cols-btn" aria-expanded="false">Columns</button>
@@ -142,75 +155,82 @@
             <tbody id="devices"></tbody>
           </table>
         </div>
-        <div class="dev-legend" id="dev-legend"></div>
+        <div id="dev-extra"></div>
         <div class="panel-foot">
           <button class="ghost" id="dev-scan">Scan now</button>
           <button class="ghost" id="dev-trust-all" hidden>Approve all</button>
+          <button class="ghost" id="dev-add">Add by address</button>
         </div>
       </div>
     </section>
 
+    <section id="tab-watch" class="tab" hidden>
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Monitoring <span id="watch-count" class="muted"></span></h2>
+          <button class="primary" id="watch-add">+ Add</button>
+        </div>
+        <div class="muted small">Everything here is checked all the time. You get a notification when something stops working.</div>
+        <div id="watch-list"></div>
+      </div>
+    </section>
+
     <section id="tab-settings" class="tab" hidden>
-      <div class="panel folded" data-fold="general">
-        <div class="panel-head"><h2><button type="button" class="fold" aria-expanded="false">General</button></h2><span id="update-chip" class="tag update-chip" hidden>Update available</span></div>
-        <div id="update-box" class="update-box"></div><div id="cfg-panel"></div>
-      </div>
-      <div class="panel folded" data-fold="account">
-        <div class="panel-head"><h2><button type="button" class="fold" aria-expanded="false">Account</button></h2></div>
-        <div id="account-panel"></div>
-      </div>
-      <div class="panel folded" data-fold="backup">
-        <div class="panel-head"><h2><button type="button" class="fold" aria-expanded="false">Move or back up</button></h2><span class="muted small">everything in one file</span></div>
-        <div id="backup-panel"></div>
-      </div>
-      <div class="panel folded" data-fold="apikeys">
-        <div class="panel-head"><h2><button type="button" class="fold" aria-expanded="false">API keys</button></h2><span class="muted small">let other programs read NetMaster</span></div>
-        <div id="apikeys-panel"></div>
-      </div>
-      <div class="panel folded" data-fold="push">
-        <div class="panel-head"><h2><button type="button" class="fold" aria-expanded="false">Notifications</button></h2></div>
-        <div id="push-panel" class="settings"></div>
-      </div>
       <div class="panel folded" data-fold="notif">
-        <div class="panel-head"><h2><button type="button" class="fold" aria-expanded="false">What to notify about</button></h2><span class="muted small">same for all your phones and computers</span></div>
+        <div class="panel-head"><h2><button type="button" class="fold" aria-expanded="false">Notifications</button></h2><span class="muted small">which phones get them, and about what</span></div>
+        <div id="push-panel" class="settings"></div>
+        <h3 class="sub-h">What to notify about <span class="muted small">same for all your phones and computers</span></h3>
         <div id="notif-prefs"></div>
       </div>
       <div class="panel folded" data-fold="modules">
         <div class="panel-head"><h2><button type="button" class="fold" aria-expanded="false">Modules</button></h2><span class="muted small">support for your routers and services</span></div>
         <div id="mod-home"><div id="mod-panel" class="mods"></div></div>
       </div>
-      <div class="panel folded" data-fold="adg">
-        <div class="panel-head"><h2><button type="button" class="fold" aria-expanded="false">DNS filter rules</button></h2><span class="muted small">your own block/allow rules · add more from a device's Contacts list</span></div>
-        <div id="adg-rules"></div>
+      <div class="panel folded" data-fold="network">
+        <div class="panel-head"><h2><button type="button" class="fold" aria-expanded="false">Network and measurements</button></h2><span class="muted small">what is measured, how often, and the limits</span></div>
+        <div id="cfg-network"></div>
+      </div>
+      <div class="panel folded" data-fold="account">
+        <div class="panel-head"><h2><button type="button" class="fold" aria-expanded="false">Account and access</button></h2><span class="muted small">password, language and API keys</span></div>
+        <div id="account-panel"></div>
+        <h3 class="sub-h">API keys <span class="muted small">let other programs read NetMaster</span></h3>
+        <div id="apikeys-panel"></div>
+      </div>
+      <div class="panel folded" data-fold="server">
+        <div class="panel-head"><h2><button type="button" class="fold" aria-expanded="false">Server and backup</button></h2><span id="update-chip" class="tag update-chip" hidden>Update available</span><span class="muted small">updates, storage, ports and moving to another computer</span></div>
+        <div id="update-box" class="update-box"></div>
+        <div id="cfg-server"></div>
+        <h3 class="sub-h">Move or back up <span class="muted small">everything in one file</span></h3>
+        <div id="backup-panel"></div>
       </div>
     </section>
 
     <section id="tab-security" class="tab" hidden>
+      <div class="panel" id="sec-sum"></div>
       <div class="panel">
-        <div class="panel-head"><h2>Protection</h2><button class="ghost" id="sec-check">Check now</button></div>
-        <div id="sec-panel" class="settings"></div>
+        <div class="panel-head"><h2>Your network</h2><button class="ghost" id="sec-check">Check now</button></div>
+        <div id="sec-panel"></div>
       </div>
       <div class="panel">
-        <div class="panel-head"><h2>Router check</h2></div>
-        <div id="audit-panel" class="settings"></div>
+        <div class="panel-head"><h2>Open doors</h2><button class="ghost" id="scan-ports">Scan ports now</button></div>
+        <div id="expo-panel"></div>
       </div>
       <div class="panel">
-        <div class="panel-head"><h2>Exposure</h2><button class="ghost" id="scan-ports">Scan ports now</button></div>
-        <div id="expo-panel" class="settings"></div>
+        <div class="panel-head"><h2>Router settings</h2></div>
+        <div id="audit-panel"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Blocked and allowed sites</h2><span class="muted small">your own rules in the DNS filter</span></div>
+        <div id="adg-add"></div>
+        <div id="adg-rules"></div>
       </div>
     </section>
 
-    <section id="tab-logs" class="tab" hidden>
-      <div class="panel">
-        <div class="panel-head">
-          <h2>Router logs</h2>
-          <input id="log-search" type="search" placeholder="Filter…" aria-label="Filter logs">
-        </div>
-        <div id="log-help" class="help"></div>
-        <div class="logs" id="logs"></div>
-      </div>
-    </section>
   </main>
+
+  <div id="dev-sheet" class="sheet" hidden>
+    <div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="sheet-name" tabindex="-1"><div id="sheet-body"></div></div>
+  </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script src="app.js" type="module"></script>

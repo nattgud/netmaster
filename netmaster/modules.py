@@ -465,12 +465,12 @@ class ModuleManager:
     def services(self) -> list[dict]:
         """Service checks done by modules, shown together with the built-in ones."""
         out = []
-        for m in self.instances.values():
+        for mid, m in self.instances.items():
             try:
                 st = m.status()
                 if svc := st.get("service"):
-                    out.append(svc)
-                out.extend(s for s in st.get("services") or [] if isinstance(s, dict))  # several at once (NetMaster 0.2.6+)
+                    out.append({**svc, "module": mid})
+                out.extend({**s, "module": mid} for s in st.get("services") or [] if isinstance(s, dict))  # several at once (NetMaster 0.2.6+)
             except Exception:
                 pass
         return out
@@ -540,7 +540,8 @@ class ModuleManager:
             values = self.settings_for(mid, meta) if mid in inst else {}
             secrets = self._secrets().get(mid, {})
             out.append({
-                "id": mid, "name": m["name"], "description": m["description"], "author": m.get("author", ""),
+                "id": mid, "name": m["name"], "description": m["description"],
+                "description_i18n": m.get("description_i18n") or {}, "author": m.get("author", ""),
                 "available_version": m["version"] if mid in {x["id"] for x in self._index()} else None,
                 "installed_version": inst[mid]["version"] if mid in inst else None,
                 "update": mid in inst and _ver(m["version"]) > _ver(inst[mid]["version"]),

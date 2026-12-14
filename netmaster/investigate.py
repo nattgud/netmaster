@@ -77,12 +77,51 @@ async def rdns(ip: str) -> str | None:
     return await asyncio.to_thread(go)
 
 
+def _nbstat(ip: str) -> list[tuple[str, int, bool]]:
+    """The NetBIOS names of a device (name, suffix, is a group). One small UDP question, so it works on Linux too."""
+    q = b"\x4e\x4d\0\0\0\x01\0\0\0\0\0\0" + b"\x20CK" + b"A" * 30 + b"\0\0\x21\0\x01"
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(1.2)
+    try:
+        for _ in range(2):
+            s.sendto(q, (ip, 137))
+            try:
+                buf, src = s.recvfrom(2048)
+            except socket.timeout:
+                continue
+            if src[0] != ip or len(buf) < 57 or buf[:2] != q[:2]:
+                return []
+            rows = [buf[57 + i * 18:75 + i * 18] for i in range(buf[56])]
+            return [(r[:15].decode("ascii", "replace").strip(" \0"), r[15], bool(r[16] & 0x80)) for r in rows if len(r) == 18]
+    except OSError:
+        pass
+    finally:
+        s.close()
+    return []
+
+
 async def netbios(ip: str) -> dict:
-    out = await _run(["nbtstat", "-A", ip], 8)
-    names = re.findall(r"^\s*(\S[^\r\n<]*?)\s*<(\w\w)>\s+(UNIQUE|GROUP)", out, re.M)
-    host = next((n for n, code, kind in names if code == "00" and kind == "UNIQUE"), None)
-    group = next((n for n, code, kind in names if code == "00" and kind == "GROUP"), None)
+    names = await asyncio.to_thread(_nbstat, ip)
+    host = next((n for n, code, group in names if code == 0 and not group), None)
+    group = next((n for n, code, group in names if code == 0 and group), None)
     return {k: v for k, v in {"name": host, "workgroup": group}.items() if v}
+
+
+def clean_name(name: str | None) -> str | None:
+    """'living-room-tv.local.' -> 'living-room-tv'. None for names that say nothing (an address, an id)."""
+    n = re.sub(r"\.(local|lan|home|localdomain|home\.arpa)$", "", (name or "").strip().rstrip("."), flags=re.I).strip()
+    if len(n) < 2 or re.fullmatch(r"[\d.\-]+|[0-9a-fA-F:\-]{12,}|localhost|unknown", n, re.I) or not n.isprintable():
+        return None
+    return n[:60]
+
+
+async def ask_name(ip: str) -> str | None:
+    """What a device calls itself (NetBIOS, then mDNS)."""
+    if n := clean_name((await netbios(ip)).get("name")):
+        return n
+    rev = ".".join(reversed(ip.split("."))) + ".in-addr.arpa"
+    ans = await asyncio.to_thread(_mdns_query, ip, [(rev, 12)])
+    return clean_name(next((d for n, t, d in ans if t == 12 and n == rev), None))
 
 
 # ---- mDNS (unicast query straight to the device on port 5353)
@@ -328,4 +367,5 @@ def _report(dev, extra, ip, ttl, rd, nb, md, up, pts) -> dict:
         add(k, v)
     skip = {"Reachable", "OS hint", "MAC"}
     text = " ".join(b for a, b in facts if a not in skip) + " " + " ".join(f"{p['port']} {p['name']} {p['banner'] or ''}" for p in pts)
-    return {"ip": ip, "guess": guess(text), "facts": facts, "ports": pts}
+    name = next((n for n in map(clean_name, (up.get("friendlyName"), nb.get("name"), md.get("hostname"), dev.get("hostname"), rd)) if n), None)
+    return {"ip": ip, "guess": guess(text), "facts": facts, "ports": pts, "name": name}

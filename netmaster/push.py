@@ -222,7 +222,7 @@ class Push:
             return
         payload = {"title": ev["title"], "body": ev.get("detail") or "", "tag": f"nm-{ev['id']}",
                    "severity": ev["severity"], "url": "./#events"}
-        if classify(ev) == "update":  # open Settings → General at the update box
+        if classify(ev) == "update":  # open Settings → Server and backup at the update box
             payload["url"] = "./#update"
         prefix = "New program on the server is using the internet: "
         if ev["title"].startswith(prefix):  # open the program on the map straight from the notification

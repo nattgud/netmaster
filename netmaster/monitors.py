@@ -124,7 +124,7 @@ class NetworkMonitor:
             self.gateway = self._target(gw, self.cfg.routers.get(gw, "Router (gateway)"), "gateway")
         else:
             self.events.emit("system", "warning", "No gateway found",
-                             "Set [monitor] gateway in config.toml.", "netmaster")
+                             "Enter its address under Settings → Network and measurements.", "netmaster")
         for ip, name in self.cfg.routers.items():
             if ip != gw:
                 self.devices.append(self._target(ip, name, "device"))
@@ -132,11 +132,22 @@ class NetworkMonitor:
         if up and up != gw:
             self.uplink_target = next((d for d in self.devices if d.host == up), None)
             if not self.uplink_target:
-                self.uplink_target = self._target(up, "Serverns anslutning", "device")
+                self.uplink_target = self._target(up, "Server uplink", "device")
                 self.devices.insert(0, self.uplink_target)
         for host in self.cfg.internet_targets:
             self.internet.append(self._target(host, KNOWN_NAMES.get(host, host), "internet"))
         log.info("Gateway: %s, devices: %s", gw, [d.host for d in self.devices])
+
+    def sync_routers(self) -> None:
+        """Follows the list of routers and access points in the settings without a restart."""
+        gw = self.gateway.host if self.gateway else None
+        if gw:
+            self.gateway.name = self.cfg.routers.get(gw, "Router (gateway)")
+        want = {ip: name for ip, name in self.cfg.routers.items() if ip != gw}
+        keep = [d for d in self.devices if d.host in want or d is self.uplink_target]
+        for d in keep:
+            d.name = want.pop(d.host, d.name)
+        self.devices = keep + [self._target(ip, name, "device") for ip, name in want.items()]
 
     async def run(self) -> None:
         while True:

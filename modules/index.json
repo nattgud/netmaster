@@ -18,17 +18,25 @@
     {
       "id": "certs",
       "name": "Certificates and domains",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "author": "NetMaster",
       "description": "Warns before the TLS certificates on your web services (NAS, router, home server, websites) and your domain names expire. Works with self-signed certificates in the home network too. Domain dates come straight from the registry (RDAP or WHOIS), no account needed.",
       "provides": [
         "service"
       ],
       "requires": [],
+      "description_i18n": {
+        "sv": "Varnar innan TLS-certifikaten på dina webbtjänster (NAS, router, hemserver, webbplatser) och dina domännamn går ut. Fungerar även med självsignerade certifikat i hemnätverket. Domändatum hämtas direkt från registret (RDAP eller WHOIS), inget konto behövs.",
+        "zh": "在你的网络服务（NAS、路由器、家庭服务器、网站）的 TLS 证书和域名到期前发出提醒。也支持家庭网络中的自签名证书。域名日期直接来自注册局（RDAP 或 WHOIS），无需账户。",
+        "hi": "आपकी वेब सेवाओं (NAS, राउटर, होम सर्वर, वेबसाइट) के TLS प्रमाणपत्र और आपके डोमेन नाम समाप्त होने से पहले चेतावनी देता है। होम नेटवर्क में सेल्फ-साइन्ड प्रमाणपत्रों के साथ भी काम करता है। डोमेन की तारीखें सीधे रजिस्ट्री (RDAP या WHOIS) से आती हैं, किसी खाते की ज़रूरत नहीं।",
+        "es": "Avisa antes de que caduquen los certificados TLS de tus servicios web (NAS, router, servidor doméstico, sitios web) y tus nombres de dominio. También funciona con certificados autofirmados en la red doméstica. Las fechas de dominio vienen directamente del registro (RDAP o WHOIS), sin cuenta.",
+        "ar": "ينبّه قبل انتهاء شهادات TLS على خدمات الويب لديك (NAS، الراوتر، الخادم المنزلي، المواقع) وأسماء نطاقاتك. يعمل أيضاً مع الشهادات الموقّعة ذاتياً في الشبكة المنزلية. تواريخ النطاقات مباشرة من السجل (RDAP أو WHOIS)، دون حاجة إلى حساب.",
+        "fr": "Prévient avant l'expiration des certificats TLS de vos services web (NAS, routeur, serveur domestique, sites) et de vos noms de domaine. Fonctionne aussi avec les certificats auto-signés du réseau domestique. Les dates des domaines viennent directement du registre (RDAP ou WHOIS), sans compte."
+      },
       "sha256": {
-        "module.json": "010a12384f4fd2378eb45754d9dbbc9c2b558aff5ca36419daf9c42667c32d96",
+        "module.json": "daa1f4424a1dddb543a7a64f5101d2294f8fedc77fbe778e343cdf013d738324",
         "module.py": "3a5ed1f8b802b3eed18ecc2f5d28056fcf09bfa512627926ef953f88162af551",
-        "strings.tsv": "1e28dec1a4896c29487e550ba9615a1350ed70ba714e1e0cb1c3e650d74d5bda"
+        "strings.tsv": "a81e4734dad0caefbb84724bd363e1ae7c3555273afe68332d2b9edb9ebe71b0"
       }
     },
     {
@@ -43,6 +51,14 @@
       "requires": [
         "paho-mqtt>=2.0"
       ],
+      "description_i18n": {
+        "sv": "Skickar säkerhetslarm (med en fast typ per larm för automationer, plus enhet, IP, MAC och detaljer som port eller program), antalet okända enheter och de enheter du väljer (närvaro, IP, MAC, mest besökta sajter och en brytare för att pausa internet) till Home Assistant via din MQTT-broker. Home Assistant hittar allt själv (MQTT discovery).",
+        "zh": "通过你的 MQTT 代理向 Home Assistant 发送安全警报（每种警报有固定类型便于自动化，并包含设备、IP、MAC 以及端口或程序等详情）、未知设备数量以及你选择的设备（在线状态、IP、MAC、常访问网站和暂停上网开关）。Home Assistant 会自动发现所有内容（MQTT discovery）。",
+        "hi": "आपके MQTT ब्रोकर के ज़रिए Home Assistant को सुरक्षा अलर्ट (ऑटोमेशन के लिए हर अलर्ट का तय प्रकार, साथ में डिवाइस, IP, MAC और पोर्ट या प्रोग्राम जैसी जानकारी), अज्ञात डिवाइसों की संख्या और आपके चुने डिवाइस (उपस्थिति, IP, MAC, शीर्ष साइटें और इंटरनेट रोकने का स्विच) भेजता है। Home Assistant सब कुछ खुद ढूँढ लेता है (MQTT discovery)।",
+        "es": "Envía alertas de seguridad (con un tipo fijo por alerta para automatizaciones, más el dispositivo, IP, MAC y detalles como el puerto o el programa), el número de dispositivos desconocidos y los dispositivos que elijas (presencia, IP, MAC, sitios más visitados y un interruptor para pausar Internet) a Home Assistant a través de tu broker MQTT. Home Assistant lo encuentra todo solo (MQTT discovery).",
+        "ar": "يرسل تنبيهات الأمان (بنوع ثابت لكل تنبيه للأتمتة، مع الجهاز وIP وMAC وتفاصيل مثل المنفذ أو البرنامج)، وعدد الأجهزة غير المعروفة، والأجهزة التي تختارها (التواجد وIP وMAC وأكثر المواقع زيارة ومفتاح لإيقاف الإنترنت) إلى Home Assistant عبر وسيط MQTT لديك. يعثر Home Assistant على كل شيء بنفسه (MQTT discovery).",
+        "fr": "Envoie les alertes de sécurité (avec un type fixe par alerte pour les automatisations, plus l'appareil, l'IP, la MAC et des détails comme le port ou le programme), le nombre d'appareils inconnus et les appareils que vous choisissez (présence, IP, MAC, sites les plus visités et un interrupteur de pause Internet) à Home Assistant via votre broker MQTT. Home Assistant trouve tout seul (MQTT discovery)."
+      },
       "sha256": {
         "module.json": "0d0c710d231c5ba2be5f60f22363d5fa2cacafc093d4a44bcb953718673def55",
         "module.py": "c98a05c8838775bc4924961cebbbc1a184a64130b54c41cc04db830e0bb8c225",
@@ -104,6 +120,14 @@
         "service"
       ],
       "requires": [],
+      "description_i18n": {
+        "sv": "Låter övervakningssystem läsa NetMasters mätvärden i standardformatet Prometheus: svarstider, paketförlust, tjänster, tillgänglighetskollar, hastighetstester och vilka enheter som är online. Fungerar med Prometheus, Grafana, Zabbix, Datadog, Elastic, Checkmk med flera.",
+        "zh": "让监控系统以标准 Prometheus 格式读取 NetMaster 的测量值：响应时间、丢包、服务、可用性检查、测速以及在线设备。适用于 Prometheus、Grafana、Zabbix、Datadog、Elastic、Checkmk 等。",
+        "hi": "निगरानी सिस्टम को NetMaster के माप मानक Prometheus फ़ॉर्मैट में पढ़ने देता है: प्रतिक्रिया समय, पैकेट लॉस, सेवाएँ, अपटाइम जाँच, स्पीड टेस्ट और कौन से डिवाइस ऑनलाइन हैं। Prometheus, Grafana, Zabbix, Datadog, Elastic, Checkmk आदि के साथ काम करता है।",
+        "es": "Permite que los sistemas de monitorización lean las mediciones de NetMaster en el formato estándar de Prometheus: tiempos de respuesta, pérdida de paquetes, servicios, comprobaciones de disponibilidad, pruebas de velocidad y qué dispositivos están en línea. Funciona con Prometheus, Grafana, Zabbix, Datadog, Elastic, Checkmk y otros.",
+        "ar": "يتيح لأنظمة المراقبة قراءة قياسات NetMaster بتنسيق Prometheus القياسي: أزمنة الاستجابة وفقدان الحزم والخدمات وفحوص التوفر واختبارات السرعة والأجهزة المتصلة. يعمل مع Prometheus وGrafana وZabbix وDatadog وElastic وCheckmk وغيرها.",
+        "fr": "Permet aux systèmes de supervision de lire les mesures de NetMaster au format standard Prometheus : temps de réponse, perte de paquets, services, contrôles de disponibilité, tests de débit et appareils en ligne. Compatible avec Prometheus, Grafana, Zabbix, Datadog, Elastic, Checkmk et d'autres."
+      },
       "sha256": {
         "module.json": "83bbc9e7e36f833175ecab683a55542ab1f86da003cf0393fde5608788a17497",
         "module.py": "5036ef357ef45094abf5f412ee0fe14ccd9e49619a3d92456b11b7f3335bfece",
@@ -120,10 +144,42 @@
         "service"
       ],
       "requires": [],
+      "description_i18n": {
+        "sv": "Skickar NetMasters larm (nya enheter, attacker, öppna portar, avbrott ...) till din loggserver eller SIEM som syslog, CEF eller JSON: Microsoft Sentinel, Splunk, Wazuh, Graylog, Elastic, QRadar, ArcSight, rsyslog med flera.",
+        "zh": "将 NetMaster 的警报（新设备、攻击、开放端口、中断 ...）以 syslog、CEF 或 JSON 格式发送到你的日志服务器或 SIEM：Microsoft Sentinel、Splunk、Wazuh、Graylog、Elastic、QRadar、ArcSight、rsyslog 等。",
+        "hi": "NetMaster के अलर्ट (नए डिवाइस, हमले, खुले पोर्ट, आउटेज ...) को syslog, CEF या JSON के रूप में आपके लॉग सर्वर या SIEM को भेजता है: Microsoft Sentinel, Splunk, Wazuh, Graylog, Elastic, QRadar, ArcSight, rsyslog आदि।",
+        "es": "Envía las alertas de NetMaster (dispositivos nuevos, ataques, puertos abiertos, caídas ...) a tu servidor de registros o SIEM como syslog, CEF o JSON: Microsoft Sentinel, Splunk, Wazuh, Graylog, Elastic, QRadar, ArcSight, rsyslog y otros.",
+        "ar": "يرسل تنبيهات NetMaster (أجهزة جديدة، هجمات، منافذ مفتوحة، انقطاعات ...) إلى خادم السجلات أو SIEM بصيغة syslog أو CEF أو JSON: Microsoft Sentinel وSplunk وWazuh وGraylog وElastic وQRadar وArcSight وrsyslog وغيرها.",
+        "fr": "Envoie les alertes de NetMaster (nouveaux appareils, attaques, ports ouverts, pannes ...) à votre serveur de journaux ou SIEM en syslog, CEF ou JSON : Microsoft Sentinel, Splunk, Wazuh, Graylog, Elastic, QRadar, ArcSight, rsyslog et d'autres."
+      },
       "sha256": {
         "module.json": "33b1dde4bcc1785b78388e8c25ea8ee96be056af4a1a708f5ee6893e7fbd5c28",
         "module.py": "144ac6d7f0a9619893d7be6379c4757307aeb28e0d3a8396a3385280b452a508",
         "strings.tsv": "b7344d075dfe80c0c3dd1f4609862b3207ce148bb24079a3d2e19bab5126fab0"
+      }
+    },
+    {
+      "id": "statusgator",
+      "name": "StatusGator",
+      "version": "1.0.0",
+      "author": "NetMaster",
+      "description": "Shows whether cloud services you depend on (GitHub, Microsoft 365, Spotify and thousands more) have an outage, and alerts you. Works with StatusGator's free plan: 3 services, API included.",
+      "provides": [
+        "service"
+      ],
+      "requires": [],
+      "description_i18n": {
+        "sv": "Visar om molntjänster du är beroende av (GitHub, Microsoft 365, Spotify och tusentals fler) har driftstörningar, och larmar dig. Fungerar med StatusGators gratisplan: 3 tjänster, API ingår.",
+        "zh": "显示您依赖的云服务（GitHub、Microsoft 365、Spotify 等数千种）是否发生故障，并提醒您。适用于 StatusGator 免费方案：3 个服务，包含 API。",
+        "hi": "दिखाता है कि आपकी ज़रूरी क्लाउड सेवाओं (GitHub, Microsoft 365, Spotify और हज़ारों अन्य) में रुकावट है या नहीं, और आपको सूचित करता है। StatusGator के मुफ़्त प्लान के साथ काम करता है: 3 सेवाएँ, API शामिल।",
+        "es": "Muestra si los servicios en la nube de los que dependes (GitHub, Microsoft 365, Spotify y miles más) tienen una interrupción y te avisa. Funciona con el plan gratuito de StatusGator: 3 servicios, API incluida.",
+        "ar": "يعرض ما إذا كانت الخدمات السحابية التي تعتمد عليها (GitHub وMicrosoft 365 وSpotify وآلاف غيرها) متعطلة وينبهك. يعمل مع خطة StatusGator المجانية: 3 خدمات مع واجهة API.",
+        "fr": "Indique si les services cloud dont vous dépendez (GitHub, Microsoft 365, Spotify et des milliers d'autres) sont en panne, et vous alerte. Fonctionne avec l'offre gratuite de StatusGator : 3 services, API incluse."
+      },
+      "sha256": {
+        "module.json": "eb240dab57d31182eca3832378f870dc2a0257e39c1cf46ebb808310c6c1c118",
+        "module.py": "730de767e6403550a480c657e4c8503b243d20a010efe9330076e5e8787e5733",
+        "strings.tsv": "10352ce9e91167e6fc430e7b72fbae1080037c389036359f089191d8dab22c32"
       }
     },
     {
@@ -154,6 +210,14 @@
         "service"
       ],
       "requires": [],
+      "description_i18n": {
+        "sv": "Larmar när strömmen går och din UPS går på batteri, när batteriet är nästan slut eller behöver bytas, och när strömmen är tillbaka. Läser en NUT-server: en Synology- eller QNAP-NAS, en Raspberry Pi, pfSense/OPNsense eller Home Assistants NUT-tillägg med UPS:en ansluten via USB.",
+        "zh": "在停电且 UPS 使用电池供电、电池电量低或需要更换以及恢复供电时提醒你。读取 NUT 服务器：通过 USB 连接 UPS 的 Synology 或 QNAP NAS、树莓派、pfSense/OPNsense 或 Home Assistant 的 NUT 加载项。",
+        "hi": "बिजली जाने पर जब आपका UPS बैटरी पर चलता है, बैटरी कम हो या बदलनी हो, और बिजली वापस आने पर अलर्ट देता है। NUT सर्वर पढ़ता है: USB से जुड़े UPS वाला Synology या QNAP NAS, Raspberry Pi, pfSense/OPNsense या Home Assistant का NUT ऐड-ऑन।",
+        "es": "Avisa cuando se va la luz y tu SAI funciona con batería, cuando la batería está baja o hay que cambiarla, y cuando vuelve la luz. Lee un servidor NUT: un NAS Synology o QNAP, una Raspberry Pi, pfSense/OPNsense o el complemento NUT de Home Assistant con el SAI conectado por USB.",
+        "ar": "ينبّه عند انقطاع الكهرباء وعمل UPS على البطارية، وعندما تكون البطارية منخفضة أو تحتاج إلى استبدال، وعند عودة الكهرباء. يقرأ خادم NUT: جهاز NAS من Synology أو QNAP، أو Raspberry Pi، أو pfSense/OPNsense، أو إضافة NUT في Home Assistant مع توصيل UPS عبر USB.",
+        "fr": "Alerte quand le courant est coupé et que l'onduleur passe sur batterie, quand la batterie est faible ou à remplacer, et quand le courant revient. Lit un serveur NUT : un NAS Synology ou QNAP, un Raspberry Pi, pfSense/OPNsense ou le module NUT de Home Assistant avec l'onduleur branché en USB."
+      },
       "sha256": {
         "module.json": "70253ea102d4f4cdaf284579f0c9e6cef9beec536efd325b3dc0530b83835372",
         "module.py": "40707860afb4ec6eca08bfc13048a1d945ebd179c71b63bf389ed49b1e838bb1",
@@ -170,6 +234,14 @@
         "service"
       ],
       "requires": [],
+      "description_i18n": {
+        "sv": "Skickar NetMasters larm till ett annat system när de händer: ärende- och jourssystem (ServiceNow, PagerDuty, Opsgenie, Jira), automation (n8n, Power Automate, Zapier, Home Assistant) eller chatt (Microsoft Teams, Slack, Discord).",
+        "zh": "在 NetMaster 发出警报时将其发送到其他系统：工单和值班系统（ServiceNow、PagerDuty、Opsgenie、Jira）、自动化（n8n、Power Automate、Zapier、Home Assistant）或聊天（Microsoft Teams、Slack、Discord）。",
+        "hi": "NetMaster के अलर्ट होते ही दूसरे सिस्टम को भेजता है: टिकट और ऑन-कॉल सिस्टम (ServiceNow, PagerDuty, Opsgenie, Jira), ऑटोमेशन (n8n, Power Automate, Zapier, Home Assistant) या चैट (Microsoft Teams, Slack, Discord)।",
+        "es": "Envía las alertas de NetMaster a otro sistema en cuanto ocurren: sistemas de tickets y guardias (ServiceNow, PagerDuty, Opsgenie, Jira), automatización (n8n, Power Automate, Zapier, Home Assistant) o chat (Microsoft Teams, Slack, Discord).",
+        "ar": "يرسل تنبيهات NetMaster إلى نظام آخر فور حدوثها: أنظمة التذاكر والمناوبة (ServiceNow وPagerDuty وOpsgenie وJira) أو الأتمتة (n8n وPower Automate وZapier وHome Assistant) أو الدردشة (Microsoft Teams وSlack وDiscord).",
+        "fr": "Envoie les alertes de NetMaster à un autre système dès qu'elles surviennent : tickets et astreintes (ServiceNow, PagerDuty, Opsgenie, Jira), automatisation (n8n, Power Automate, Zapier, Home Assistant) ou messagerie (Microsoft Teams, Slack, Discord)."
+      },
       "sha256": {
         "module.json": "4a365761c291d1bb6051dbc55642d66233344ff5e0be76bfdf116642825ed89f",
         "module.py": "bb512411f64eb93c56c66641206f08c0e1588c5e42db2a06624011ac3e71b315",

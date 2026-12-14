@@ -58,19 +58,116 @@ async function api(path, method = 'GET', body) {
 const worst = (states) => states.reduce((a, b) => (rank(b) > rank(a) ? b : a), 'up');
 const rank = (s) => ({ up: 0, unknown: 1, degraded: 2, down: 3 }[s] ?? 1);
 
-// ---------- flikar ----------
+// ---------- tabs and links ----------
 function showTab(name) {
+  if (name === 'logs') { state.evView = 'logs'; name = 'events'; }  // older links and saved choices
+  if (!$(`#tab-${name}`)) name = 'overview';
+  closeDevice();
   $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   $$('.tab').forEach((t) => (t.hidden = t.id !== `tab-${name}`));
-  if (name === 'logs' && !state.logsLoaded) loadLogs();
+  if (name === 'events') showEvView(state.evView || 'events');
   if (name === 'overview') { loadChart(); setTimeout(() => { state.map?.invalidateSize(); renderMap(); }, 50); }
   if (name === 'devices') loadDevices();
+  if (name === 'watch') { renderWatch(); loadMods(); }
   if (name === 'settings') renderSettings();
-  if (name === 'security') renderSecurity();
+  if (name === 'security') { renderSecurity(); renderAdgRules(); }
   try { localStorage.setItem('nm-tab', name); } catch {}
 }
-$$('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+$$('.tabs button').forEach((b) => b.addEventListener('click', () => { showTab(b.dataset.tab); window.scrollTo({ top: 0 }); }));
 $$('[data-goto]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.goto)));
+
+// Everything that leads somewhere has data-go="place[:what]", handled in one place.
+const devByIp = (ip) => [...state.devices.values()].find((d) => d.ip === ip);
+function go(to) {
+  const i = to.indexOf(':'), kind = i < 0 ? to : to.slice(0, i), id = i < 0 ? '' : to.slice(i + 1);
+  const scroll = (sel, block = 'start') => setTimeout(() => $(sel)?.scrollIntoView({ behavior: 'smooth', block }), 80);
+  if (kind === 'dev') { if (state.devices.has(id)) openDevice(id); else showTab('devices'); return; }
+  if (kind === 'ip') { const d = devByIp(id); if (d) openDevice(d.mac); else showTab('watch'); return; }
+  if (kind === 'ov') {
+    showTab('overview');
+    if (id === 'targets') $('#targets-panel').open = true;
+    scroll(`#ov-grid [data-ov="${id}"]`);
+    return;
+  }
+  if (kind === 'watch') { state.wOpen = id || null; showTab('watch'); if (id) scroll(`#watch-list [data-w="${CSS.escape(id)}"]`, 'center'); return; }
+  if (kind === 'modules') {  // modules:router = search for that kind, modules:=certs = open that module's settings
+    const one = id[0] === '=';
+    state.modOpen = one ? id.slice(1) : null;
+    state.modQuery = one ? '' : id;
+    showTab('settings');
+    setFold($('.panel[data-fold="modules"]'), true);
+    renderModules().then(() => scroll(one ? `#mod-panel [data-mod="${CSS.escape(id.slice(1))}"]` : '#mod-panel .mod-market'));
+    return;
+  }
+  if (kind === 'settings') { showTab('settings'); const p = $(`.panel[data-fold="${id}"]`); if (p) { setFold(p, true); scroll(`.panel[data-fold="${id}"]`); } return; }
+  if (kind === 'sec') { showTab('security'); scroll(`#tab-security [data-sec="${id}"]`, 'center'); return; }
+  if (kind === 'update') { gotoUpdate(); return; }
+  showTab(kind);
+  window.scrollTo({ top: 0 });
+}
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-go]');
+  if (!el) return;
+  const inner = e.target.closest('a, button, input, select, label, summary');
+  if (inner && inner !== el && el.contains(inner)) return;  // a button inside a clickable row does its own thing
+  go(el.dataset.go);
+});
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role="button"], #devices tr')) { e.preventDefault(); e.target.click(); }
+});
+
+// What the user has chosen to watch, trust or protect. It is edited next to the thing it is about, not under Settings.
+const lists = () => state.status?.lists || { services: {}, routers: {}, protect: {}, expected_public_ports: [], dhcp_servers: [] };
+async function editList(key, change) {
+  // Starts from what the server has right now: another phone may have changed it.
+  const now = (await api('/api/settings')).fields.find((f) => f.key === key).value;
+  const next = Array.isArray(now) ? [...now] : { ...now };
+  const value = change(next) || next;
+  await api('/api/settings', 'PUT', { [key]: value });
+  if (state.status?.lists) state.status.lists[key] = value;
+}
+// Draws a box in parts and only touches the parts that changed, so live updates never
+// wipe what somebody is typing, or replace a button while it is being pressed.
+function renderParts(box, parts, force = false) {
+  const keep = new Set(parts.map(([id]) => id));
+  for (const el of [...box.children]) if (!keep.has(el.dataset.part)) el.remove();
+  let prev = null;
+  for (const [id, html] of parts) {
+    let el = [...box.children].find((x) => x.dataset.part === id);
+    if (!el) {
+      el = document.createElement('div');
+      el.dataset.part = id;
+      if (prev) prev.after(el); else box.prepend(el);
+    } else if (prev && prev.nextElementSibling !== el) prev.after(el);
+    prev = el;
+    if (el.nmHtml === html) continue;
+    const a = document.activeElement;
+    if (!force && el.contains(a) && a.matches('input:not([type=checkbox]), select, textarea')) continue;
+    el.innerHTML = html;
+    el.nmHtml = html;
+  }
+}
+// A small window with a form. ok(form) may throw: the message is then shown and the window stays open.
+function formDialog({ title, html, submit = 'Save', ok }) {
+  const dlg = document.createElement('dialog');
+  dlg.className = 'mute-dlg form-dlg';
+  dlg.innerHTML = `<form><h3>${title}</h3><div class="dlg-body">${html}</div><div class="small danger-text" data-dlg-msg></div>
+    <div class="row"><button type="button" class="ghost" data-dlg-close>Cancel</button>${submit ? `<button type="submit" class="primary">${submit}</button>` : ''}</div></form>`;
+  document.body.append(dlg);
+  const form = dlg.querySelector('form');
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-dlg-close]')) dlg.close(); });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const b = form.querySelector('[type=submit]'), msg = form.querySelector('[data-dlg-msg]');
+    if (b) b.disabled = true;
+    msg.textContent = '';
+    try { await ok(form); dlg.close(); } catch (err) { msg.textContent = err.message; }
+    if (b) b.disabled = false;
+  });
+  dlg.showModal();
+  return dlg;
+}
 
 // ---------- statuskort ----------
 function renderStatus(s) {
@@ -89,24 +186,24 @@ function renderStatus(s) {
   const cards = [];
   if (up) {
     cards.push({
-      label: 'Server uplink', state: up.state,
+      label: 'Server uplink', state: up.state, go: `ip:${up.host}`,
       value: STATE_LABEL[up.state],
       sub: `${esc(up.name)} · ${fmtMs(upT?.median_ms)} · loss ${upT?.loss_pct ?? 0} %`,
     });
   }
   cards.push(
     {
-      label: 'Main router', state: s.lan.state,
+      label: 'Main router', state: s.lan.state, go: gw ? `ip:${gw.host}` : 'settings:network',
       value: STATE_LABEL[s.lan.state],
       sub: gw ? `${esc(gw.name)} · ${fmtMs(gw.median_ms)} · loss ${gw.loss_pct} %` : 'No gateway found',
     },
     {
-      label: 'Internet', state: s.wan.state,
+      label: 'Internet', state: s.wan.state, go: 'ov:response',
       value: STATE_LABEL[s.wan.state],
       sub: bestInet ? `${fmtMs(bestInet.median_ms)} to ${esc(bestInet.name)} · for ${fmtAgo(s.wan.since)}` : 'Waiting for measurements',
     },
     {
-      label: 'DNS', state: dns.length ? worst(dns.map((d) => d.state)) : 'unknown',
+      label: 'DNS', go: 'ov:targets', state: dns.length ? worst(dns.map((d) => d.state)) : 'unknown',
       value: dns.length ? STATE_LABEL[worst(dns.map((d) => d.state))] : '–',
       sub: dns.map((d) => `${esc(d.name)} ${fmtMs(d.median_ms)}`).join(' · ') || 'No DNS targets',
     },
@@ -116,7 +213,7 @@ function renderStatus(s) {
     const st = worst(aps.map((d) => d.state));
     const downN = aps.filter((d) => d.state === 'down').length;
     cards.push({
-      label: 'Access points', state: st,
+      label: 'Access points', state: st, go: aps.length === 1 ? `ip:${aps[0].host}` : 'watch',
       value: downN ? `${downN} down` : `${aps.length} responding`,
       sub: aps.map((d) => esc(d.name)).join(' · '),
     });
@@ -135,14 +232,14 @@ function renderStatus(s) {
       label: 'Security', state: st,
       value: alarms.length ? `Alert: ${alarms.join(', ')}` : inv.untrusted ? `${inv.untrusted} new device${inv.untrusted > 1 ? 's' : ''}` : 'OK',
       sub: `${checks.join(' · ')} · ${inv.online} devices online`,
-      goto: alarms.length ? 'security' : inv.untrusted ? 'devices' : null,
+      go: !alarms.length && inv.untrusted ? 'devices' : 'security',
     });
   }
   // Logs come mainly from modules that log in to the routers; syslog sources only appear once a line arrives.
   const ra = s.router;
   const raOk = ra?.enabled && ra.last_ok && Date.now() / 1000 - ra.last_ok < 300;
   cards.push({
-    label: 'Router logs',
+    label: 'Router logs', go: 'logs',
     state: ra?.enabled ? (raOk ? 'up' : 'down') : sl.error ? 'down' : sl.sources.length ? 'up' : 'unknown',
     value: ra?.enabled ? (raOk ? 'Reading' : 'Not reachable') : sl.error ? 'Error' : sl.sources.length ? `${sl.sources.length} source${sl.sources.length > 1 ? 's' : ''}` : 'None yet',
     sub: ra?.enabled
@@ -152,7 +249,7 @@ function renderStatus(s) {
 
   for (const sv of s.services || []) {
     cards.push({
-      label: esc(sv.name), state: sv.state,
+      label: esc(sv.name), state: sv.state, go: sv.own ? `watch:svc:${sv.name}` : 'watch',
       value: sv.value ? esc(sv.value) : sv.state === 'up' ? 'Up' : sv.state === 'down' ? 'Down' : sv.state === 'degraded' ? 'Problem' : 'Checking…',
       sub: sv.detail ? sv.detail.split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ') : sv.state === 'down' ? `${esc(sv.error || '')} · since ${fmtTime(sv.since)}` : sv.ms != null ? `${Math.round(sv.ms)} ms` : '',
     });
@@ -160,7 +257,7 @@ function renderStatus(s) {
   // Devices watched with ping or a TCP port (chosen in the device list)
   for (const c of s.checks || []) {
     cards.push({
-      label: esc(c.name), state: c.state === 'slow' ? 'degraded' : c.state, goto: 'devices',
+      label: esc(c.name), state: c.state === 'slow' ? 'degraded' : c.state, go: `dev:${c.mac}`,
       value: c.state === 'up' ? 'Up' : c.state === 'slow' ? 'Slow' : c.state === 'down' ? 'Not responding' : 'Checking…',
       sub: `${esc(c.service)}${c.port ? ` ${c.port}` : ''} · ${esc(c.ip || '')}${c.state === 'down' && c.since ? ` · since ${fmtTime(c.since)}` : c.median_ms != null ? ` · ${Math.round(c.median_ms)} ms` : ''}`,
     });
@@ -168,18 +265,17 @@ function renderStatus(s) {
   // Cards that only say OK become small chips; only problems get big cards.
   const ok = cards.filter((c) => c.state === 'up');
   const bad = cards.filter((c) => c.state !== 'up');
-  $('#okbar').innerHTML = ok.map((c) => `<span class="chip" title="${c.sub.replace(/<[^>]+>/g, '').replace(/"/g, '&quot;')}">✓ ${c.label}</span>`).join('');
+  $('#okbar').innerHTML = ok.map((c) => `<button type="button" class="chip" data-go="${esc(c.go)}" title="${c.sub.replace(/<[^>]+>/g, '').replace(/"/g, '&quot;')}">✓ ${c.label}</button>`).join('');
   $('#cards').innerHTML = bad.map((c) => `
-    <div class="card ${c.state}"${c.goto ? ` data-goto="${c.goto}" role="button" tabindex="0" style="cursor:pointer"` : ''}>
+    <div class="card ${c.state}" data-go="${esc(c.go)}" role="button" tabindex="0">
       <span class="label">${c.label}</span>
       <span class="value">${c.value}</span>
       <span class="sub">${c.sub}</span>
     </div>`).join('');
-  $$('#cards [data-goto]').forEach((el) => el.addEventListener('click', () => showTab(el.dataset.goto)));
   updateNotifyBtn();
   if (!$('#tab-security').hidden) renderSecurity();
   if (!$('#tab-settings').hidden) renderPushPanel();
-  if (!$('#tab-devices').hidden) renderDevices();
+  renderDevices();
 
   const rows = [...s.targets, ...dns];
   const badN = rows.filter((t) => t.state !== 'up').length;
@@ -214,9 +310,9 @@ function renderTop() {
   tickTopAge();
   $('#top-devs').innerHTML = list.length ? list.map(({ mac, t, sum }) => {
     const name = esc(devName(mac));
-    return `<li><div class="td-row"><span>${name}</span><span><b>↓ ${fmtMbps(t.down || 0)}</b> <span class="muted">↑ ${fmtMbps(t.up || 0)}</span></span></div>
+    return `<li class="clickable" data-go="dev:${esc(mac)}"><div class="td-row"><span>${name}</span><span><b>↓ ${fmtMbps(t.down || 0)}</b> <span class="muted">↑ ${fmtMbps(t.up || 0)}</span></span></div>
       <div class="bar"><i style="width:${Math.max(3, (sum / max) * 100)}%"></i></div></li>`;
-  }).join('') : `<li class="muted">${state.status?.router?.enabled ? 'No device above 200 kbit/s right now.' : 'Router API not active.'}</li>`;
+  }).join('') : `<li class="muted">${state.status?.router?.enabled ? 'No device above 200 kbit/s right now.' : 'Shows which devices use the internet right now. It needs a module for your router. <button class="link" data-go="modules:router">Install a router module</button>'}</li>`;
 }
 
 // "x s ago" counts up every second between updates.
@@ -534,12 +630,12 @@ function invHtml(r) {
   if (r.running) {
     const done = r.steps.filter((s) => s.summary != null).length;
     return `<div class="inv"><div class="inv-guess"><span class="spinner"></span> Investigating ${r.steps.length ? `${done}/${r.steps.length}` : '…'} · <span class="inv-elapsed" data-t0="${r.t0}">${Math.round((Date.now() - r.t0) / 1000)} s</span></div>
-      <ul class="inv-steps">${r.steps.map((s) => `<li class="${s.summary != null ? 'done' : ''}"><span class="ic">${s.summary != null ? '✓' : '<span class="spinner"></span>'}</span>${esc(s.label)}${s.summary != null ? ` <span class="muted">: ${esc(s.summary)}</span>` : ''}</li>`).join('')}</ul></div>`;
+      <ul class="inv-steps">${r.steps.map((s) => `<li class="${s.summary != null ? 'done' : ''}"><span class="ic">${s.summary != null ? '✓' : '<span class="spinner"></span>'}</span>${esc(s.label)}${s.summary != null ? ` <span class="muted">· <span>${esc(s.summary)}</span></span>` : ''}</li>`).join('')}</ul></div>`;
   }
   const close = '<button class="ghost small inv-close" data-act="inv-close" title="Close">✕ Close</button>';
   if (r.error) return `<div class="inv danger-text small">${close}${esc(r.error)}</div>`;
   return `<div class="inv">${close}
-    <div class="inv-guess">${r.guess.length ? `Probably: ${r.guess.map((g) => `<span class="badge">${esc(g)}</span>`).join(' ')}` : '<span class="muted">No clear match. See the details below.</span>'}</div>
+    <div class="inv-guess">${r.guess.length ? `<span>Probably:</span> ${r.guess.map((g) => `<span class="badge">${esc(g)}</span>`).join(' ')}` : '<span class="muted">No clear match. See the details below.</span>'}</div>
     <dl>${r.facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}
       <dt>Open ports</dt><dd>${r.ports.length ? r.ports.map((p) => `<div><span class="badge">${p.port} ${esc(p.name)}</span>${p.banner ? ` <span class="muted small">${esc(p.banner)}</span>` : ''}</div>`).join('') : 'none of the common ports'}</dd>
     </dl></div>`;
@@ -574,7 +670,7 @@ function fltHtml(domain) {
 // Which domains the device looked up through the DNS filter in the last day. Blocked ones are red.
 function dnsHtml(x) {
   if (!x) return '';
-  if (!x.enabled) return '<div class="muted small">Contacts: install a DNS filter module (e.g. AdGuard Home) under Settings → Modules to see which sites this device looks up.</div>';
+  if (!x.enabled) return '<div class="muted small">With a DNS filter such as AdGuard Home you can see which sites this device contacts, and block them. <button type="button" class="link small" data-go="modules:dns">Install a DNS filter module</button></div>';
   if (!x.total) return '<div class="muted small">Contacts (DNS filter, 24 h): no lookups. The device may use another DNS, or has been quiet.</div>';
   const show = state.dnsAll ? x.domains : x.domains.slice(0, 12);
   return `<details class="dns-box"${state.dnsOpen ? ' open' : ''}><summary class="small">Contacts (DNS filter, 24 h): <b>${x.distinct}</b> sites · ${x.total} lookups${x.blocked ? ` · <span class="bad-text">${x.blocked} blocked</span>` : ''}</summary>
@@ -612,7 +708,7 @@ function moduleSideEffects(s) {
   const sig = (s.modules || []).map((m) => `${m.id}@${m.version}`).sort().join(',');
   if (state.modSig !== undefined && state.modSig !== sig) window.i18n?.reloadModules?.();
   state.modSig = sig;
-  if (state.openHist) loadDevMods(state.openHist);
+  if (state.openDev) loadDevMods(state.openDev);
   for (const m of s.modules || []) if (m.enabled && m.charts?.length) loadModMetrics(m.id);
 }
 function loadModMetrics(mid) {
@@ -664,31 +760,126 @@ function checksHtml(d, ports) {
     </div>
   </div>`;
 }
-function histRow(d) {
-  const h = state.hist?.[d.mac], pr = state.status?.ports, t = state.status?.router?.traffic?.[d.mac];
-  const ports = pr?.open?.[d.mac];
-  const pts = h?.points || [];
-  const total = pts.reduce((a, p) => a + p.down + p.up, 0);
-  const portHtml = ports == null ? 'not scanned yet' : ports.length
-    ? ports.map((p) => `<span class="badge${pr.risky.includes(p) ? ' bad' : ''}">${p} ${esc(pr.names[p] || '')}</span>`).join(' ') : 'none';
-  return `<tr class="hist-row" data-mac="${d.mac}"><td colspan="${state.devColCount || 7}">
-    ${h ? spark([{ name: 'Download', cls: 's-down', pts: pts.map((p) => [p.ts, p.down / h.bucket_s]) }, { name: 'Upload', cls: 's-up', pts: pts.map((p) => [p.ts, p.up / h.bucket_s]) }],
-      fmtRateBits, `this device's average speed per ${Math.round(h.bucket_s / 60)} min, last 24 h`)
-      : '<div class="muted small">Loading…</div>'}
-    ${wifiHtml(state.wifiHist?.[d.mac])}
-    ${dnsHtml(state.dnsHist?.[d.mac])}
-    ${devModsHtml(state.devMods?.[d.mac]?.data)}
-    ${checksHtml(d, ports)}
-    <div class="hist-actions">
-      <button class="ghost small" data-act="watch">${d.watch ? '🔔 Notifying when it comes/goes · turn off' : '🔔 Notify me when it comes online or goes offline'}</button>
-      ${smartHome() ? `<button class="ghost small" data-act="share" title="Adds this device to ${esc(smartHome())} (presence, IP/MAC, top sites and an Internet switch)">${d.share ? `🏠 Shown in ${esc(smartHome())} · remove` : `🏠 Show in ${esc(smartHome())}`}</button>` : ''}
-      <button class="ghost small" data-act="wake" title="Wake-on-LAN: turns on a sleeping computer, if it has Wake-on-LAN enabled">⏻ Wake (Wake-on-LAN)</button>
-    </div>
-    <div class="hist-meta">
-      <span>Last 24 h: <b>${fmtBytes(total)}</b></span>
-      ${t?.conn ? `<span>Connection: <b>${esc(t.conn)}</b>${t.ssid ? ` · ${esc(t.ssid)}` : ''}${t.signal != null ? ` · signal ${esc(String(t.signal))}` : ''}</span>` : ''}
-      <span>Open ports: ${portHtml}</span>
-    </div>${invHtml(state.inv?.[d.mac])}</td></tr>`;
+// Services that are unsafe by design (FTP, Telnet, VNC). File sharing, databases and the like are normal at home.
+const UNSAFE = [21, 23, 5900];
+// ---------- a device's own panel ----------
+// Everything about one device in one place. Opened by a click anywhere on its row, from events and from Monitoring.
+function openDevice(mac) {
+  if (!state.devices.has(mac)) return;
+  const was = state.openDev;
+  state.openDev = mac;
+  state.renaming = state.editing = state.flt = null;
+  state.dnsAll = false;
+  $('#dev-sheet').hidden = false;
+  document.body.classList.add('sheet-open');
+  if (!was) { try { history.pushState({ dev: 1 }, ''); } catch { /* not allowed in this frame */ } }  // the phone's back button closes it
+  if (was !== mac) { $('#sheet-body').replaceChildren(); $('.sheet-box').scrollTop = 0; $('.sheet-box').focus(); }
+  renderSheet();
+  api(`/api/usage/${mac}?hours=24`).then((h) => { (state.hist ||= {})[mac] = h; renderSheet(); }).catch(() => {});
+  api(`/api/wifi/${mac}?hours=24`).then((w) => { (state.wifiHist ||= {})[mac] = w; renderSheet(); }).catch(() => {});
+  api(`/api/dns/${mac}?hours=24`).then((x) => { (state.dnsHist ||= {})[mac] = x; renderSheet(); }).catch(() => {});
+  loadDevMods(mac, true);
+}
+function closeDevice(fromBack = false) {
+  if (!state.openDev) return;
+  state.openDev = state.renaming = state.editing = null;
+  $('#dev-sheet').hidden = true;
+  document.body.classList.remove('sheet-open');
+  if (!fromBack && history.state?.dev) history.back();
+}
+window.addEventListener('popstate', () => { if (!history.state?.dev) closeDevice(true); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !state.openDev || document.querySelector('dialog[open]')) return;
+  if (state.renaming) { state.renaming = state.editing = null; renderSheet(true); } else closeDevice();
+});
+$('#dev-sheet').addEventListener('click', (e) => { if (e.target.id === 'dev-sheet') closeDevice(); });
+
+const switchRow = (attr, on, title, help, disabled = false) => `<label class="switch-row${disabled ? ' off' : ''}"><span><b>${title}</b><span class="muted small">${help}</span></span>
+  <input type="checkbox" class="switch" ${attr} ${on ? 'checked' : ''} ${disabled ? 'disabled' : ''}></label>`;
+const ROUTER_TEXT = ['Router or access point', 'Watched all the time, with an alert if it stops answering. Its name is also used for its logs.'];
+const PROTECT_TEXT = ['Never pause the internet', 'For things that must always be online, such as an alarm or a home server.'];
+function sheetParts(d) {
+  const st = state.status || {}, ls = lists(), mac = d.mac, label = deviceLabel(d);
+  const on = Date.now() / 1000 - d.last_seen < ONLINE_S;
+  const h = state.hist?.[mac], pr = st.ports, t = st.router?.traffic?.[mac], ports = pr?.open?.[mac];
+  const paused = st.router?.blocked?.includes(mac), why = st.protected?.[mac];
+  const isGw = !!d.ip && !!st.targets?.some((x) => x.kind === 'gateway' && x.host === d.ip);
+  const calls = d.suggest || d.hostname;
+  const actBtn = (act, ic, text) => `<button type="button" class="ghost act" data-act="${act}">${icon(ic)}<span>${text}</span></button>`;
+  const parts = [];
+
+  parts.push(['head', `<div class="sheet-head"><div>
+      ${state.renaming === mac ? `<form data-rename class="rename"><input id="dev-name" value="${esc(d.name || '')}" placeholder="${esc(calls || d.vendor || 'Name')}" aria-label="Name" maxlength="80">
+        <button type="submit" class="primary">Save</button><button type="button" class="ghost" data-act="rename-cancel">Cancel</button></form>`
+      : `<h2 id="sheet-name"><span class="online-dot ${on ? 'on' : ''}"></span><span class="${d.name ? '' : 'placeholder'}">${esc(label)}</span></h2>`}
+      <div class="muted small">${on ? '<span>Online now</span>' : `<span>Last seen ${fmtAgo(d.last_seen)} ago</span>`} · <span class="mono">${esc(d.ip || '–')}</span>${d.vendor && d.vendor !== label ? ` · ${esc(d.vendor)}` : ''}</div></div>
+    <button type="button" class="ghost sheet-x" data-act="close" aria-label="Close">✕</button></div>`]);
+
+  const note = (warn, text, act, btn, primary) => `<div class="banner note${warn ? ' warn' : ''}"><div>${text}</div><button type="button" class="${primary ? 'primary' : 'ghost'}" data-act="${act}">${btn}</button></div>`;
+  parts.push(['note', [
+    d.trusted ? '' : note(true, '<b>This device is not approved.</b> <span>Do you recognise it? If not, investigate it.</span>', 'trust', 'Approve', true),
+    !d.name && calls && state.renaming !== mac ? note(false, `<span>It calls itself</span> <b>${esc(calls)}</b>`, 'name-ok', 'Use as name') : '',
+    paused ? note(true, '<b>Internet is paused for this device.</b>', 'unblock', 'Turn on again', true) : '',
+  ].join('')]);
+
+  const can = st.router?.can_block, own = ls.protect[d.ip] !== undefined;
+  parts.push(['acts', `<div class="sheet-acts">${actBtn('rename', 'rename', 'Rename')}${actBtn('investigate', 'investigate', 'Investigate')}${
+      can && !why && !paused ? actBtn('block', 'pause', 'Pause internet') : ''}${actBtn('wake', 'wake', 'Wake up')}</div>
+    ${why && own && can && !paused ? '<div class="muted small">You have chosen never to pause the internet here, see Choices below.</div>' : why && !own && can && !paused ? `<div class="muted small">The internet can't be paused here. <span>This is ${esc(why)}.</span></div>`
+      : !can && !paused ? '<div class="muted small">To pause the internet for a device, NetMaster needs a module for your router. <button type="button" class="link small" data-go="modules:router">Install a router module</button></div>' : ''}`]);
+  parts.push(['inv', invHtml(state.inv?.[mac])]);
+
+  const pts = h?.points || [], total = pts.reduce((a, p) => a + p.down + p.up, 0);
+  parts.push(['use', `<h3 class="sub-h">Internet use</h3>${!h ? '<div class="muted small">Loading…</div>'
+    : !pts.length && !st.router?.enabled ? '<div class="muted small">How much each device uses the internet comes from the router. <button type="button" class="link small" data-go="modules:router">Install a router module</button></div>'
+    : `${spark([{ name: 'Download', cls: 's-down', pts: pts.map((p) => [p.ts, p.down / h.bucket_s]) }, { name: 'Upload', cls: 's-up', pts: pts.map((p) => [p.ts, p.up / h.bucket_s]) }],
+      fmtRateBits, `this device's average speed per ${Math.round(h.bucket_s / 60)} min, last 24 h`)}<div class="small"><span>Last 24 h:</span> <b>${fmtBytes(total)}</b></div>`}
+    ${st.router?.enabled || state.wifiHist?.[mac]?.points?.length ? wifiHtml(state.wifiHist?.[mac]) : ''}`]);
+  parts.push(['dns', dnsHtml(state.dnsHist?.[mac])]);
+  parts.push(['checks', checksHtml(d, ports)]);
+
+  parts.push(['choices', `<h3 class="sub-h">Choices</h3><div class="choices">
+    ${switchRow('data-act="watch"', d.watch, 'Tell me when it comes and goes', 'A notification when it comes online or goes offline.')}
+    ${isGw ? switchRow('', true, ROUTER_TEXT[0], 'This is your main router. It is always watched.', true)
+      : switchRow('data-act="router"', ls.routers[d.ip] !== undefined, ...ROUTER_TEXT, !d.ip)}
+    ${why && !own ? switchRow('', true, PROTECT_TEXT[0], 'Always on here, so the network keeps working.', true)
+      : switchRow('data-act="protect"', own, ...PROTECT_TEXT, !d.ip)}
+    ${smartHome() ? switchRow('data-act="share"', d.share, `Show in ${esc(smartHome())}`, 'Presence, addresses, top sites and an Internet switch.') : ''}</div>`]);
+
+  const portHtml = ports == null ? '<span>not scanned yet</span>' : ports.length
+    ? ports.map((p) => `<span class="badge${UNSAFE.includes(p) ? ' bad' : ''}">${p} ${esc(pr.names[p] || '')}</span>`).join(' ') : '<span>none</span>';
+  const facts = [['IP address', `<span class="mono">${esc(d.ip || '–')}</span>`], ['MAC address', `<span class="mono">${esc(mac)}</span>${d.randomized ? ' <span class="muted">random MAC</span>' : ''}`],
+    ['Vendor', esc(d.vendor || '–')], ['Calls itself', esc(calls || '')],
+    ['Connection', t?.conn ? `${esc(t.conn)}${t.ssid ? ` · ${esc(t.ssid)}` : ''}${t.signal != null ? ` · ${esc(String(t.signal))} dBm` : ''}` : ''],
+    ['Open ports', portHtml], ['First seen', d.first_seen ? fmtTime(d.first_seen) : '–']].filter(([, v]) => v);
+  parts.push(['facts', `<h3 class="sub-h">Details</h3><dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${devModsHtml(state.devMods?.[mac]?.data)}`]);
+  parts.push(['end', `<div class="sheet-end">${d.trusted ? '<button type="button" class="link small" data-act="untrust">Remove the approval</button>' : ''}
+    <button type="button" class="link small danger-text" data-act="forget">Forget this device</button></div>`]);
+  return parts;
+}
+function renderSheet(force = false) {
+  if (!state.openDev) return;
+  const d = state.devices.get(state.openDev);
+  if (!d) { closeDevice(); return; }
+  renderParts($('#sheet-body'), sheetParts(d), force);
+}
+$('#sheet-body').addEventListener('submit', (e) => {
+  if (!e.target.matches('[data-rename]')) return;
+  e.preventDefault();
+  setName(state.openDev, $('#dev-name').value.trim());
+});
+async function setName(mac, name) {
+  const d = state.devices.get(mac);
+  try {
+    state.devices.set(mac, await api(`/api/devices/${mac}`, 'PATCH', { name }));
+    for (const key of ['routers', 'protect']) {  // the name is used in its alerts and logs too
+      const old = d.ip ? lists()[key][d.ip] : undefined;
+      if (name && old !== undefined && old !== name) await editList(key, (m) => { m[d.ip] = name; });
+    }
+    state.renaming = state.editing = null;
+  } catch (err) { alert(err.message); }
+  renderSheet(true);
+  renderDevices();
 }
 
 // ---------- swipe between tabs (mobile) ----------
@@ -698,7 +889,7 @@ function histRow(d) {
   main.addEventListener('touchstart', (e) => {
     const el = e.target;
     // Let tables, charts and fields scroll sideways on their own.
-    if (e.touches.length !== 1 || el.closest('input, textarea, .chart, .seg') ||
+    if (e.touches.length !== 1 || el.closest('input, textarea, select, .chart, .seg, .sp-plot, #map') ||
         [...$$('.table-wrap, .logs')].some((w) => w.contains(el) && w.scrollWidth > w.clientWidth)) { x0 = null; return; }
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
   }, { passive: true });
@@ -824,16 +1015,40 @@ window.addEventListener('resize', () => renderChart());
 // ---------- events ----------
 const NEW_PROG = 'New program on the server is using the internet: ';
 const progIp = (detail) => (detail || '').match(/Talking to (\d+\.\d+\.\d+\.\d+)/)?.[1] || '';
+// Where a click on an event leads: the device, the watched thing, the speed graph or the security page.
+function evGo(e) {
+  const src = e.source || '', mac = evDevice(e);
+  if (e.title.startsWith('Router setting changed')) return ['security', 'Security →'];
+  if (state.devices.has(mac)) return [`dev:${mac}`, 'Device →'];
+  const svc = Object.entries(lists().services).find(([, url]) => url === src);
+  if (svc) return [`watch:svc:${svc[0]}`, 'Monitoring →'];
+  if (/^(cert|domain):/.test(src) || e.title.startsWith('StatusGator: ')) return ['watch', 'Monitoring →'];
+  if (/^NetMaster \S+ is available$/.test(e.title)) return ['update', 'Update →'];
+  if (e.ntype === 'internet_slow') return ['ov:speed', 'Speed →'];
+  const mod = (state.status?.modules || []).find((m) => src === m.id || src.startsWith(`${m.id}:`));
+  if (mod) return [`modules:=${mod.id}`, 'Module →'];
+  return e.category === 'security' ? ['security', 'Security →'] : null;
+}
 function eventHtml(e) {
   const prog = e.title.startsWith(NEW_PROG) ? e.title.slice(NEW_PROG.length) : null;
   const ip = prog ? progIp(e.detail) : '';
-  return `<li class="${e.severity}${prog ? ' clickable' : ''}"${prog ? ` data-proc="${esc(prog)}" data-ip="${esc(ip)}" title="Show on map"` : ''}>
+  const to = prog ? null : evGo(e);
+  return `<li class="${e.severity}${prog || to ? ' clickable' : ''}"${prog ? ` data-proc="${esc(prog)}" data-ip="${esc(ip)}" title="Show on map"` : to ? ` data-go="${esc(to[0])}"` : ''}>
     <span class="dot"></span>
-    <span class="title">${esc(e.title)}<span class="tag">${CAT_LABEL[e.category] || esc(e.category)}</span>${prog ? '<span class="tag">Map →</span>' : ''}</span>
+    <span class="title"><span>${esc(e.title)}</span><span class="tag">${CAT_LABEL[e.category] || esc(e.category)}</span>${prog ? '<span class="tag to">Map →</span>' : to ? `<span class="tag to">${to[1]}</span>` : ''}</span>
     <span class="meta">${fmtTime(e.ts)}${e.severity !== 'info' ? muteMark(e) : ''}</span>
-    ${e.detail ? `<span class="detail">${esc(e.detail)}</span>` : ''}
+    ${e.detail ? `<span class="detail">${esc(e.detail).split('\n').map((l) => `<span>${l}</span>`).join('\n')}</span>` : ''}
   </li>`;
 }
+// Events and router logs share a tab.
+function showEvView(v) {
+  state.evView = v;
+  $$('#ev-view button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === v)));
+  $('#view-events').hidden = v !== 'events';
+  $('#view-logs').hidden = v !== 'logs';
+  if (v === 'logs' && !state.logsLoaded) loadLogs();
+}
+$$('#ev-view button').forEach((b) => b.addEventListener('click', () => showEvView(b.dataset.view)));
 // The Events tab shows EV_STEP events; "Show more" adds more and fetches older ones from the server when needed.
 const EV_STEP = 20;
 state.evShown = EV_STEP;
@@ -935,7 +1150,7 @@ function renderLogHelp() {
   if (!state.status) return;
   $('#log-help').innerHTML = srcs.length
     ? `<div class="log-srcs">${srcs.map((s) => `<span class="${s.ok ? 'ok-text' : 'warn-text'}">${s.ok ? '✓' : '!'} <b>${esc(s.name)}</b> <span class="muted">${s.text}</span></span>`).join('')}</div>`
-    : `No log source is connected. Install a router module under Settings → Modules, or set the router to send its system log to this computer, port <code>${sl?.port}</code> (UDP).`;
+    : `<span>No router sends its log here yet.</span> <button type="button" class="link" data-go="modules:logs">Install a router module</button> <span>Or set the router to send its system log to this computer, port</span> <code>${sl?.port}</code> (UDP).`;
 }
 $('#log-search').addEventListener('input', renderLogs);
 
@@ -973,20 +1188,14 @@ function trafficHtml(t) {
 function deviceLabel(d) { return d.name || d.hostname || d.vendor || (d.randomized ? 'Unknown (random MAC)' : 'Unknown device'); }
 // Icon buttons. The text shows as a tooltip and is read out by screen readers.
 const ICONS = {
-  approve: '<path d="M20 6 9 17l-5-5"/>',
-  approved: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
   investigate: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
-  forget: '<path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13"/>',
-  locked: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   pause: '<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
   paused: '<circle cx="12" cy="12" r="9"/><path d="m10 8.5 5 3.5-5 3.5z"/>',
+  rename: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>',
+  wake: '<path d="M12 3v9"/><path d="M6.5 7a8 8 0 1 0 11 0"/>',
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 const iconBtn = (act, ic, tip) => `<button class="ib ib-${ic}" data-act="${act}" title="${tip}" aria-label="${tip}">${icon(ic)}</button>`;
-
-// Legend under the table, so the icons can be understood on mobile too (no tooltips there).
-$('#dev-legend').innerHTML = [['approve', 'Approve'], ['approved', 'Approved (tap to undo)'], ['investigate', 'Investigate'], ['pause', 'Pause internet'], ['paused', 'Paused (tap to resume)'], ['forget', 'Forget']]
-  .map(([i, t]) => `<span class="ib-${i}">${icon(i)}${t}</span>`).join('');
 
 // If all devices share the first three parts (e.g. 192.168.0.), only the last part is shown. Otherwise the whole address.
 const shortIp = (ip) => {
@@ -996,13 +1205,28 @@ const shortIp = (ip) => {
   return ip.slice(pre.length - 1);
 };
 
+function devNameHtml(d, c) {
+  const st = state.status;
+  return `<span class="nm${d.name ? '' : ' placeholder'} ${c.on ? 'is-on' : 'is-off'}">${esc(c.label)}</span>${st?.router?.blocked?.includes(d.mac) ? ' <span class="badge bad">Internet paused</span>' : ''}${
+    d.watch ? ' <span class="badge" title="You get a notification when it comes online or goes offline">🔔</span>' : ''}${checkBadges(d.mac)}${
+    d.share && smartHome() ? ` <span class="badge" title="Shown in ${esc(smartHome())}">🏠</span>` : ''}${
+    c.risky.length ? ` <span class="badge bad" title="Risky open ports">${c.risky.map((p) => esc(c.pr.names[p])).join(', ')}</span>` : ''}${c.sub ? `<span class="host">${esc(c.sub)}</span>` : ''}${
+    d.suggest && !d.name ? `<span class="host"><span>It calls itself</span> <b>${esc(d.suggest)}</b> · <button type="button" class="link small" data-act="name-ok">Use as name</button></span>` : ''}`;
+}
+// On a phone each device is one tappable row: name, status and address. Everything else is in its panel.
+const phone = matchMedia('(max-width: 640px)');
+phone.addEventListener('change', () => renderDevices());
+const phoneRow = (d, c) => `<td class="name"><span class="online-dot ${c.on ? 'on' : ''}"></span>${devNameHtml(d, c)}
+    <span class="host">${c.on ? '<span>Online now</span>' : `<span>Last seen ${fmtAgo(d.last_seen)} ago</span>`}${d.trusted ? '' : ' · <b class="warn-text">Not approved</b>'}</span></td>
+  <td class="mono ip-cell">${esc(d.ip || '–')}</td><td class="chev" aria-hidden="true">›</td>`;
+
 // Columns in the device table. Which ones show, and in what order, is saved in the browser.
 const DEV_COLS = [
-  { id: 'name', label: 'Name', fixed: true, cell: (d, c) => `<td class="name"><span class="nm${d.name ? '' : ' placeholder'} ${c.on ? 'is-on' : 'is-off'}" data-act="rename" title="Click to rename · ${c.on ? 'online' : 'offline'}">${esc(c.label)}</span>${state.status?.router?.blocked?.includes(d.mac) ? ' <span class="badge bad">Internet paused</span>' : ''}${d.watch ? ' <span class="badge" title="You get a notification when it comes online or goes offline">🔔</span>' : ''}${checkBadges(d.mac)}${d.share && smartHome() ? ` <span class="badge" title="Shown in ${esc(smartHome())}">🏠</span>` : ''}${c.risky.length ? ` <span class="badge bad" title="Risky open ports">${c.risky.map((p) => esc(c.pr.names[p])).join(', ')}</span>` : ''}${c.sub ? `<span class="host">${esc(c.sub)}</span>` : ''}</td>` },
-  { id: 'ip', label: 'IP', cell: (d, c) => `<td class="mono clickable ${c.on ? 'is-on' : 'is-off'}" data-act="investigate" title="${esc(d.ip)} · Investigate: find out what this device is">${esc(shortIp(d.ip))}</td>` },
+  { id: 'name', label: 'Name', fixed: true, cell: (d, c) => `<td class="name">${devNameHtml(d, c)}</td>` },
+  { id: 'ip', label: 'IP', cell: (d, c) => `<td class="mono ${c.on ? 'is-on' : 'is-off'}" title="${esc(d.ip)}">${esc(shortIp(d.ip))}</td>` },
   { id: 'vendor', label: 'Vendor', cell: (d) => `<td>${esc(d.vendor || '–')}</td>` },
   { id: 'mac', label: 'MAC', cell: (d) => `<td class="mono">${esc(d.mac)}</td>` },
-  { id: 'traffic', label: 'Traffic', th: 'class="num" title="Current speed (down/up) and total traffic since connecting"', cell: (d, c) => `<td class="num clickable" data-act="history" title="Show history">${trafficHtml(c.t)}</td>` },
+  { id: 'traffic', label: 'Traffic', th: 'class="num" title="Current speed (down/up) and total traffic since connecting"', cell: (d, c) => `<td class="num">${trafficHtml(c.t)}</td>` },
   { id: 'seen', label: 'Last seen', cell: (d, c) => `<td><span class="online-dot ${c.on ? 'on' : ''}"></span>${c.on ? 'Now' : `${fmtAgo(d.last_seen)} ago`}</td>` },
   { id: 'sites', label: 'Top sites', th: 'title="Most looked-up sites in the last 24 h, from the DNS filter"', cell: (d) => {
     const x = state.dnsTop?.[d.ip];
@@ -1011,17 +1235,11 @@ const DEV_COLS = [
   { id: 'conn', label: 'Connection', off: true, cell: (d, c) => `<td>${esc([c.t?.conn, c.t?.signal != null ? `${c.t.signal} dBm` : null].filter(Boolean).join(' · ') || '–')}</td>` },
   { id: 'hostname', label: 'Hostname', off: true, cell: (d) => `<td class="mono">${esc(d.hostname || '–')}</td>` },
   { id: 'first', label: 'First seen', off: true, cell: (d) => `<td>${d.first_seen ? fmtTime(d.first_seen) : '–'}</td>` },
-  { id: 'ports', label: 'Open ports', off: true, cell: (d, c) => `<td class="small">${(c.pr?.open?.[d.mac] || []).map((p) => `<span class="badge${c.pr.risky.includes(p) ? ' bad' : ''}">${p}</span>`).join(' ') || '–'}</td>` },
-  { id: 'actions', label: 'Actions', th: '', cell: (d) => `<td class="act-cell"><div class="row-actions">${d.trusted
-    ? iconBtn('untrust', 'approved', 'Approved (known device). Tap to remove the approval.')
-    : iconBtn('trust', 'approve', 'Approve: mark as a known device you recognise')}${
-    iconBtn('investigate', 'investigate', 'Investigate: find out what this device is')}${
-    state.status?.protected?.[d.mac]
-      ? `<span class="ib ib-locked" title="Can't pause internet: this is ${esc(state.status.protected[d.mac])}">${icon('locked')}</span>`
-      : state.status?.router?.blocked?.includes(d.mac)
-      ? iconBtn('unblock', 'paused', 'Internet is paused for this device. Tap to turn it back on.')
-      : iconBtn('block', 'pause', 'Pause internet for this device (blocks it in the router)')}${
-    iconBtn('forget', 'forget', 'Forget: remove from the list (alerts again if it reconnects)')}</div></td>` },
+  { id: 'ports', label: 'Open ports', off: true, cell: (d, c) => `<td class="small">${(c.pr?.open?.[d.mac] || []).map((p) => `<span class="badge${UNSAFE.includes(p) ? ' bad' : ''}">${p}</span>`).join(' ') || '–'}</td>` },
+  { id: 'actions', label: 'Actions', th: '', cell: (d) => `<td class="act-cell"><div class="row-actions">${
+    d.trusted ? '' : '<button type="button" class="approve" data-act="trust" title="Mark as a known device you recognise">Approve</button>'}${
+    state.status?.router?.blocked?.includes(d.mac) ? iconBtn('unblock', 'paused', 'Internet is paused for this device. Click to turn it back on.')
+      : state.status?.router?.can_block && !state.status?.protected?.[d.mac] ? iconBtn('block', 'pause', 'Pause internet for this device') : ''}<span class="chev" aria-hidden="true">›</span></div></td>` },
 ];
 function devCols() {
   let saved = [];
@@ -1071,15 +1289,17 @@ $('#dev-cols').addEventListener('change', (e) => {
 });
 
 function renderDevices() {
-  if (state.editing) return; // don't overwrite a name that is being edited
-  if (document.activeElement?.matches?.('[data-chk-custom], [data-chk-port]')) return; // nor a port being picked or typed
+  renderSheet();
+  if (!$('#tab-watch').hidden) renderWatch();  // it shows device names
+  if ($('#tab-devices').hidden) return;
   const now = Date.now() / 1000;
   const q = $('#dev-search').value.trim().toLowerCase();
   const all = [...state.devices.values()];
   const list = all.filter((d) => {
     if (state.devFilter === 'new' && d.trusted) return false;
     if (state.devFilter === 'online' && now - d.last_seen > ONLINE_S) return false;
-    if (q && ![d.name, d.hostname, d.vendor, d.ip, d.mac].some((x) => (x || '').toLowerCase().includes(q))) return false;
+    if (state.devFilter === 'noname' && d.name) return false;
+    if (q && ![d.name, d.hostname, d.suggest, d.vendor, d.ip, d.mac].some((x) => (x || '').toLowerCase().includes(q))) return false;
     return true;
   }).sort((a, b) => a.trusted - b.trusted || ipNum(a.ip) - ipNum(b.ip));
 
@@ -1097,72 +1317,113 @@ function renderDevices() {
   }
   $('#dev-banner').innerHTML = banner;
 
-  const cols = devCols().filter((c) => c.on);
-  state.devColCount = cols.length;
-  $('#dev-head').innerHTML = cols.map((c) => `<th ${c.th ?? ''}>${c.id === 'actions' ? '' : esc(c.label)}</th>`).join('');
+  const small = phone.matches, cols = devCols().filter((c) => c.on);
+  $('#dev-head').innerHTML = small ? '' : cols.map((c) => `<th ${c.th ?? ''}>${c.id === 'actions' ? '' : esc(c.label)}</th>`).join('');
   const pr = state.status?.ports;
-  $('#devices').innerHTML = list.map((d) => {
+  const html = list.map((d) => {
     const ctx = {
       on: now - d.last_seen < ONLINE_S, label: deviceLabel(d), pr, t: state.status?.router?.traffic?.[d.mac],
-      sub: [d.name && d.hostname ? d.hostname : null, d.randomized ? 'random MAC' : null].filter(Boolean).join(' · '),
-      risky: (pr?.open?.[d.mac] || []).filter((p) => pr.risky.includes(p)),
+      sub: [d.name && d.hostname && d.hostname !== d.name ? d.hostname : null, d.randomized ? 'random MAC' : null].filter(Boolean).join(' · '),
+      risky: (pr?.open?.[d.mac] || []).filter((p) => UNSAFE.includes(p)),
     };
-    return `<tr class="${d.trusted ? '' : 'untrusted'}" data-mac="${d.mac}">${cols.map((c) => c.cell(d, ctx)).join('')}</tr>${state.openHist === d.mac ? histRow(d) : ''}`;
-  }).join('') || `<tr><td colspan="${cols.length}" class="muted">No devices</td></tr>`;
+    return `<tr class="${d.trusted ? '' : 'untrusted'}" data-mac="${d.mac}" tabindex="0">${small ? phoneRow(d, ctx) : cols.map((c) => c.cell(d, ctx)).join('')}</tr>`;
+  }).join('') || `<tr><td colspan="${small ? 3 : cols.length}" class="muted">No devices</td></tr>`;
+  const body = $('#devices');
+  if (body.nmHtml !== html) { body.innerHTML = html; body.nmHtml = html; }
+  renderByHand();
 }
+// Addresses added by hand that do not belong to a device NetMaster has found.
+function renderByHand() {
+  const ls = lists(), known = new Set([...state.devices.values()].map((d) => d.ip));
+  const ips = [...new Set([...Object.keys(ls.routers), ...Object.keys(ls.protect)])].filter((ip) => !known.has(ip));
+  renderParts($('#dev-extra'), ips.length ? [['x', `<h3 class="sub-h">Added by address</h3><ul class="w-list">${ips.map((ip) => `<li class="w-row"><div class="w-line"><b class="mono">${esc(ip)}</b>
+    <span class="muted small">${[ls.routers[ip] !== undefined ? `<span>${esc(ls.routers[ip])}</span> · <span>${ROUTER_TEXT[0]}</span>` : '', ls.protect[ip] !== undefined ? `<span>${PROTECT_TEXT[0]}</span>` : ''].filter(Boolean).join(' · ')}</span>
+    <button type="button" class="link small" data-hand-del="${esc(ip)}">Remove</button></div></li>`).join('')}</ul>`]] : []);
+}
+$('#dev-extra').addEventListener('click', async (e) => {
+  const ip = e.target.closest('[data-hand-del]')?.dataset.handDel;
+  if (!ip || !confirm('Remove this address from the list?')) return;
+  try {
+    for (const key of ['routers', 'protect']) if (lists()[key][ip] !== undefined) await editList(key, (m) => { delete m[ip]; });
+  } catch (err) { alert(err.message); }
+  renderDevices();
+});
+const isIp = (s) => IPV4.test(s) && s.split('.').every((x) => Number(x) < 256);
+$('#dev-add').addEventListener('click', () => formDialog({
+  title: 'Add by address',
+  html: `<p class="muted small">For a router, access point or other device that NetMaster has not found by itself. To change a device in the list, click it.</p>
+    <label class="cfg-row"><span>IP address</span><input type="text" name="ip" inputmode="decimal" placeholder="192.168.1.2" required></label>
+    <label class="cfg-row"><span>Name</span><input type="text" name="label" required maxlength="60"></label>
+    <div class="choices">${switchRow('name="router"', true, ...ROUTER_TEXT)}${switchRow('name="protect"', false, ...PROTECT_TEXT)}</div>`,
+  submit: 'Add',
+  ok: async (f) => {
+    const { ip: ipEl, label, router, protect } = f.elements, ip = ipEl.value.trim(), name = label.value.trim();
+    if (!isIp(ip)) throw new Error('Enter an IP address, for example 192.168.1.2.');
+    if (!router.checked && !protect.checked) throw new Error('Choose at least one of the two.');
+    if (router.checked) await editList('routers', (m) => { m[ip] = name; });
+    if (protect.checked) await editList('protect', (m) => { m[ip] = name; });
+    renderDevices();
+  },
+}));
 const ipNum = (ip) => (ip || '0.0.0.0').split('.').reduce((a, b) => a * 256 + Number(b), 0);
 
-$('#devices').addEventListener('click', async (e) => {
+$('#devices').addEventListener('click', (e) => {
+  const tr = e.target.closest('tr[data-mac]');
+  if (!tr || String(getSelection())) return;  // selecting text (an address to copy) is not a click
   const btn = e.target.closest('[data-act]');
-  if (!btn) return;
-  const mac = btn.closest('tr').dataset.mac;
-  const act = btn.dataset.act;
-  if (act === 'rename') return startRename(btn, mac);
-  if (act === 'history') {
-    state.openHist = state.openHist === mac ? null : mac;
-    renderDevices();
-    if (state.openHist) {
-      api(`/api/usage/${mac}?hours=24`).then((h) => { (state.hist ||= {})[mac] = h; renderDevices(); });
-      api(`/api/wifi/${mac}?hours=24`).then((w) => { (state.wifiHist ||= {})[mac] = w; renderDevices(); }).catch(() => {});
-      api(`/api/dns/${mac}?hours=24`).then((x) => { (state.dnsHist ||= {})[mac] = x; renderDevices(); }).catch(() => {});
-      loadDevMods(mac, true);
-    }
-    return;
-  }
-  if (act === 'inv-close') {
-    delete state.inv[mac];
-    state.openHist = null;
-    renderDevices();
-    return;
-  }
-  if (act === 'investigate') {
-    state.openHist = mac;
-    if (state.inv?.[mac]?.running) return;
-    const run = (state.inv ||= {})[mac] = { running: true, t0: Date.now(), steps: [] };
-    renderDevices();
-    $(`tr[data-mac="${mac}"] + .hist-row`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    if (!state.hist?.[mac]) api(`/api/usage/${mac}?hours=24`).then((h) => { (state.hist ||= {})[mac] = h; renderDevices(); });
-    try {
-      // The server sends one line of JSON per finished step, so you can see how far it has come.
-      const r = await fetch(`${BASE}/api/devices/${mac}/investigate`, { method: 'POST', cache: 'no-store' });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const reader = r.body.getReader(), dec = new TextDecoder();
-      let buf = '';
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        let i;
-        while ((i = buf.indexOf('\n')) >= 0) {
-          const ev = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
-          if (ev.steps) run.steps = ev.steps;
-          if (ev.step) { const s = run.steps.find((x) => x.id === ev.step); if (s) s.summary = ev.summary; }
-          if (ev.result) state.inv[mac] = ev.result;
-          renderDevices();
-        }
+  if (btn) devAction(btn, tr.dataset.mac); else openDevice(tr.dataset.mac);
+});
+$('#sheet-body').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-act]');
+  if (btn && state.openDev) devAction(btn, state.openDev);
+});
+async function investigateDevice(mac) {
+  if (state.inv?.[mac]?.running) return;
+  const run = (state.inv ||= {})[mac] = { running: true, t0: Date.now(), steps: [] };
+  renderSheet();
+  $('#sheet-body [data-part="inv"]')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  try {
+    // The server sends one line of JSON per finished step, so you can see how far it has come.
+    const r = await fetch(`${BASE}/api/devices/${mac}/investigate`, { method: 'POST', cache: 'no-store' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const ev = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
+        if (ev.steps) run.steps = ev.steps;
+        if (ev.step) { const s = run.steps.find((x) => x.id === ev.step); if (s) s.summary = ev.summary; }
+        if (ev.result) state.inv[mac] = ev.result;
+        renderSheet();
       }
-      if (state.inv[mac] === run) throw new Error('no result');
-    } catch (err) { state.inv[mac] = { error: `Investigation failed: ${err.message}` }; }
+    }
+    if (state.inv[mac] === run) throw new Error('no result');
+  } catch (err) { state.inv[mac] = { error: `Investigation failed: ${err.message}` }; }
+  renderSheet();
+}
+async function devAction(btn, mac) {
+  const act = btn.dataset.act, dev = state.devices.get(mac);
+  if (act === 'close') { closeDevice(); return; }
+  if (act === 'rename') {
+    state.renaming = state.editing = mac;
+    renderSheet(true);
+    $('.sheet-box').scrollTop = 0;
+    $('#dev-name')?.focus();
+    return;
+  }
+  if (act === 'rename-cancel') { state.renaming = state.editing = null; renderSheet(true); return; }
+  if (act === 'name-ok') { setName(mac, dev.suggest || dev.hostname); return; }
+  if (act === 'inv-close') { delete state.inv[mac]; renderSheet(); return; }
+  if (act === 'investigate') { investigateDevice(mac); return; }
+  if (act === 'router' || act === 'protect') {
+    const on = btn.checked;
+    try {
+      await editList(act === 'router' ? 'routers' : 'protect', (m) => { if (on) m[dev.ip] = deviceLabel(dev); else delete m[dev.ip]; });
+    } catch (err) { alert(err.message); btn.checked = !on; }
     renderDevices();
     return;
   }
@@ -1188,7 +1449,7 @@ $('#devices').addEventListener('click', async (e) => {
     try {
       await api('/api/dnsfilter/rules', 'POST', { domain, action, mac: scope || null });
       state.flt = null;
-      renderDevices();
+      renderSheet(true);
       alert(`${action === 'block' ? 'Blocked' : 'Allowed'}: ${domain}${scope ? ' for this device' : ' for all devices'}. Devices may keep a cached answer for a few minutes.`);
     } catch (err) { alert(err.message); btn.disabled = false; }
     return;
@@ -1214,6 +1475,7 @@ $('#devices').addEventListener('click', async (e) => {
     try {
       const c = await api('/api/checks', 'POST', { mac, port });
       state.chkDraft = null;
+      document.activeElement?.blur?.();
       state.status.checks = [...(state.status.checks || []).filter((x) => x.id !== c.id), c];
     } catch (err) { alert(err.message); }
     renderDevices();
@@ -1228,7 +1490,7 @@ $('#devices').addEventListener('click', async (e) => {
     return;
   }
   if (act === 'wake') {
-    try { await api(`/api/devices/${mac}/wake`, 'POST'); btn.textContent = 'Wake signal sent ✓'; } catch (err) { alert(err.message); }
+    try { await api(`/api/devices/${mac}/wake`, 'POST'); btn.lastElementChild.textContent = 'Wake signal sent ✓'; } catch (err) { alert(err.message); }
     return;
   }
   if (act === 'untrust' && !confirm('Remove the approval? The device will be listed as not approved again.')) return;
@@ -1243,36 +1505,15 @@ $('#devices').addEventListener('click', async (e) => {
     }
     renderDevices();
   } catch (err) { alert(`Failed: ${err.message}`); }
-});
-['change', 'input'].forEach((type) => $('#devices').addEventListener(type, (e) => {
+}
+['change', 'input'].forEach((type) => $('#sheet-body').addEventListener(type, (e) => {
   const box = e.target.closest('.check-add');
   if (!box) return;
   const sel = box.querySelector('[data-chk-port]'), custom = box.querySelector('[data-chk-custom]');
-  state.chkDraft = { mac: e.target.closest('tr').dataset.mac, port: sel.value, custom: custom.value };
+  state.chkDraft = { mac: state.openDev, port: sel.value, custom: custom.value };
   custom.hidden = sel.value !== 'other';
   if (e.type === 'change' && e.target === sel && !custom.hidden) custom.focus();
 }));
-function startRename(el, mac) {
-  const d = state.devices.get(mac);
-  const input = document.createElement('input');
-  input.value = d.name || '';
-  input.placeholder = d.hostname || d.vendor || 'Name';
-  el.replaceWith(input);
-  input.focus();
-  state.editing = mac;
-  let done = false;
-  const finish = async (save) => {
-    if (done) return;
-    done = true;
-    state.editing = null;
-    if (save && input.value.trim() !== (d.name || '')) {
-      try { state.devices.set(mac, await api(`/api/devices/${mac}`, 'PATCH', { name: input.value.trim() })); } catch (err) { alert(err.message); }
-    }
-    renderDevices();
-  };
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
-  input.addEventListener('blur', () => finish(true));
-}
 $$('#dev-filter button').forEach((b) => b.addEventListener('click', () => {
   $$('#dev-filter button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
   state.devFilter = b.dataset.f;
@@ -1290,18 +1531,281 @@ $('#dev-trust-all').addEventListener('click', async () => {
   loadDevices();
 });
 
+// ---------- Monitoring: everything that is watched, in one list ----------
+const splitList = (s) => String(s || '').split(/[\s,;]+/).filter(Boolean);
+const modInfo = (id) => state.mods?.modules?.find((m) => m.id === id);
+const modLive = (id) => (state.status?.modules || []).find((m) => m.id === id && m.enabled);
+const modValue = (m, key) => m?.settings?.find((s) => s.key === key)?.value;
+async function loadMods() {
+  try { state.mods = await api('/api/modules'); } catch { return; }
+  if (!$('#tab-watch').hidden) renderWatch();
+}
+// The same short form the certificates module shows: "nas.local:5001", or only the name for port 443.
+function certLabel(s) {
+  try { const u = new URL(s.includes('://') ? s : `https://${s}`); return u.hostname + (u.port && u.port !== '443' ? `:${u.port}` : ''); } catch { return s; }
+}
+function domainLabel(s) {
+  try { return new URL(s.includes('://') ? s : `x://${s}`).hostname.replace(/^\.+|\.+$/g, '') || s; } catch { return s; }
+}
+const parts2html = (v) => String(v || '').split(' · ').filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join(' · ');
+const SITE_VALUE = (s) => (s?.state === 'up' ? `<span>Up</span>${s.ms != null ? ` · ${Math.round(s.ms)} ms` : ''}` : s?.state === 'down' ? '<b class="bad-text">Not responding</b>' : '<span>Checking…</span>');
+function watchGroups() {
+  const st = state.status || {}, ls = lists(), groups = [];
+  const field = (name, label, value, type = 'text', attrs = '') => `<label class="cfg-row"><span>${label}</span><input type="${type}" name="${name}" value="${esc(value)}" ${attrs}></label>`;
+  const foot = (del, save = true) => `<div class="cfg-actions">${save ? '<button type="submit" class="primary">Save</button>' : ''}${del ? `<button type="button" class="ghost danger-text" data-w-del>${del}</button>` : ''}<span class="small danger-text" data-w-msg></span></div>`;
+  const devBtn = (mac) => `<button type="button" class="ghost" data-go="dev:${esc(mac)}">Open the device</button>`;
+
+  groups.push({ id: 'site', title: 'Websites and services', add: 'site', empty: 'Nothing here yet. Add your website, or something you run at home.',
+    rows: Object.entries(ls.services).map(([name, url]) => {
+      const s = (st.services || []).find((x) => x.own && x.name === name);
+      return { id: `svc:${name}`, state: s?.state, name, value: SITE_VALUE(s), sub: url,
+        body: `<form data-w-form="svc" data-key="${esc(name)}">${s?.state === 'down' ? `<div class="small bad-text">${esc(s.error || '')} · <span>since ${fmtTime(s.since)}</span></div>` : ''}
+          ${field('label', 'Name', name, 'text', 'required maxlength="60"')}${field('url', 'Address', url, 'text', 'required')}${foot('Stop watching')}</form>` };
+    }) });
+
+  groups.push({ id: 'dev', title: 'Devices and ports', add: 'device', empty: 'Nothing here yet. Choose a device, such as a computer or a printer, that should always answer.',
+    rows: (st.checks || []).map((c) => ({
+      id: `chk:${c.id}`, state: c.state === 'slow' ? 'degraded' : c.state, name: devName(c.mac),
+      value: `<span>${(CHECK_STATE[c.state] || CHECK_STATE.unknown)[2]}</span>${c.median_ms != null ? ` · ${Math.round(c.median_ms)} ms` : ''}`, sub: `${checkLabel(c)} · ${c.ip || ''}`,
+      body: `<form data-w-form="chk" data-key="${esc(c.id)}"><div class="cfg-actions">${devBtn(c.mac)}<button type="button" class="ghost danger-text" data-w-del>Stop watching</button><span class="small danger-text" data-w-msg></span></div></form>`,
+    })) });
+
+  const pings = (st.targets || []).filter((x) => x.kind === 'gateway' || x.kind === 'device');
+  groups.push({ id: 'rtr', title: 'Routers and access points', add: 'router', empty: 'No router found yet.',
+    rows: pings.map((x) => {
+      const d = devByIp(x.host), mine = ls.routers[x.host] !== undefined;
+      return { id: `rtr:${x.host}`, state: x.state, name: x.name, value: `<span>${STATE_LABEL[x.state] || ''}</span>${x.median_ms != null ? ` · ${fmtMs(x.median_ms)}` : ''}`,
+        sub: `${x.host}${x.kind === 'gateway' ? ` · ${window.i18n?.t('main router') || 'main router'}` : ''}`,
+        body: `<form data-w-form="rtr" data-key="${esc(x.host)}">${field('label', 'Name', x.name, 'text', 'required maxlength="60"')}
+          <div class="cfg-actions"><button type="submit" class="primary">Save</button>${d ? devBtn(d.mac) : ''}${mine && x.kind !== 'gateway' ? '<button type="button" class="ghost danger-text" data-w-del>Stop watching</button>' : ''}<span class="small danger-text" data-w-msg></span></div></form>` };
+    }) });
+
+  const cm = modInfo('certs'), cl = modLive('certs');
+  if (cl || cm?.installed_version) {
+    const live = new Map((cl?.rows || []).map((r) => [r.label, r])), rows = [];
+    const one = (kind, icon, raw, label) => {
+      const r = live.get(`${icon} ${label}`);
+      live.delete(`${icon} ${label}`);
+      rows.push({ id: `${kind}:${label}`, state: r?.state, name: label, value: r ? parts2html(r.value) : '<span>Checking…</span>', sub: kind === 'cert' ? 'Certificate' : 'Domain name',
+        body: `<form data-w-form="${kind}" data-key="${esc(raw)}">${field('label', kind === 'cert' ? 'Address' : 'Domain name', raw, 'text', 'required')}${foot('Stop watching')}</form>` });
+    };
+    if (cm) {
+      splitList(modValue(cm, 'hosts')).forEach((h) => one('cert', '🔒', h, certLabel(h)));
+      splitList(modValue(cm, 'domains')).forEach((d) => one('domain', '🌐', d, domainLabel(d).toLowerCase()));
+    }
+    for (const [l, r] of live) {
+      rows.push({ id: `cert:${l}`, state: r.state, name: l.replace(/^\S+ /, ''), value: parts2html(r.value), sub: l.startsWith('🔒') ? 'Certificate' : 'Domain name',
+        body: cm ? '<div class="muted small">Checked because the site is in the list Websites and services.</div>' : '' });
+    }
+    groups.push({ id: 'cert', title: 'Certificates and domain names', add: 'cert', empty: 'Nothing here yet. You get a warning in good time before one expires.', rows,
+      head: cm ? switchRow('data-w-incl', modValue(cm, 'include_services') !== false, 'Also check the certificates of my sites above', 'For every address that starts with https://.') : '' });
+  }
+  const sg = modLive('statusgator');
+  if (sg) {
+    groups.push({ id: 'cloud', title: 'Cloud services', add: 'cloud', empty: 'No services yet. Choose them on statusgator.com and they show up here.',
+      rows: (sg.rows || []).map((r) => ({ id: `sg:${r.label}`, state: r.state, name: r.label, value: parts2html(r.value), sub: 'StatusGator',
+        body: '<div class="small"><span class="muted">You choose which cloud services to follow on StatusGator.</span> <a href="https://statusgator.com" target="_blank" rel="noopener">statusgator.com</a></div>' })),
+      note: sg.last_error ? `<div class="small danger-text">${esc(sg.last_error)} <button type="button" class="link small" data-go="modules:=statusgator">Open the module</button></div>` : '' });
+  }
+  const rest = (st.services || []).filter((s) => !s.own && !['certs', 'statusgator'].includes(s.module));
+  if (rest.length) {
+    groups.push({ id: 'mod', title: 'From your modules', rows: rest.map((s) => ({ id: `mod:${s.module}:${s.name}`, state: s.state, name: s.name,
+      value: s.value ? parts2html(s.value) : SITE_VALUE(s), sub: s.detail || s.url || '',
+      body: `<div class="cfg-actions">${s.error ? `<span class="small bad-text">${esc(s.error)}</span>` : ''}<button type="button" class="ghost" data-go="modules:=${esc(s.module)}">Open the module</button></div>` })) });
+  }
+  return groups;
+}
+function renderWatch(force = false) {
+  if (!state.status) return;
+  // certificates added or removed from another phone: fetch the module's settings again
+  const sig = (modLive('certs')?.rows || []).map((r) => r.label).sort().join('|') + (modLive('certs') ? '+' : '');
+  if (state.certSig !== undefined && state.certSig !== sig) loadMods();
+  state.certSig = sig;
+  const groups = watchGroups(), all = groups.flatMap((g) => g.rows);
+  const bad = all.filter((r) => r.state === 'down' || r.state === 'degraded').length;
+  $('#watch-count').textContent = bad ? `${bad} with problems` : `all ${all.length} OK`;
+  $('#watch-count').className = bad ? 'warn-text' : 'muted';
+  const parts = [];
+  for (const g of groups) {
+    parts.push([`h:${g.id}`, `<div class="w-head"><h3 class="sub-h">${g.title}</h3>${g.add ? `<button type="button" class="link small" data-add="${g.add}">+ Add</button>` : ''}</div>${g.note || ''}${g.rows.length ? '' : `<div class="muted small">${g.empty}</div>`}`]);
+    for (const r of g.rows) {
+      const open = state.wOpen === r.id;
+      parts.push([r.id, `<div class="w-row ${esc(r.state || 'unknown')}" data-w="${esc(r.id)}">
+        <button type="button" class="w-line" data-w-toggle aria-expanded="${open}"><span class="dot"></span><span class="w-name"><b translate="no">${esc(r.name)}</b><span class="muted small">${esc(r.sub)}</span></span><span class="w-val small">${r.value}</span><span class="chev">${open ? '⌄' : '›'}</span></button>
+        ${open ? `<div class="w-body">${r.body}</div>` : ''}</div>`]);
+    }
+    if (g.head) parts.push([`f:${g.id}`, `<div class="choices">${g.head}</div>`]);
+  }
+  renderParts($('#watch-list'), parts, force);
+}
+async function editCerts(key, change) {
+  await loadMods();
+  const list = change(splitList(modValue(modInfo('certs'), key)));
+  await api('/api/modules/certs', 'PUT', { settings: { [key]: list.join(', ') }, enabled: true });
+  await loadMods();
+}
+$('#watch-list').addEventListener('click', async (e) => {
+  const row = e.target.closest('[data-w]');
+  if (e.target.closest('[data-w-toggle]')) {
+    state.wOpen = state.wOpen === row.dataset.w ? null : row.dataset.w;
+    renderWatch(true);
+    return;
+  }
+  const b = e.target.closest('[data-w-del]');
+  if (!b || !confirm('Stop watching this?')) return;
+  const f = b.closest('form'), kind = f.dataset.wForm, key = f.dataset.key;
+  b.disabled = true;
+  try {
+    if (kind === 'svc') await editList('services', (m) => { delete m[key]; });
+    if (kind === 'rtr') { await editList('routers', (m) => { delete m[key]; }); state.status.targets = state.status.targets.filter((x) => x.host !== key || x.kind === 'gateway'); }
+    if (kind === 'chk') { await api(`/api/checks/${encodeURIComponent(key)}`, 'DELETE'); state.status.checks = state.status.checks.filter((c) => c.id !== key); }
+    if (kind === 'cert' || kind === 'domain') await editCerts(kind === 'cert' ? 'hosts' : 'domains', (l) => l.filter((x) => x !== key));
+    state.wOpen = null;
+  } catch (err) { alert(err.message); b.disabled = false; }
+  renderWatch(true);
+});
+$('#watch-list').addEventListener('submit', async (e) => {
+  const f = e.target.closest('[data-w-form]');
+  if (!f) return;
+  e.preventDefault();
+  const kind = f.dataset.wForm, key = f.dataset.key, label = f.elements.label?.value.trim(), msg = f.querySelector('[data-w-msg]');
+  try {
+    if (kind === 'svc') await saveSite(label, f.elements.url.value, key);
+    if (kind === 'rtr') { await editList('routers', (m) => { m[key] = label; }); const x = state.status.targets.find((y) => y.host === key); if (x) x.name = label; }
+    if (kind === 'cert' || kind === 'domain') await editCerts(kind === 'cert' ? 'hosts' : 'domains', (l) => l.map((x) => (x === key ? checkHost(label) : x)));
+    state.wOpen = null;
+    document.activeElement?.blur?.();
+    renderWatch(true);
+  } catch (err) { msg.textContent = err.message; }
+});
+$('#watch-list').addEventListener('change', async (e) => {
+  if (!e.target.matches('[data-w-incl]')) return;
+  try { await api('/api/modules/certs', 'PUT', { settings: { include_services: e.target.checked }, enabled: true }); } catch (err) { alert(err.message); }
+  loadMods();
+});
+function siteUrl(s) {
+  s = s.trim();
+  // without http(s): addresses at home usually have no certificate, names on the internet do
+  if (!/^https?:\/\//i.test(s)) s = `${/^(\d+\.\d+\.\d+\.\d+|localhost|[^./:]+|[^/:]+\.(local|lan|home))(:\d+)?(\/|$)/i.test(s) ? 'http' : 'https'}://${s}`;
+  try { if (!/\s/.test(s) && new URL(s).hostname) return s; } catch { /* below */ }
+  throw new Error('That is not a web address. Example: https://example.com');
+}
+async function saveSite(name, address, old = null) {
+  const url = siteUrl(address);
+  name = (name || new URL(url).hostname).trim();
+  if (name !== old && lists().services[name] !== undefined) throw new Error('There is already one with that name.');
+  // keeps its place in the list when it is renamed
+  await editList('services', (m) => (old !== null && old in m ? Object.fromEntries(Object.entries(m).map(([k, v]) => (k === old ? [name, url] : [k, v]))) : { ...m, [name]: url }));
+  return name;
+}
+function checkHost(s) {
+  s = s.trim();
+  if (!s || /[\s,;]/.test(s)) throw new Error('Enter one address at a time.');
+  return s;
+}
+async function installModule(id, say) {
+  await api(`/api/modules/${id}/install`, 'POST');
+  for (;;) {
+    await new Promise((ok) => setTimeout(ok, 500));
+    const j = (await api('/api/modules/jobs'))[id];
+    if (j?.error) throw new Error(j.error);
+    if (!j?.running) break;
+    say(`${j.pct}% · ${j.step}`);
+  }
+  await loadMods();
+}
+// "+ Add": first what, then only the questions that kind needs.
+const ADD_KINDS = [
+  ['site', '🌍', 'Website or service', 'Your website, a NAS, a camera system: anything with a web address.'],
+  ['device', '💻', 'Device on the network', 'Get an alert when a computer, printer or server stops answering.'],
+  ['router', '📶', 'Router or access point', 'Watched all the time, like the main router.'],
+  ['cert', '🔒', 'Certificate', 'A warning in good time before the certificate of a site expires.'],
+  ['domain', '🌐', 'Domain name', 'A warning before your domain name has to be renewed.'],
+  ['cloud', '☁️', 'Cloud service', 'Microsoft 365, GitHub, Cloudflare and others, through StatusGator.'],
+];
+function addWatch(kind) {
+  const inp = (name, label, ph, attrs = '') => `<label class="cfg-row"><span>${label}</span><input type="text" name="${name}" placeholder="${ph}" autocomplete="off" ${attrs}></label>`;
+  const added = (id) => { state.wOpen = null; showTab('watch'); renderWatch(true); setTimeout(() => $(`#watch-list [data-w="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80); };
+  const progress = (f) => (text) => { f.querySelector('[data-dlg-info]').textContent = text; };
+  if (!kind) {
+    const kinds = ADD_KINDS.filter(([k]) => k !== 'cloud' || !state.mods || modInfo('statusgator'));
+    return formDialog({ title: 'What do you want to watch?', submit: '', html: `<div class="add-kinds">${kinds.map(([k, ic, name, help]) => `<button type="button" class="add-kind" data-add="${k}"><span class="ic" aria-hidden="true">${ic}</span><span><b>${name}</b><span class="muted small">${help}</span></span></button>`).join('')}</div>` });
+  }
+  if (kind === 'site') {
+    return formDialog({ title: 'Website or service', submit: 'Add', html: `<p class="muted small">Checked every 30 seconds.</p>${inp('url', 'Address', 'https://example.com', 'required inputmode="url"')}${inp('label', 'Name (optional)', 'My website', 'maxlength="60"')}`,
+      ok: async (f) => added(`svc:${await saveSite(f.elements.label.value, f.elements.url.value)}`) });
+  }
+  if (kind === 'device') {
+    const devs = [...state.devices.values()].sort((a, b) => deviceLabel(a).localeCompare(deviceLabel(b)));
+    return formDialog({ title: 'Device on the network', submit: 'Add', html: `<label class="cfg-row"><span>Device</span><select name="mac" required><option value="">Choose…</option>${devs.map((d) => `<option value="${esc(d.mac)}">${esc(devName(d.mac))} (${esc(d.ip || '–')})</option>`).join('')}</select></label>
+      <label class="cfg-row"><span>Port (optional)</span><input type="number" name="port" min="1" max="65535"><span class="muted small">Leave empty to only check that the device answers. With a port, the service on it is checked, for example 3389 for Remote Desktop.</span></label>`,
+      ok: async (f) => {
+        const c = await api('/api/checks', 'POST', { mac: f.elements.mac.value, port: Number(f.elements.port.value) || 0 });
+        state.status.checks = [...(state.status.checks || []).filter((x) => x.id !== c.id), c];
+        added(`chk:${c.id}`);
+      } });
+  }
+  if (kind === 'router') {
+    return formDialog({ title: 'Router or access point', submit: 'Add', html: `${inp('ip', 'IP address', '192.168.1.2', 'required inputmode="decimal"')}${inp('label', 'Name', '', 'required maxlength="60"')}`,
+      ok: async (f) => {
+        const ip = f.elements.ip.value.trim();
+        if (!isIp(ip)) throw new Error('Enter an IP address, for example 192.168.1.2.');
+        await editList('routers', (m) => { m[ip] = f.elements.label.value.trim(); });
+        added(`rtr:${ip}`);
+      } });
+  }
+  const needs = (id, name) => (modInfo(id)?.installed_version || modLive(id) ? '' : `<p class="muted small"><span>This uses the free module</span> <b>${name}</b><span>. It is installed when you press Add.</span></p>`);
+  if (kind === 'cert' || kind === 'domain') {
+    const cert = kind === 'cert';
+    return formDialog({ title: cert ? 'Certificate' : 'Domain name', submit: 'Add', html: `${needs('certs', 'Certificates and domains')}${cert ? inp('label', 'Address', 'nas.local:5001', 'required') : inp('label', 'Domain name', 'example.com', 'required')}
+      <div class="muted small">${cert ? 'A name or IP address, with :port when it is not 443.' : 'Only the name itself, without www.'}</div><div class="small muted" data-dlg-info></div>`,
+      ok: async (f) => {
+        let v = checkHost(f.elements.label.value);
+        if (!cert) v = domainLabel(v).toLowerCase().replace(/^www\./, '');
+        if (!modInfo('certs')?.installed_version) await installModule('certs', progress(f));
+        await editCerts(cert ? 'hosts' : 'domains', (l) => (l.includes(v) ? l : [...l, v]));
+        added(`${kind}:${cert ? certLabel(v) : domainLabel(v).toLowerCase()}`);
+      } });
+  }
+  if (modLive('statusgator')) {
+    return formDialog({ title: 'Cloud service', submit: '', html: `<p>You choose which cloud services to follow on StatusGator. They show up here by themselves within an hour.</p>
+      <p><a href="https://statusgator.com" target="_blank" rel="noopener">statusgator.com</a></p>` });
+  }
+  return formDialog({ title: 'Cloud service', submit: 'Add', html: `${needs('statusgator', 'StatusGator')}<ol class="small"><li><span>Create a free account on</span> <a href="https://statusgator.com" target="_blank" rel="noopener">statusgator.com</a><span>. It covers three services.</span></li>
+      <li>Choose the cloud services you want to follow.</li><li>Create an API token there and paste it here.</li></ol>
+    <label class="cfg-row"><span>API token</span><input type="password" name="token" autocomplete="off" required></label><div class="small muted" data-dlg-info></div>`,
+    ok: async (f) => {
+      if (!modInfo('statusgator')?.installed_version) await installModule('statusgator', progress(f));
+      await api('/api/modules/statusgator', 'PUT', { settings: { token: f.elements.token.value }, enabled: true });
+      await loadMods();
+      showTab('watch');
+    } });
+}
+$('#watch-add').addEventListener('click', () => addWatch());
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-add]');
+  if (!b) return;
+  b.closest('dialog')?.close();
+  addWatch(b.dataset.add);
+});
+
 // ---------- settings ----------
 function row(k, v, act = '') {
   return `<div class="row"><span class="k">${k}</span><span class="v">${v}</span><span class="act">${act}</span></div>`;
 }
 async function renderAdgRules() {
-  const el = $('#adg-rules');
-  if (!state.status?.dnsfilter?.enabled) { el.innerHTML = '<div class="muted small">No DNS filter module is set up. Install one under Modules.</div>'; return; }
+  const el = $('#adg-rules'), dns = state.status?.dnsfilter;
+  const devs = [...(state.devices?.values() || [])].filter((d) => d.ip).sort((a, b) => deviceLabel(a).localeCompare(deviceLabel(b)));
+  renderParts($('#adg-add'), dns?.enabled && dns.can_edit_rules ? [['f', `<form id="adg-form" class="adg-form"><input type="text" name="domain" placeholder="example.com" aria-label="Site" autocomplete="off" required>
+    <select name="action" aria-label="Block or allow"><option value="block">Block</option><option value="allow">Allow</option></select>
+    <select name="mac" aria-label="For"><option value="">all devices</option>${devs.map((d) => `<option value="${esc(d.mac)}">${esc(devName(d.mac))}</option>`).join('')}</select>
+    <button type="submit" class="ghost">Add</button></form>`]] : []);
+  if (!dns?.enabled) { el.innerHTML = '<div class="muted small">With a DNS filter such as AdGuard Home you can block sites for the whole home or for one device. <button type="button" class="link small" data-go="modules:dns">Install a DNS filter module</button></div>'; return; }
   try {
     const { rules } = await api('/api/dnsfilter/rules');
     const nice = (r) => { const m = r.match(/^(@@)?\|\|([^^$]+)\^?(?:\$(.*))?$/); if (m) m[3] = (m[3] || '').match(/client='([^']+)'/)?.[1]; return m ? `${m[1] ? '<span class="ok-text">Allow</span>' : '<span class="bad-text">Block</span>'} <span class="mono">${esc(m[2])}</span>${m[3] ? ` <span class="muted">for ${esc(devName([...state.devices.values()].find((d) => d.ip === m[3])?.mac || m[3]))}</span>` : ' <span class="muted">for all devices</span>'}` : `<span class="mono">${esc(r)}</span>`; };
     el.innerHTML = rules.length ? `<ul class="adg-rules">${rules.map((r) => `<li><span>${nice(r)}</span><button class="link small" data-rule="${esc(r)}" title="Remove this rule">remove</button></li>`).join('')}</ul>`
-      : '<div class="muted small">No rules yet. Open a device, expand Contacts and tap "filter" next to a site.</div>';
+      : '<div class="muted small">No rules yet. Add one here, or open a device and choose "filter" next to a site it contacts.</div>';
   } catch (err) { el.innerHTML = `<div class="danger-text small">${esc(err.message)}</div>`; }
 }
 $('#adg-rules').addEventListener('click', async (e) => {
@@ -1310,12 +1814,24 @@ $('#adg-rules').addEventListener('click', async (e) => {
   try { await api('/api/dnsfilter/rules/remove', 'POST', { rule: b.dataset.rule }); } catch (err) { alert(err.message); }
   renderAdgRules();
 });
+$('#adg-add').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target, b = f.querySelector('button');
+  let domain = f.elements.domain.value.trim().toLowerCase();
+  try { domain = new URL(domain.includes('://') ? domain : `https://${domain}`).hostname; } catch { /* the server says what is wrong */ }
+  b.disabled = true;
+  try {
+    await api('/api/dnsfilter/rules', 'POST', { domain, action: f.elements.action.value, mac: f.elements.mac.value || null });
+    f.reset();
+  } catch (err) { alert(err.message); }
+  b.disabled = false;
+  renderAdgRules();
+});
 
 function renderSettings() {
   renderPushPanel();
   loadHaPhones();
   renderNotifPrefs();
-  renderAdgRules();
   renderModules();
   renderConfig();
   renderAccount();
@@ -1372,14 +1888,14 @@ function modHtml(m) {
         <div class="cfg-actions"><button type="submit">Save</button>${m.update && !busy ? `<button type="button" class="ghost" data-mod-install="${esc(m.id)}">Update to ${esc(m.available_version)}</button>` : ''}
         <button type="button" class="ghost danger-text" data-mod-remove="${esc(m.id)}">Uninstall</button></div></form></details>`
     : busy ? '' : `<button class="ghost" data-mod-install="${esc(m.id)}">Install</button>`;
-  return `<div class="mod" data-mod="${esc(m.id)}">${head}<div class="muted small">${esc(m.description)}</div><div class="tags">${tags}</div><div class="small" data-mod-st="${esc(m.id)}">${st}</div>${modJob(m)}${body}</div>`;
+  return `<div class="mod" data-mod="${esc(m.id)}">${head}<div class="muted small">${esc(m.description_i18n?.[window.i18n?.lang] || m.description)}</div><div class="tags">${tags}</div><div class="small" data-mod-st="${esc(m.id)}">${st}</div>${modJob(m)}${body}</div>`;
 }
 async function renderModules(refresh = false) {
   const el = $('#mod-panel');
   if (!el) return;
   try { state.mods = await api(`/api/modules${refresh ? '?refresh=1' : ''}`); } catch (err) { el.innerHTML = `<div class="danger-text small">${esc(err.message)}</div>`; return; }
   const q = (state.modQuery || '').toLowerCase(), mods = state.mods.modules;
-  const match = (m) => !q || `${m.name} ${m.description} ${m.provides.join(' ')}`.toLowerCase().includes(q);
+  const match = (m) => !q || `${m.name} ${m.description} ${m.description_i18n?.[window.i18n?.lang] || ''} ${m.provides.join(' ')}`.toLowerCase().includes(q);
   const inst = mods.filter((m) => m.installed_version), avail = mods.filter((m) => !m.installed_version && match(m));
   el.innerHTML = `<h3 class="small muted">Installed</h3>${inst.length ? inst.map(modHtml).join('') : '<div class="muted small">No modules installed yet. Pick the ones for your routers and services below.</div>'}
     <h3 class="small muted mod-market">Marketplace <input type="search" id="mod-search" placeholder="Search modules" value="${esc(state.modQuery || '')}"> <button class="ghost small" id="mod-refresh">Refresh</button></h3>
@@ -1467,15 +1983,20 @@ function cfgInput(f) {
   const v = f.type === 'list' || f.type === 'ports' ? (f.value || []).join(', ') : f.value ?? '';
   return `<input id="${id}" data-cfg="${f.key}" data-type="${f.type}" type="${f.type === 'int' || f.type === 'float' ? 'number' : 'text'}" step="any" value="${esc(v)}">`;
 }
+// Two groups under Settings. Lists of things to watch, trust or protect are edited next to the thing instead (see lists()).
+const CFG_GROUPS = { network: ['Network', 'Thresholds'], server: ['Server', 'Storage'] };
+const CFG_ELSEWHERE = ['routers', 'services', 'protect', 'expected_public_ports', 'dhcp_servers'];
 async function renderConfig() {
-  const el = $('#cfg-panel');
   let view;
-  try { view = await api('/api/settings'); } catch (err) { el.innerHTML = `<div class="danger-text small">${esc(err.message)}</div>`; return; }
-  const sections = [...new Set(view.fields.map((f) => f.section))];
-  el.innerHTML = `<form id="cfg-form">${sections.map((sec) => `<details class="cfg-sec"><summary>${esc(sec)}</summary>
-    ${view.fields.filter((f) => f.section === sec).map((f) => `<div class="cfg-row"><label for="cfg-${f.key}">${esc(f.label)}${f.restart ? ' <span class="muted small">(restart)</span>' : ''}</label>
-      ${cfgInput(f)}${f.help ? `<div class="muted small">${esc(f.help)}</div>` : ''}</div>`).join('')}</details>`).join('')}
-    <div class="cfg-actions"><button type="submit">Save</button><span id="cfg-msg" class="small"></span></div></form>`;
+  try { view = await api('/api/settings'); } catch (err) { $('#cfg-network').innerHTML = `<div class="danger-text small">${esc(err.message)}</div>`; return; }
+  const fields = view.fields.filter((f) => !CFG_ELSEWHERE.includes(f.key));
+  for (const [id, secs] of Object.entries(CFG_GROUPS)) {
+    $(`#cfg-${id}`).innerHTML = `<form class="cfg-form">${secs.map((sec) => `<details class="cfg-sec"><summary>${esc(sec === 'Thresholds' ? 'Limits and how often' : sec)}</summary>
+      ${fields.filter((f) => f.section === sec).map((f) => `<div class="cfg-row"><label for="cfg-${f.key}">${esc(f.label)}${f.restart ? ' <span class="muted small">(restart)</span>' : ''}</label>
+        ${cfgInput(f)}${f.help ? `<div class="muted small">${esc(f.help)}</div>` : ''}</div>`).join('')}</details>`).join('')}
+      <div class="cfg-actions"><button type="submit">Save</button><span class="cfg-msg small"></span></div></form>${id === 'network' ? `<div class="muted small moved"><span>Looking for something else?</span>
+        <button type="button" class="link small" data-go="watch">Sites and services to watch</button> · <button type="button" class="link small" data-go="devices">Routers and protected devices</button> · <button type="button" class="link small" data-go="security">Allowed ports and DHCP servers</button></div>` : ''}`;
+  }
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-cfg-add]');
@@ -1485,7 +2006,7 @@ document.addEventListener('click', (e) => {
   b.before(pair);
 });
 document.addEventListener('submit', async (e) => {
-  if (e.target.id !== 'cfg-form') return;
+  if (!e.target.matches('.cfg-form')) return;
   e.preventDefault();
   const body = {};
   e.target.querySelectorAll('[data-cfg]').forEach((i) => {
@@ -1495,7 +2016,7 @@ document.addEventListener('submit', async (e) => {
     } else if (t === 'list' || t === 'ports') body[i.dataset.cfg] = i.value.split(',').map((x) => x.trim()).filter(Boolean);
     else body[i.dataset.cfg] = i.value;
   });
-  const msg = $('#cfg-msg');
+  const msg = e.target.querySelector('.cfg-msg');
   try {
     const r = await api('/api/settings', 'PUT', body);
     if (r.restart_needed && confirm('Some changes need a restart of NetMaster. Restart now?')) {
@@ -1505,8 +2026,8 @@ document.addEventListener('submit', async (e) => {
       return;
     }
     msg.textContent = 'Saved.';
-    msg.className = 'small ok-text';
-  } catch (err) { msg.textContent = err.message; msg.className = 'small danger-text'; }
+    msg.className = 'cfg-msg small ok-text';
+  } catch (err) { msg.textContent = err.message; msg.className = 'cfg-msg small danger-text'; }
 });
 
 // ---------- which notifications you get ----------
@@ -1649,54 +2170,139 @@ async function unmuteFromEvent(e) {
 }, true));
 api('/api/push/prefs').then((p) => { state.notif = p; renderEvents(); }).catch(() => {});
 
+// Each row says in plain words what is checked and how it went. The technical side is folded under "Technical details".
+const SEC_MARK = { ok: '✓', bad: '!', warn: '!', wait: '…', off: '–' };
+function secRow(id, st, title, text, { act = '', tech = '' } = {}) {
+  return [id, `<div class="sec-row ${st}" data-sec="${id}"><span class="sec-ic" aria-hidden="true">${SEC_MARK[st]}</span><div class="sec-txt"><b>${title}</b><div class="small">${text}</div>
+    ${act ? `<div class="cfg-actions">${act}</div>` : ''}${tech ? `<details class="small" data-sec-k="${id}"${state.secOpen?.has(id) ? ' open' : ''}><summary class="muted">Technical details</summary><div class="muted">${tech}</div></details>` : ''}</div></div>`];
+}
+document.addEventListener('toggle', (e) => {
+  const k = e.target.dataset?.secK;
+  if (!k) return;
+  state.secOpen ||= new Set();
+  if (e.target.open) state.secOpen.add(k); else state.secOpen.delete(k);
+}, true);
 function renderSecurity() {
   const sec = state.status?.security;
   if (!sec) return;
-  const inv = sec.inventory, dhcp = sec.dhcp, dns = sec.dns, l2 = sec.l2;
-  const ago = (ts) => (ts ? `${fmtAgo(ts)} ago` : 'not yet');
-  const gwMismatch = !inv.arp_ok;
-  $('#sec-panel').innerHTML = [
-    row(state.status.platform === 'windows' ? 'Npcap' : 'Network listening', l2.available
-      ? `<b>Active</b> on ${esc(l2.iface || '')}. Real-time ARP and DHCP monitoring.`
-      : state.status.platform === 'windows'
-        ? `<b class="danger-text">Missing</b> – ${esc(l2.reason || '')}. Basic protection via the ARP table works, but rogue DHCP detection requires Npcap (npcap.com).`
-        : `<b class="danger-text">Off</b> – ${esc(l2.reason || '')}. Basic protection via the ARP table works, but not rogue DHCP detection.`),
-    row('ARP protection', gwMismatch
-      ? `<b class="danger-text">Router MAC has changed!</b> Expected ${esc(inv.gateway_mac)}, now ${esc(inv.current_gateway_mac)}.`
-      : `<b>OK</b>. Main router MAC: <span class="mono">${esc(inv.gateway_mac || 'learning…')}</span>`,
-      gwMismatch ? '<button class="ghost" id="accept-gw">I replaced my router</button>' : ''),
-    row('DHCP check', !dhcp.enabled ? (state.status.platform === 'windows' ? 'Requires Npcap.' : 'Not active.')
-      : dhcp.rogue.length ? `<b class="danger-text">Unknown DHCP server: ${esc(dhcp.rogue.join(', '))}</b>`
-        : `<b>${dhcp.last_check ? 'OK' : 'Waiting'}</b>. Allowed: ${esc(dhcp.allowed.join(', '))}. Last checked ${ago(dhcp.last_check)}.`),
-    row('DNS check', dns.problems.length ? `<b class="danger-text">Tampered answers:</b> ${esc(dns.problems.join('; '))}`
-      : `<b>${dns.last_check ? 'OK' : 'Waiting'}</b>. Last checked ${ago(dns.last_check)}.${dns.system_dns ? ` Server DNS: ${esc(dns.system_dns.join(', '))}.` : ''}${dns.nx_redirect ? ' The router DNS redirects non-existent names.' : ''}`),
-    row('Inventory', inv.in_baseline
-      ? `Learning until ${fmtTime(inv.baseline_until)}. ${inv.count} devices so far.`
-      : `${inv.count} devices, ${inv.untrusted} not approved. Network ${esc(inv.network || '')}. Last scan ${ago(inv.last_sweep)}.`),
-  ].join('');
-  const ra = state.status.router;
-  const mark = (c) => (c.ok === false ? '<b class="danger-text">✗</b> ' : c.ok ? '<b class="ok-text">✓</b> ' : '');
-  $('#audit-panel').innerHTML = ra?.audit
-    ? ra.audit.map((c) => row(esc(c.title), mark(c) + esc(c.detail))).join('') + `<div class="muted small">Checked ${ago(ra.audit_ts)}.</div>`
-    : row('Status', ra?.enabled ? 'Waiting for the first check…' : 'Router API not active.');
-  const ex = state.status.exposure, pr = state.status.ports, res = ex?.result;
-  const riskyAll = Object.entries(pr?.open || {}).flatMap(([mac, ps]) =>
-    ps.filter((p) => pr.risky.includes(p)).map((p) => `${esc(devName(mac))}: ${p} (${esc(pr.names[p])})`));
-  $('#expo-panel').innerHTML = [
-    row('From the internet', ex?.error ? `<b class="danger-text">Check failed</b> ${esc(ex.error)}` : !res ? 'Not checked yet.'
-      : `${res.ports.length ? `Ports seen open on <span class="mono">${esc(res.ip)}</span>: ${res.ports.map((p) => (ex.expected || []).includes(p)
-          ? `<span class="badge" title="Expected">${p} ✓</span>` : `<b class="danger-text">${p}</b>`).join(' ')}.`
-        : `Nothing seen open on <span class="mono">${esc(res.ip)}</span>.`}${res.vulns.length
-        ? ` <b class="danger-text">Known vulnerabilities: ${esc(res.vulns.slice(0, 10).join(', '))}</b>` : ''} Source: Shodan, ${ago(res.ts)}.`),
-    row('Inside the network', !pr?.last_scan ? (pr?.running ? 'Scanning…' : 'First scan runs a few minutes after start.')
-      : `${Object.keys(pr.open).length} devices scanned ${ago(pr.last_scan)}. ` + (riskyAll.length
-        ? `<b class="danger-text">Risky services:</b> ${riskyAll.join('; ')}` : 'No risky services found.')),
-  ].join('');
-  $('#accept-gw')?.addEventListener('click', async () => {
-    if (!confirm('Accept the new MAC address as the main router? Only do this if you actually replaced the router.')) return;
-    await api('/api/security/accept-gateway', 'POST');
-  });
+  const inv = sec.inventory, dhcp = sec.dhcp, dns = sec.dns, l2 = sec.l2, win = state.status.platform === 'windows';
+  const ago = (ts) => `<span>${ts ? `Last checked ${fmtAgo(ts)} ago.` : 'Not checked yet.'}</span>`;
+  const mono = (x) => `<span class="mono">${esc(x)}</span>`;
+  const ls = lists(), found = [];  // [row id, what to look at]
+  const net = [];
+
+  if (!inv.arp_ok) found.push(['router', 'Something else answers as your router']);
+  net.push(secRow('router', inv.arp_ok ? (inv.gateway_mac ? 'ok' : 'wait') : 'bad', inv.arp_ok ? 'Your router is the real one' : 'Something else answers as your router', inv.arp_ok
+    ? 'NetMaster keeps an eye on that nothing pretends to be your router to listen in on the traffic.'
+    : 'Something else now answers as your router. If you have replaced the router, press the button. Otherwise a device may be listening in on your traffic: find out which one it is.',
+  { act: inv.arp_ok ? '' : '<button type="button" class="ghost" data-sec-act="gw">I replaced my router</button>',
+    tech: `<span>ARP protection.</span> <span>Router MAC address:</span> ${mono(inv.gateway_mac || '–')}${inv.arp_ok ? '' : ` · <span>now answers with:</span> ${mono(inv.current_gateway_mac || '–')}`}` }));
+
+  const rogue = dhcp.rogue || [], extra = ls.dhcp_servers.filter((ip) => !(state.status.targets || []).some((x) => x.kind === 'gateway' && x.host === ip));
+  if (rogue.length) found.push(['dhcp', 'An unknown device hands out network addresses']);
+  net.push(secRow('dhcp', !dhcp.enabled ? 'off' : rogue.length ? 'bad' : dhcp.last_check ? 'ok' : 'wait', rogue.length ? 'An unknown device hands out network addresses' : 'Only the right device hands out addresses', !dhcp.enabled
+    ? (win ? 'Not checked. It needs the free program Npcap on this computer.' : 'Not checked. NetMaster is not allowed to listen to the network here.')
+    : rogue.length ? 'An unknown device tells your devices how to reach the internet. Common cause: an extra router that is plugged in the wrong way. Approve it only if you know what it is.'
+      : 'One device, usually the router, tells the others how to reach the internet. Nothing else tries to do that here.',
+  { act: rogue.map((ip) => `${mono(ip)} <button type="button" class="ghost" data-sec-act="dhcp-ok" data-v="${esc(ip)}">Approve</button>`).join(' ')
+      + extra.map((ip) => `<span class="badge">${esc(ip)} ✓</span> <button type="button" class="link small" data-sec-act="dhcp-del" data-v="${esc(ip)}">Remove the approval</button>`).join(' '),
+    tech: `<span>DHCP check.</span> ${dhcp.allowed.length ? `<span>Allowed:</span> ${mono(dhcp.allowed.join(', '))}. ` : ''}${dhcp.enabled ? ago(dhcp.last_check) : ''} <button type="button" class="link small" data-sec-act="dhcp-add">Approve an address by hand</button>` }));
+
+  if (dns.problems.length) found.push(['dns', 'Web addresses may lead to the wrong place']);
+  net.push(secRow('dns', dns.problems.length ? 'bad' : dns.last_check ? 'ok' : 'wait', dns.problems.length ? 'Web addresses may lead to the wrong place' : 'Web addresses lead to the right place', dns.problems.length
+    ? `<span>Some answers look changed on the way. Check the DNS settings in your router.</span> ${esc(dns.problems.join('; '))}`
+    : 'NetMaster looks up known sites and compares the answers, so nobody sends you to fake ones.',
+  { tech: `<span>DNS check.</span> ${ago(dns.last_check)}${dns.system_dns ? ` <span>DNS servers on this computer:</span> ${mono(dns.system_dns.join(', '))}.` : ''}${dns.nx_redirect ? ' <span>The router DNS redirects non-existent names.</span>' : ''}` }));
+
+  const unknown = inv.untrusted === 1 ? '1 device is not approved' : `${inv.untrusted} devices are not approved`;
+  if (!inv.in_baseline && inv.untrusted) found.push(['devices', unknown]);
+  net.push(secRow('devices', inv.in_baseline ? 'wait' : inv.untrusted ? 'warn' : 'ok', inv.in_baseline ? 'Getting to know your devices' : inv.untrusted ? unknown : 'You know every device', inv.in_baseline
+    ? `NetMaster is getting to know your devices until ${fmtTime(inv.baseline_until)}. After that you get an alert for every new one.`
+    : inv.untrusted ? 'Approve the ones you recognise, and find out what the others are.' : 'Every device is approved. You get an alert when a new one shows up.',
+  { act: !inv.in_baseline && inv.untrusted ? '<button type="button" class="ghost" data-go="devices">Show the devices</button>' : '',
+    tech: `<span>${inv.count} devices on the network</span> ${mono(inv.network || '')}. ${ago(inv.last_sweep)}` }));
+
+  net.push(secRow('listen', l2.available ? 'ok' : 'off', 'Listening in real time', l2.available
+    ? 'Attacks in the home network are noticed within seconds.'
+    : win ? 'Off. Install the free program Npcap (npcap.com) on this computer for the best protection. The other checks work anyway.'
+      : 'Off. The other checks work anyway, but strange devices that hand out addresses are not noticed.',
+  { tech: l2.available ? `<span>Network card:</span> ${mono(l2.iface || '–')}` : esc(l2.reason || '') }));
+
+  // what can be reached, from the internet and at home
+  const ex = state.status.exposure, pr = state.status.ports, res = ex?.result, ok = ex?.expected || [], expo = [];
+  const open = (res?.ports || []).filter((p) => !ok.includes(p)), vul = res?.vulns || [];
+  if (open.length) found.push(['internet', open.length === 1 ? `Port ${open[0]} can be reached from the internet` : `${open.length} ports can be reached from the internet`]);
+  if (vul.length) found.push(['internet', 'Known weaknesses are reported for your internet address']);
+  expo.push(secRow('internet', ex?.error ? 'off' : !res ? 'wait' : open.length || vul.length ? 'bad' : 'ok', 'From the internet', ex?.error ? `<span>The check failed.</span> ${esc(ex.error)}`
+    : !res ? 'Not checked yet.'
+      : `${open.length ? '<span>These ports are open, so anyone on the internet can try to get in. If you did not open them yourself, close them in the router (port forwarding or UPnP).</span>' : '<span>Nothing unexpected is open towards the internet.</span>'}${
+        vul.length ? ` <b class="danger-text">Known weaknesses:</b> ${esc(vul.slice(0, 10).join(', '))}` : ''}`,
+  { act: open.map((p) => `<b class="danger-text">${p}</b> <button type="button" class="ghost" data-sec-act="port-ok" data-v="${p}">It's meant to be open</button>`).join(' ')
+      + ok.map((p) => ` <span class="badge">${p} ✓</span> <button type="button" class="link small" data-sec-act="port-del" data-v="${p}">No longer meant to be open</button>`).join(''),
+    tech: `${res ? `<span>Your address:</span> ${mono(res.ip)} · <span>Source:</span> Shodan. ${ago(res.ts)} ` : ''}<button type="button" class="link small" data-sec-act="port-add">Add a port that is meant to be open</button>` }));
+  // Sharing files or a database at home is normal. Unencrypted remote control (FTP, Telnet, VNC) is worth a look.
+  const risky = Object.entries(pr?.open || {}).map(([mac, ps]) => [mac, ps.filter((p) => pr.risky.includes(p))]).filter(([, ps]) => ps.length);
+  const unsafe = risky.some(([, ps]) => ps.some((p) => UNSAFE.includes(p)));
+  if (unsafe) found.push(['inside', 'Old or unsafe services are running at home']);
+  expo.push(secRow('inside', !pr?.last_scan ? 'wait' : unsafe ? 'warn' : 'ok', unsafe ? 'Old or unsafe services are running at home' : 'Inside your home', !pr?.last_scan
+    ? (pr?.running ? 'Scanning…' : 'First scan runs a few minutes after start.')
+    : unsafe ? 'FTP, Telnet and VNC send passwords without protection. Turn them off in the device if you do not need them.'
+      : risky.length ? 'These devices share something with the others at home, such as files or a database. That is normal, as long as you recognise them.' : 'No device has services that are known to be unsafe.',
+  { act: !pr?.last_scan ? '' : risky.map(([mac, ps]) => `<button type="button" class="ghost" data-go="dev:${esc(mac)}"><b>${esc(devName(mac))}</b> · ${ps.map((p) => (UNSAFE.includes(p) ? `<b class="warn-text">${esc(pr.names[p] || String(p))}</b>` : esc(pr.names[p] || String(p)))).join(', ')}</button>`).join(''),
+    tech: pr?.last_scan ? `<span>${Object.keys(pr.open).length} devices scanned.</span> ${ago(pr.last_scan)}` : '' }));
+
+  // the router's own settings, read by a router module
+  const ra = state.status.router, audit = [];
+  if (ra?.audit) {
+    ra.audit.forEach((c, i) => {
+      if (c.ok === false) found.push([`audit-${c.id || i}`, window.i18n?.t(c.title) || c.title]);
+      audit.push(secRow(`audit-${c.id || i}`, c.ok === false ? 'warn' : c.ok ? 'ok' : 'off', esc(c.title), esc(c.detail)));
+    });
+    audit.push(['ts', `<div class="muted small">${ago(ra.audit_ts)}</div>`]);
+  } else {
+    audit.push(['none', ra?.enabled ? '<div class="muted small">Waiting for the first check…</div>'
+      : '<div class="muted small">NetMaster can check that your router is set up safely. It needs a module for your router. <button type="button" class="link small" data-go="modules:router">Install a router module</button></div>']);
+  }
+
+  const off = !l2.available || !dhcp.enabled;
+  renderParts($('#sec-sum'), [['s', `<div class="sec-sum ${found.length ? 'warn' : 'ok'}"><span class="sec-ic" aria-hidden="true">${found.length ? '!' : '✓'}</span><div><h2>${
+    !found.length ? 'Everything looks good' : found.length === 1 ? '1 thing to look at' : `${found.length} things to look at`}</h2>${
+    found.length ? `<ul>${found.map(([id, text]) => `<li><button type="button" class="link" data-go="sec:${esc(id)}">${esc(text)}</button></li>`).join('')}</ul>`
+      : `<div class="muted small">${off ? 'One of the checks is off, see below.' : inv.in_baseline ? 'NetMaster is still getting to know your network.' : 'NetMaster keeps checking and tells you if something changes.'}</div>`}</div></div>`]]);
+  renderParts($('#sec-panel'), net);
+  renderParts($('#expo-panel'), expo);
+  renderParts($('#audit-panel'), audit);
 }
+$('#tab-security').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-sec-act]');
+  if (!b) return;
+  const act = b.dataset.secAct, v = b.dataset.v;
+  const approveDhcp = (ip) => editList('dhcp_servers', (l) => [...new Set([...(l.length ? l : state.status.security.dhcp.allowed), ip])]);
+  if (act === 'port-add' || act === 'dhcp-add') {
+    const port = act === 'port-add';
+    formDialog({ title: port ? 'A port that is meant to be open' : 'Approve an address by hand', submit: 'Add',
+      html: port ? '<label class="cfg-row"><span>Port</span><input type="number" name="v" min="1" max="65535" required><span class="muted small">No alert for this port when it is seen from the internet.</span></label>'
+        : '<label class="cfg-row"><span>IP address</span><input type="text" name="v" inputmode="decimal" placeholder="192.168.1.2" required><span class="muted small">A device that is allowed to hand out network addresses (DHCP).</span></label>',
+      ok: async (f) => {
+        const x = f.elements.v.value.trim();
+        if (port) await editList('expected_public_ports', (l) => [...new Set([...l, Number(x)])].sort((a, c) => a - c));
+        else { if (!isIp(x)) throw new Error('Enter an IP address, for example 192.168.1.2.'); await approveDhcp(x); }
+        renderSecurity();
+      } });
+    return;
+  }
+  if (act === 'gw' && !confirm('Accept the new MAC address as the main router? Only do this if you actually replaced the router.')) return;
+  if (act === 'dhcp-ok' && !confirm('Approve this device? Only do this if you know what it is.')) return;
+  b.disabled = true;
+  try {
+    if (act === 'gw') await api('/api/security/accept-gateway', 'POST');
+    if (act === 'port-ok') { await editList('expected_public_ports', (l) => [...new Set([...l, Number(v)])].sort((a, c) => a - c)); state.status.exposure.expected = lists().expected_public_ports; }
+    if (act === 'port-del') { await editList('expected_public_ports', (l) => l.filter((p) => p !== Number(v))); state.status.exposure.expected = lists().expected_public_ports; }
+    if (act === 'dhcp-ok') { await approveDhcp(v); state.status.security.dhcp.rogue = state.status.security.dhcp.rogue.filter((x) => x !== v); }
+    if (act === 'dhcp-del') await editList('dhcp_servers', (l) => { const rest = l.filter((x) => x !== v); return rest.length === 1 && state.status.targets.some((x) => x.kind === 'gateway' && x.host === rest[0]) ? [] : rest; });
+  } catch (err) { alert(err.message); b.disabled = false; }
+  renderSecurity();
+});
 $('#scan-ports').addEventListener('click', async (e) => {
   const b = e.currentTarget; b.disabled = true; b.textContent = 'Scanning…';
   try { await api('/api/portscan', 'POST'); } catch (err) { alert(err.message); }
@@ -1868,7 +2474,7 @@ function connect() {
       // New frontend on the server? Reload automatically (not in the middle of a rename).
       if (data.build) {
         if (!state.build) state.build = data.build;
-        else if (state.build !== data.build && !state.editing) {
+        else if (state.build !== data.build && !state.editing && !document.querySelector('dialog[open]')) {
           navigator.serviceWorker?.getRegistration().then((r) => r?.update()).finally(() => location.reload());
           return;
         }
@@ -1891,10 +2497,10 @@ function connect() {
       notify(data);
     } else if (type === 'device') {
       state.devices.set(data.mac, data);
-      if (!$('#tab-devices').hidden) renderDevices();
+      renderDevices();
     } else if (type === 'device_removed') {
       state.devices.delete(data.mac);
-      if (!$('#tab-devices').hidden) renderDevices();
+      renderDevices();
     } else if (type === 'syslog' && state.logsLoaded) {
       state.logs.unshift(data);
       state.logs.length = Math.min(state.logs.length, 2000);
@@ -1919,7 +2525,7 @@ async function showLogin() {
   const el = $('#login'), setup = a.setup_needed;
   if (setup && a.homeassistant && !a.ingress) {
     el.innerHTML = `<div class="login-box"><img src="icons/icon-192.png" alt="" width="56" height="56"><h1>NetMaster</h1>
-      <p>Open NetMaster inside Home Assistant first and choose a password there, under Settings → Account.</p>
+      <p>Open NetMaster inside Home Assistant first and choose a password there, under Settings → Account and access.</p>
       <button type="button" onclick="location.reload()">Try again</button>${window.i18n?.picker() || ''}</div>`;
     el.hidden = false;
     document.body.classList.add('locked');
@@ -2141,8 +2747,9 @@ async function showWizard(step = 0) {
   } else {
     const u = info.urls || {};
     body = `<h2>All set</h2><p>NetMaster is now watching your network. It learns your devices during the first 30 minutes.</p>
+      <p class="small">Add the websites, services and devices that matter to you under Monitoring.</p>
       <ul class="small">${u.this_computer ? `<li>On this computer: <span class="mono">${esc(u.this_computer)}</span></li>` : ''}${u.home_network ? `<li>At home: <span class="mono">${esc(u.home_network)}</span></li>` : ''}${u.tailscale ? `<li>With Tailscale: <span class="mono">${esc(u.tailscale)}</span></li>` : ''}</ul>
-      ${state.auth.ingress ? '<p class="small">To open it outside Home Assistant, first choose a password under Settings → Account.</p>' : ''}
+      ${state.auth.ingress ? '<p class="small">To open it outside Home Assistant, first choose a password under Settings → Account and access.</p>' : ''}
       <p class="muted small">${state.status?.push?.ha ? 'Choose which phones get notifications under Settings → Notifications.' : 'Tip: open NetMaster on your phone and choose "Add to home screen", then press "Enable notifications".'}</p>${nav('done', 'Finish')}`;
   }
   el.innerHTML = `<div class="wiz-box">${head}<div id="wiz-body">${body}</div></div>`;
@@ -2167,7 +2774,7 @@ document.addEventListener('click', async (e) => {
           ? Object.fromEntries([...i.querySelectorAll('.cfg-pair')].map((p) => [...p.querySelectorAll('input')].map((x) => x.value.trim())).filter(([k]) => k))
           : i.value;
       });
-      await api('/api/settings', 'PUT', body);
+      if ((await api('/api/settings', 'PUT', body)).restart_needed) state.wizRestart = true;
     }
     if (act === 'access') {
       const host = document.querySelector('[name=wiz-host]:checked')?.value;
@@ -2272,7 +2879,7 @@ document.addEventListener('click', (e) => {
   setFold(p, p.classList.contains('folded'));
 });
 
-// ---------- NetMaster updates (Settings → General) ----------
+// ---------- NetMaster updates (Settings → Server and backup) ----------
 function renderUpdate(u) {
   if (!u) return;
   state.update = u;
@@ -2307,10 +2914,10 @@ function renderUpdate(u) {
   ov.hidden = !ovHtml;
   if (ov.dataset.html !== ovHtml) { ov.innerHTML = ovHtml; ov.dataset.html = ovHtml; }
 }
-// Settings → General, opened and scrolled to the update box (from the overview box or a notification).
+// Settings → Server and backup, opened and scrolled to the update box (from the overview box or a notification).
 function gotoUpdate() {
   showTab('settings');
-  const p = $('.panel[data-fold="general"]');
+  const p = $('.panel[data-fold="server"]');
   if (p) setFold(p, true);
   setTimeout(() => $('#update-box').scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
 }

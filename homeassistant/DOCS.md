@@ -19,7 +19,7 @@ NetMaster has access to Home Assistant's API for this. It only uses it to find y
 
 ## Open it outside Home Assistant (optional)
 
-1. In NetMaster: choose a password under **Settings → Account**.
+1. In NetMaster: choose a password under **Settings → Account and access**.
 2. Open `http://<Home Assistant's address>:9180` in a browser at home.
 
 To get notifications without the Home Assistant app, NetMaster's own page needs HTTPS: turn on **HTTPS on port 9181** on the **Configuration** tab here. It needs a valid certificate in the `ssl` folder, for example from the *DuckDNS* or *Let's Encrypt* app. Restart NetMaster, open `https://<the name your certificate is for>:9181` on the phone, add it to the home screen, and press **Enable notifications**. Use only one of the two ways on each phone, or every notification comes twice.
@@ -28,8 +28,8 @@ A renewed certificate is used after NetMaster has been restarted.
 
 ## Moving from a Windows computer
 
-1. On the Windows computer: update NetMaster, then **Settings → Move or back up → Download backup**.
-2. Here: **Settings → Move or back up → Restore**, and pick the file. Devices, settings, modules and passwords come along, and the history too unless you chose a file without it.
+1. On the Windows computer: update NetMaster, then **Settings → Server and backup → Download backup**.
+2. Here: **Settings → Server and backup → Restore**, and pick the file. Devices, settings, modules and passwords come along, and the history too unless you chose a file without it.
 3. Check these, since the server has a new address:
    - Routers that send their log to NetMaster must send it to Home Assistant's address instead (UDP port 5140 unless you changed it).
    - Modules that connected to `localhost` or `127.0.0.1` need the old computer's address.
@@ -39,13 +39,13 @@ A renewed certificate is used after NetMaster has been restarted.
 
 ## Easy on the SD card and on Home Assistant
 
-- Measurements and router logs are kept in memory and written together every 5 minutes. Alerts, devices and settings are saved at once. A power cut can lose the latest minutes of the graphs. Change it under **Settings → General → Storage**.
+- Measurements and router logs are kept in memory and written together every 5 minutes. Alerts, devices and settings are saved at once. A power cut can lose the latest minutes of the graphs. Change it under **Settings → Server and backup → Storage**.
 - NetMaster runs at low priority, so Home Assistant always goes first.
-- The speed test runs once an hour. Change or turn it off under **Settings → General**.
+- The speed test runs once an hour. Change or turn it off under **Settings → Network and measurements**.
 
 ## Good to know
 
 - *Programs on the server* only exists in the Windows version.
 - The app uses Home Assistant's network directly. It has to, to see ARP and DHCP traffic.
 - It is stopped for a moment while Home Assistant makes a backup. The backup includes the saved passwords of your routers and services.
-- Forgot the password? Open NetMaster from the sidebar and choose a new one under **Settings → Account**.
+- Forgot the password? Open NetMaster from the sidebar and choose a new one under **Settings → Account and access**.

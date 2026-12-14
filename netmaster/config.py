@@ -80,16 +80,16 @@ class Config:
 
 # What the Settings tab shows. type: str, int, float, list (of str), ports (list of int), map (key = value)
 SETTINGS: list[dict] = [
-    {"key": "gateway", "section": "Network", "label": "Main router IP", "type": "str",
+    {"key": "gateway", "section": "Network", "label": "Main router IP", "type": "str", "restart": True,
      "help": "Leave empty to detect it automatically."},
-    {"key": "uplink", "section": "Network", "label": "Device the server is connected through", "type": "str",
+    {"key": "uplink", "section": "Network", "label": "Device the server is connected through", "type": "str", "restart": True,
      "help": "Optional. The access point or switch between this computer and the main router. "
              "Lets NetMaster tell a broken cable apart from a router that is down."},
-    {"key": "lan_cidr", "section": "Network", "label": "Network range", "type": "str",
+    {"key": "lan_cidr", "section": "Network", "label": "Network range", "type": "str", "restart": True,
      "help": "\"auto\" or for example 192.168.0.0/24."},
-    {"key": "internet_targets", "section": "Network", "label": "Internet test addresses", "type": "list",
+    {"key": "internet_targets", "section": "Network", "label": "Internet test addresses", "type": "list", "restart": True,
      "help": "Pinged to see whether the internet works."},
-    {"key": "dns_servers", "section": "Network", "label": "DNS servers to test", "type": "list",
+    {"key": "dns_servers", "section": "Network", "label": "DNS servers to test", "type": "list", "restart": True,
      "help": "\"auto\" = the router's DNS."},
     {"key": "dns_names", "section": "Network", "label": "Names to look up in DNS tests", "type": "list"},
     {"key": "routers", "section": "Network", "label": "Routers and access points", "type": "map",

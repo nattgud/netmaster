@@ -610,3 +610,371 @@ Home Assistant is not answering	Home Assistant svarar inte	Home Assistant 没有
 Home Assistant refused access. Restart the NetMaster app.	Home Assistant nekade åtkomst. Starta om appen NetMaster.	Home Assistant 拒绝访问。请重启 NetMaster 应用。	Home Assistant ने पहुँच से मना किया। NetMaster ऐप पुनः आरंभ करें।	Home Assistant denegó el acceso. Reinicia la app NetMaster.	رفض Home Assistant الوصول. أعد تشغيل تطبيق NetMaster.	Home Assistant a refusé l'accès. Redémarrez l'application NetMaster.
 Home Assistant could not send the notification ({0})	Home Assistant kunde inte skicka notisen ({0})	Home Assistant 无法发送通知（{0}）	Home Assistant सूचना नहीं भेज सका ({0})	Home Assistant no pudo enviar la notificación ({0})	تعذر على Home Assistant إرسال الإشعار ({0})	Home Assistant n'a pas pu envoyer la notification ({0})
 1 device gets notifications.	1 enhet får notiser.	1 台设备接收通知。	1 डिवाइस को सूचनाएँ मिलती हैं।	1 dispositivo recibe notificaciones.	جهاز واحد يتلقى الإشعارات.	1 appareil reçoit les notifications.
+. It covers three services.	. Det täcker tre tjänster.	。它包含三项服务。	। इसमें तीन सेवाएँ शामिल हैं।	. Cubre tres servicios.	. يشمل ثلاث خدمات.	. Il couvre trois services.
+. It is installed when you press Add.	. Den installeras när du trycker på Lägg till.	。点击“添加”时会安装它。	। "जोड़ें" दबाने पर यह इंस्टॉल होता है।	. Se instala al pulsar Añadir.	. يتم تثبيتها عند الضغط على إضافة.	. Il est installé quand vous appuyez sur Ajouter.
+A device that is allowed to hand out network addresses (DHCP).	En enhet som får dela ut nätverksadresser (DHCP).	允许分配网络地址 (DHCP) 的设备。	वह डिवाइस जिसे नेटवर्क पते (DHCP) बाँटने की अनुमति है।	Un dispositivo que puede repartir direcciones de red (DHCP).	جهاز مسموح له بتوزيع عناوين الشبكة (DHCP).	Un appareil autorisé à distribuer des adresses réseau (DHCP).
+A name or IP address, with :port when it is not 443.	Ett namn eller en IP-adress, med :port om den inte är 443.	名称或 IP 地址，若端口不是 443 请加上 :端口。	नाम या IP पता, पोर्ट 443 न हो तो :पोर्ट के साथ।	Un nombre o dirección IP, con :puerto si no es 443.	اسم أو عنوان IP، مع ‎:المنفذ إذا لم يكن 443.	Un nom ou une adresse IP, avec :port si ce n'est pas 443.
+A notification when it comes online or goes offline.	En notis när den kommer online eller försvinner.	上线或离线时通知你。	ऑनलाइन या ऑफ़लाइन होने पर सूचना।	Una notificación cuando se conecta o se desconecta.	إشعار عند اتصاله أو انقطاعه.	Une notification quand il se connecte ou se déconnecte.
+A port that is meant to be open	En port som ska vara öppen	应当开放的端口	वह पोर्ट जो खुला रहना चाहिए	Un puerto que debe estar abierto	منفذ من المفترض أن يكون مفتوحًا	Un port qui doit être ouvert
+A warning before your domain name has to be renewed.	En varning innan ditt domännamn måste förnyas.	域名需要续费前提醒你。	डोमेन नाम नवीनीकरण से पहले चेतावनी।	Un aviso antes de tener que renovar tu dominio.	تحذير قبل موعد تجديد اسم النطاق.	Un avertissement avant le renouvellement de votre nom de domaine.
+A warning in good time before the certificate of a site expires.	En varning i god tid innan en sajts certifikat går ut.	网站证书到期前及时提醒你。	साइट का प्रमाणपत्र समाप्त होने से पहले समय पर चेतावनी।	Un aviso con tiempo antes de que caduque el certificado de un sitio.	تحذير قبل انتهاء شهادة الموقع بوقت كافٍ.	Un avertissement à temps avant l'expiration du certificat d'un site.
+API token	API-nyckel	API 令牌	API टोकन	Token de API	رمز API	Jeton d'API
+ARP protection.	ARP-skydd.	ARP 防护。	ARP सुरक्षा।	Protección ARP.	حماية ARP.	Protection ARP.
+Accept the new MAC address as the main router? Only do this if you actually replaced the router.	Godkänna den nya MAC-adressen som huvudrouter? Gör det bara om du verkligen har bytt router.	接受新的 MAC 地址作为主路由器？仅在你确实更换了路由器时才这样做。	नए MAC पते को मुख्य राउटर मानें? ऐसा तभी करें जब आपने सच में राउटर बदला हो।	¿Aceptar la nueva dirección MAC como router principal? Hazlo solo si de verdad has cambiado el router.	قبول عنوان MAC الجديد كموجّه رئيسي؟ افعل ذلك فقط إذا استبدلت الموجّه فعلًا.	Accepter la nouvelle adresse MAC comme routeur principal ? Seulement si vous avez vraiment remplacé le routeur.
+Account and access	Konto och åtkomst	账户与访问	खाता और पहुँच	Cuenta y acceso	الحساب والوصول	Compte et accès
+Add	Lägg till	添加	जोड़ें	Añadir	إضافة	Ajouter
+Add a port that is meant to be open	Lägg till en port som ska vara öppen	添加应当开放的端口	खुला रहने वाला पोर्ट जोड़ें	Añadir un puerto que debe estar abierto	إضافة منفذ من المفترض أن يكون مفتوحًا	Ajouter un port qui doit être ouvert
+Add by address	Lägg till via adress	按地址添加	पते से जोड़ें	Añadir por dirección	إضافة بالعنوان	Ajouter par adresse
+Add the websites, services and devices that matter to you under Monitoring.	Lägg till webbplatser, tjänster och enheter som är viktiga för dig under Bevakning.	在“监控”中添加对你重要的网站、服务和设备。	निगरानी में अपनी ज़रूरी वेबसाइटें, सेवाएँ और डिवाइस जोड़ें।	Añade en Supervisión los sitios, servicios y dispositivos que te importan.	أضف المواقع والخدمات والأجهزة المهمة لك ضمن المراقبة.	Ajoutez sous Surveillance les sites, services et appareils importants pour vous.
+Added by address	Tillagda via adress	按地址添加的	पते से जोड़े गए	Añadidos por dirección	أُضيفت بالعنوان	Ajoutés par adresse
+Allowed ports and DHCP servers	Tillåtna portar och DHCP-servrar	允许的端口和 DHCP 服务器	अनुमत पोर्ट और DHCP सर्वर	Puertos y servidores DHCP permitidos	المنافذ وخوادم DHCP المسموح بها	Ports et serveurs DHCP autorisés
+Also check the certificates of my sites above	Kontrollera även certifikaten för mina webbplatser ovan	同时检查上方网站的证书	ऊपर की मेरी साइटों के प्रमाणपत्र भी जाँचें	Comprobar también los certificados de mis sitios de arriba	افحص أيضًا شهادات مواقعي أعلاه	Vérifier aussi les certificats de mes sites ci-dessus
+Always on here, so the network keeps working.	Alltid på här, så att nätverket fortsätter att fungera.	此处始终开启，以保证网络正常工作。	यहाँ हमेशा चालू, ताकि नेटवर्क चलता रहे।	Siempre activado aquí, para que la red siga funcionando.	مفعّل دائمًا هنا كي تستمر الشبكة بالعمل.	Toujours activé ici, pour que le réseau continue de fonctionner.
+An unknown device hands out network addresses	En okänd enhet delar ut nätverksadresser	有未知设备在分配网络地址	कोई अज्ञात डिवाइस नेटवर्क पते बाँट रहा है	Un dispositivo desconocido reparte direcciones de red	جهاز مجهول يوزّع عناوين الشبكة	Un appareil inconnu distribue des adresses réseau
+An unknown device tells your devices how to reach the internet. Common cause: an extra router that is plugged in the wrong way. Approve it only if you know what it is.	En okänd enhet talar om för dina enheter hur de når internet. Vanlig orsak: en extra router som är inkopplad på fel sätt. Godkänn den bara om du vet vad det är.	有未知设备在告诉你的设备如何上网。常见原因：额外的路由器接线错误。仅在你知道它是什么时才批准。	कोई अज्ञात डिवाइस आपके डिवाइसों को इंटरनेट का रास्ता बता रहा है। आम कारण: गलत तरीके से लगा अतिरिक्त राउटर। तभी स्वीकृत करें जब आप इसे पहचानते हों।	Un dispositivo desconocido indica a los tuyos cómo llegar a internet. Causa habitual: un router extra mal conectado. Apruébalo solo si sabes qué es.	جهاز مجهول يخبر أجهزتك كيف تصل إلى الإنترنت. السبب الشائع: موجّه إضافي موصول بطريقة خاطئة. وافق عليه فقط إذا كنت تعرفه.	Un appareil inconnu indique à vos appareils comment accéder à internet. Cause fréquente : un routeur supplémentaire mal branché. Approuvez-le seulement si vous savez ce que c'est.
+Approve an address by hand	Godkänn en adress för hand	手动批准地址	पता हाथ से स्वीकृत करें	Aprobar una dirección a mano	الموافقة على عنوان يدويًا	Approuver une adresse à la main
+Approve the ones you recognise, and find out what the others are.	Godkänn dem du känner igen och ta reda på vad de andra är.	批准你认识的设备，并查明其他设备是什么。	जिन्हें पहचानते हैं उन्हें स्वीकृत करें और बाकी का पता लगाएँ।	Aprueba los que reconozcas y averigua qué son los demás.	وافق على ما تعرفه واكتشف ما هي الأجهزة الأخرى.	Approuvez ceux que vous reconnaissez et découvrez ce que sont les autres.
+Approve this device? Only do this if you know what it is.	Godkänna den här enheten? Gör det bara om du vet vad det är.	批准此设备？仅在你知道它是什么时才这样做。	यह डिवाइस स्वीकृत करें? तभी जब आप इसे जानते हों।	¿Aprobar este dispositivo? Hazlo solo si sabes qué es.	الموافقة على هذا الجهاز؟ فقط إذا كنت تعرفه.	Approuver cet appareil ? Seulement si vous savez ce que c'est.
+Attacks in the home network are noticed within seconds.	Angrepp i hemnätverket upptäcks inom några sekunder.	家庭网络中的攻击会在几秒内被发现。	घरेलू नेटवर्क में हमले सेकंडों में पकड़े जाते हैं।	Los ataques en la red de casa se detectan en segundos.	تُكتشف الهجمات في الشبكة المنزلية خلال ثوانٍ.	Les attaques dans le réseau domestique sont repérées en quelques secondes.
+Block or allow	Blockera eller tillåt	阻止或允许	ब्लॉक या अनुमति	Bloquear o permitir	حظر أو سماح	Bloquer ou autoriser
+Blocked and allowed sites	Blockerade och tillåtna sajter	阻止和允许的网站	ब्लॉक और अनुमत साइटें	Sitios bloqueados y permitidos	المواقع المحظورة والمسموح بها	Sites bloqués et autorisés
+Calls itself	Kallar sig	自称	खुद का नाम	Se llama a sí mismo	يسمّي نفسه	Se nomme
+Certificate	Certifikat	证书	प्रमाणपत्र	Certificado	شهادة	Certificat
+Certificates and domain names	Certifikat och domännamn	证书和域名	प्रमाणपत्र और डोमेन नाम	Certificados y dominios	الشهادات وأسماء النطاقات	Certificats et noms de domaine
+Certificates and domains	Certifikat och domäner	证书和域名	प्रमाणपत्र और डोमेन	Certificados y dominios	الشهادات والنطاقات	Certificats et domaines
+Checked because the site is in the list Websites and services.	Kontrolleras eftersom sajten finns i listan Webbplatser och tjänster.	因为该网站在“网站和服务”列表中，所以会检查。	जाँच इसलिए क्योंकि साइट "वेबसाइटें और सेवाएँ" सूची में है।	Se comprueba porque el sitio está en la lista Sitios web y servicios.	يُفحص لأن الموقع في قائمة المواقع والخدمات.	Vérifié car le site est dans la liste Sites web et services.
+Checked every 30 seconds.	Kontrolleras var 30:e sekund.	每 30 秒检查一次。	हर 30 सेकंड में जाँच।	Se comprueba cada 30 segundos.	يُفحص كل 30 ثانية.	Vérifié toutes les 30 secondes.
+Choices	Val	选项	विकल्प	Opciones	الخيارات	Choix
+Choose at least one of the two.	Välj minst ett av de två.	请至少选择其中一项。	दोनों में से कम से कम एक चुनें।	Elige al menos una de las dos.	اختر واحدًا على الأقل من الاثنين.	Choisissez au moins l'un des deux.
+Choose the cloud services you want to follow.	Välj de molntjänster du vill följa.	选择你想关注的云服务。	वे क्लाउड सेवाएँ चुनें जिन्हें आप फ़ॉलो करना चाहते हैं।	Elige los servicios en la nube que quieres seguir.	اختر الخدمات السحابية التي تريد متابعتها.	Choisissez les services cloud à suivre.
+Choose…	Välj…	选择…	चुनें…	Elige…	اختر…	Choisir…
+Close	Stäng	关闭	बंद करें	Cerrar	إغلاق	Fermer
+Cloud service	Molntjänst	云服务	क्लाउड सेवा	Servicio en la nube	خدمة سحابية	Service cloud
+Cloud services	Molntjänster	云服务	क्लाउड सेवाएँ	Servicios en la nube	الخدمات السحابية	Services cloud
+Create a free account on	Skapa ett gratiskonto på	创建免费账户：	मुफ़्त खाता बनाएँ:	Crea una cuenta gratuita en	أنشئ حسابًا مجانيًا على	Créez un compte gratuit sur
+Create an API token there and paste it here.	Skapa en API-nyckel där och klistra in den här.	在那里创建 API 令牌并粘贴到此处。	वहाँ API टोकन बनाकर यहाँ पेस्ट करें।	Crea allí un token de API y pégalo aquí.	أنشئ رمز API هناك والصقه هنا.	Créez-y un jeton d'API et collez-le ici.
+DHCP check.	DHCP-kontroll.	DHCP 检查。	DHCP जाँच।	Comprobación DHCP.	فحص DHCP.	Contrôle DHCP.
+DNS check.	DNS-kontroll.	DNS 检查。	DNS जाँच।	Comprobación DNS.	فحص DNS.	Contrôle DNS.
+DNS servers on this computer:	DNS-servrar på den här datorn:	此电脑上的 DNS 服务器：	इस कंप्यूटर के DNS सर्वर:	Servidores DNS en este ordenador:	خوادم DNS على هذا الحاسوب:	Serveurs DNS de cet ordinateur :
+Details	Detaljer	详情	विवरण	Detalles	التفاصيل	Détails
+Device	Enhet	设备	डिवाइस	Dispositivo	الجهاز	Appareil
+Device on the network	Enhet i nätverket	网络中的设备	नेटवर्क का डिवाइस	Dispositivo de la red	جهاز على الشبكة	Appareil du réseau
+Device →	Enhet →	设备 →	डिवाइस →	Dispositivo →	الجهاز ←	Appareil →
+Devices and ports	Enheter och portar	设备和端口	डिवाइस और पोर्ट	Dispositivos y puertos	الأجهزة والمنافذ	Appareils et ports
+Do you recognise it? If not, investigate it.	Känner du igen den? Undersök den annars.	你认识它吗？如果不认识，请调查。	क्या आप इसे पहचानते हैं? नहीं तो जाँच करें।	¿Lo reconoces? Si no, investígalo.	هل تعرفه؟ إن لم يكن كذلك فافحصه.	Le reconnaissez-vous ? Sinon, examinez-le.
+Domain name	Domännamn	域名	डोमेन नाम	Nombre de dominio	اسم النطاق	Nom de domaine
+Enter an IP address, for example 192.168.1.2.	Skriv en IP-adress, till exempel 192.168.1.2.	请输入 IP 地址，例如 192.168.1.2。	IP पता लिखें, जैसे 192.168.1.2।	Escribe una dirección IP, por ejemplo 192.168.1.2.	أدخل عنوان IP، مثل 192.168.1.2.	Saisissez une adresse IP, par exemple 192.168.1.2.
+Enter one address at a time.	Skriv en adress i taget.	请一次输入一个地址。	एक बार में एक पता लिखें।	Escribe una dirección cada vez.	أدخل عنوانًا واحدًا في كل مرة.	Saisissez une adresse à la fois.
+Every device is approved. You get an alert when a new one shows up.	Alla enheter är godkända. Du får ett larm när en ny dyker upp.	所有设备均已批准。出现新设备时会提醒你。	हर डिवाइस स्वीकृत है। नया आने पर अलर्ट मिलेगा।	Todos los dispositivos están aprobados. Recibirás una alerta cuando aparezca uno nuevo.	كل الأجهزة موافق عليها. ستصلك تنبيه عند ظهور جهاز جديد.	Tous les appareils sont approuvés. Vous êtes alerté quand un nouveau apparaît.
+Everything here is checked all the time. You get a notification when something stops working.	Allt här kontrolleras hela tiden. Du får en notis när något slutar fungera.	此处所有内容都会持续检查。出现故障时会通知你。	यहाँ सब कुछ लगातार जाँचा जाता है। कुछ बंद होने पर सूचना मिलेगी।	Todo lo de aquí se comprueba continuamente. Recibes una notificación cuando algo deja de funcionar.	كل شيء هنا يُفحص باستمرار. يصلك إشعار عند توقف شيء عن العمل.	Tout ici est vérifié en permanence. Vous êtes prévenu quand quelque chose cesse de fonctionner.
+Everything looks good	Allt ser bra ut	一切正常	सब ठीक है	Todo está bien	كل شيء على ما يرام	Tout va bien
+FTP, Telnet and VNC send passwords without protection. Turn them off in the device if you do not need them.	FTP, Telnet och VNC skickar lösenord utan skydd. Stäng av dem i enheten om du inte behöver dem.	FTP、Telnet 和 VNC 会以明文发送密码。如果不需要，请在设备中关闭。	FTP, Telnet और VNC पासवर्ड बिना सुरक्षा के भेजते हैं। ज़रूरत न हो तो डिवाइस में बंद करें।	FTP, Telnet y VNC envían contraseñas sin protección. Desactívalos en el dispositivo si no los necesitas.	ترسل FTP وTelnet وVNC كلمات المرور دون حماية. عطّلها في الجهاز إن لم تكن بحاجة إليها.	FTP, Telnet et VNC envoient les mots de passe sans protection. Désactivez-les dans l'appareil si vous n'en avez pas besoin.
+First seen	Sågs först	首次发现	पहली बार देखा	Visto por primera vez	أول ظهور	Vu la première fois
+For	För	适用于	किसके लिए	Para	لـ	Pour
+For a router, access point or other device that NetMaster has not found by itself. To change a device in the list, click it.	För en router, accesspunkt eller annan enhet som NetMaster inte har hittat själv. Klicka på en enhet i listan för att ändra den.	用于 NetMaster 未自动发现的路由器、接入点或其他设备。要更改列表中的设备，请点击它。	ऐसे राउटर, एक्सेस पॉइंट या डिवाइस के लिए जो NetMaster को खुद नहीं मिला। सूची का डिवाइस बदलने के लिए उस पर क्लिक करें।	Para un router, punto de acceso u otro dispositivo que NetMaster no ha encontrado solo. Para cambiar uno de la lista, haz clic en él.	لموجّه أو نقطة وصول أو جهاز آخر لم يجده NetMaster بنفسه. لتغيير جهاز في القائمة انقر عليه.	Pour un routeur, point d'accès ou autre appareil que NetMaster n'a pas trouvé. Pour modifier un appareil de la liste, cliquez dessus.
+For every address that starts with https://.	För varje adress som börjar med https://.	适用于所有以 https:// 开头的地址。	https:// से शुरू होने वाले हर पते के लिए।	Para cada dirección que empieza por https://.	لكل عنوان يبدأ بـ https://.	Pour chaque adresse commençant par https://.
+For things that must always be online, such as an alarm or a home server.	För sådant som alltid måste vara online, till exempel ett larm eller en hemserver.	适用于必须始终在线的设备，例如报警器或家庭服务器。	जिन्हें हमेशा ऑनलाइन रहना चाहिए, जैसे अलार्म या होम सर्वर।	Para lo que siempre debe estar en línea, como una alarma o un servidor doméstico.	لما يجب أن يبقى متصلًا دائمًا، مثل جهاز إنذار أو خادم منزلي.	Pour ce qui doit toujours rester en ligne, comme une alarme ou un serveur domestique.
+Forget this device	Glöm den här enheten	忘记此设备	यह डिवाइस भूल जाएँ	Olvidar este dispositivo	نسيان هذا الجهاز	Oublier cet appareil
+From your modules	Från dina moduler	来自你的模块	आपके मॉड्यूल से	De tus módulos	من وحداتك	De vos modules
+Get an alert when a computer, printer or server stops answering.	Få ett larm när en dator, skrivare eller server slutar svara.	电脑、打印机或服务器停止响应时提醒你。	कंप्यूटर, प्रिंटर या सर्वर के जवाब न देने पर अलर्ट।	Recibe una alerta cuando un ordenador, impresora o servidor deja de responder.	احصل على تنبيه عند توقف حاسوب أو طابعة أو خادم عن الاستجابة.	Soyez alerté quand un ordinateur, une imprimante ou un serveur ne répond plus.
+Getting to know your devices	Lär känna dina enheter	正在熟悉你的设备	आपके डिवाइस पहचाने जा रहे हैं	Conociendo tus dispositivos	التعرف على أجهزتك	Découverte de vos appareils
+How much each device uses the internet comes from the router.	Hur mycket varje enhet använder internet kommer från routern.	每台设备的上网用量由路由器提供。	हर डिवाइस का इंटरनेट उपयोग राउटर से मिलता है।	Cuánto usa internet cada dispositivo lo indica el router.	مقدار استخدام كل جهاز للإنترنت يأتي من الموجّه.	L'utilisation d'internet par appareil vient du routeur.
+Inside your home	Inne i hemmet	家庭内部	घर के अंदर	Dentro de casa	داخل منزلك	Dans la maison
+Install a DNS filter module	Installera en DNS-filtermodul	安装 DNS 过滤模块	DNS फ़िल्टर मॉड्यूल इंस्टॉल करें	Instalar un módulo de filtro DNS	تثبيت وحدة تصفية DNS	Installer un module de filtre DNS
+Install a router module	Installera en routermodul	安装路由器模块	राउटर मॉड्यूल इंस्टॉल करें	Instalar un módulo de router	تثبيت وحدة موجّه	Installer un module de routeur
+Internet is paused for this device.	Internet är pausat för den här enheten.	此设备的网络已暂停。	इस डिवाइस का इंटरनेट रोका गया है।	Internet está en pausa para este dispositivo.	الإنترنت متوقف مؤقتًا لهذا الجهاز.	Internet est en pause pour cet appareil.
+Internet use	Internetanvändning	上网用量	इंटरनेट उपयोग	Uso de internet	استخدام الإنترنت	Utilisation d'internet
+It calls itself	Den kallar sig	它自称	यह खुद को कहता है	Se llama a sí mismo	يسمّي نفسه	Il se nomme
+It's meant to be open	Det är meningen	本应开放	यह जानबूझकर खुला है	Debe estar abierto	هذا مقصود	C'est voulu
+Known weaknesses are reported for your internet address	Kända svagheter har rapporterats för din internetadress	你的公网地址被报告存在已知漏洞	आपके इंटरनेट पते पर ज्ञात कमज़ोरियाँ दर्ज हैं	Se han notificado debilidades conocidas en tu dirección de internet	أُبلغ عن نقاط ضعف معروفة لعنوانك على الإنترنت	Des failles connues sont signalées pour votre adresse internet
+Known weaknesses:	Kända svagheter:	已知漏洞：	ज्ञात कमज़ोरियाँ:	Debilidades conocidas:	نقاط ضعف معروفة:	Failles connues :
+Leave empty to only check that the device answers. With a port, the service on it is checked, for example 3389 for Remote Desktop.	Lämna tomt för att bara kontrollera att enheten svarar. Med en port kontrolleras tjänsten på den, till exempel 3389 för Fjärrskrivbord.	留空则只检查设备是否响应。填写端口则检查该端口上的服务，例如远程桌面为 3389。	खाली छोड़ने पर केवल डिवाइस का जवाब जाँचा जाता है। पोर्ट देने पर उस सेवा की जाँच होती है, जैसे रिमोट डेस्कटॉप के लिए 3389।	Déjalo vacío para comprobar solo que el dispositivo responde. Con un puerto se comprueba su servicio, por ejemplo 3389 para Escritorio remoto.	اتركه فارغًا للتحقق فقط من استجابة الجهاز. مع منفذ يتم فحص الخدمة عليه، مثل 3389 لسطح المكتب البعيد.	Laissez vide pour vérifier seulement que l'appareil répond. Avec un port, le service est vérifié, par exemple 3389 pour le Bureau à distance.
+Limits and how often	Gränser och hur ofta	阈值与频率	सीमाएँ और कितनी बार	Límites y frecuencia	الحدود والتكرار	Seuils et fréquence
+Listening in real time	Lyssnar i realtid	实时监听	रीयल टाइम में सुनना	Escucha en tiempo real	الاستماع الفوري	Écoute en temps réel
+Looking for something else?	Letar du efter något annat?	在找别的？	कुछ और ढूँढ रहे हैं?	¿Buscas otra cosa?	تبحث عن شيء آخر؟	Vous cherchez autre chose ?
+MAC address	MAC-adress	MAC 地址	MAC पता	Dirección MAC	عنوان MAC	Adresse MAC
+Map →	Karta →	地图 →	नक्शा →	Mapa →	الخريطة ←	Carte →
+Microsoft 365, GitHub, Cloudflare and others, through StatusGator.	Microsoft 365, GitHub, Cloudflare och andra, via StatusGator.	Microsoft 365、GitHub、Cloudflare 等，通过 StatusGator。	Microsoft 365, GitHub, Cloudflare और अन्य, StatusGator के ज़रिए।	Microsoft 365, GitHub, Cloudflare y otros, mediante StatusGator.	Microsoft 365 وGitHub وCloudflare وغيرها عبر StatusGator.	Microsoft 365, GitHub, Cloudflare et d'autres, via StatusGator.
+Module →	Modul →	模块 →	मॉड्यूल →	Módulo →	الوحدة ←	Module →
+Monitoring →	Bevakning →	监控 →	निगरानी →	Supervisión →	المراقبة ←	Surveillance →
+My website	Min webbplats	我的网站	मेरी वेबसाइट	Mi sitio web	موقعي	Mon site
+Name (optional)	Namn (valfritt)	名称（可选）	नाम (वैकल्पिक)	Nombre (opcional)	الاسم (اختياري)	Nom (facultatif)
+NetMaster can check that your router is set up safely. It needs a module for your router.	NetMaster kan kontrollera att din router är säkert inställd. Det behövs en modul för din router.	NetMaster 可以检查你的路由器设置是否安全。这需要适用于你路由器的模块。	NetMaster जाँच सकता है कि राउटर सुरक्षित रूप से सेट है। इसके लिए आपके राउटर का मॉड्यूल चाहिए।	NetMaster puede comprobar que tu router está bien protegido. Necesita un módulo para tu router.	يمكن لـ NetMaster التحقق من أمان إعدادات الموجّه. يحتاج ذلك إلى وحدة لموجّهك.	NetMaster peut vérifier que votre routeur est bien protégé. Il faut un module pour votre routeur.
+NetMaster is getting to know your devices until {0}. After that you get an alert for every new one.	NetMaster lär känna dina enheter till {0}. Därefter får du ett larm för varje ny.	NetMaster 正在熟悉你的设备，直到 {0}。之后每出现新设备都会提醒你。	NetMaster {0} तक आपके डिवाइस पहचान रहा है। उसके बाद हर नए पर अलर्ट मिलेगा।	NetMaster está conociendo tus dispositivos hasta las {0}. Después recibirás una alerta por cada uno nuevo.	يتعرف NetMaster على أجهزتك حتى {0}. بعد ذلك يصلك تنبيه لكل جهاز جديد.	NetMaster découvre vos appareils jusqu'à {0}. Ensuite, vous êtes alerté pour chaque nouveau.
+NetMaster is still getting to know your network.	NetMaster håller fortfarande på att lära känna ditt nätverk.	NetMaster 仍在熟悉你的网络。	NetMaster अभी आपके नेटवर्क को पहचान रहा है।	NetMaster todavía está conociendo tu red.	لا يزال NetMaster يتعرف على شبكتك.	NetMaster découvre encore votre réseau.
+NetMaster keeps an eye on that nothing pretends to be your router to listen in on the traffic.	NetMaster håller koll på att inget låtsas vara din router för att avlyssna trafiken.	NetMaster 会留意是否有设备冒充你的路由器来窃听流量。	NetMaster नज़र रखता है कि कोई आपका राउटर बनकर ट्रैफ़िक न सुने।	NetMaster vigila que nada se haga pasar por tu router para espiar el tráfico.	يراقب NetMaster ألا ينتحل شيء صفة موجّهك للتنصت على حركة البيانات.	NetMaster veille à ce que rien ne se fasse passer pour votre routeur afin d'écouter le trafic.
+NetMaster keeps checking and tells you if something changes.	NetMaster fortsätter kontrollera och säger till om något ändras.	NetMaster 会持续检查，有变化时告诉你。	NetMaster जाँच करता रहता है और बदलाव होने पर बताता है।	NetMaster sigue comprobando y te avisa si algo cambia.	يواصل NetMaster الفحص ويخبرك إذا تغيّر شيء.	NetMaster continue de vérifier et vous prévient si quelque chose change.
+NetMaster looks up known sites and compares the answers, so nobody sends you to fake ones.	NetMaster slår upp kända sajter och jämför svaren, så att ingen skickar dig till falska.	NetMaster 查询知名网站并比对结果，防止有人把你引向假网站。	NetMaster जानी-मानी साइटें खोजकर जवाबों की तुलना करता है, ताकि कोई आपको नकली साइट पर न भेजे।	NetMaster busca sitios conocidos y compara las respuestas, para que nadie te envíe a sitios falsos.	يبحث NetMaster عن مواقع معروفة ويقارن الإجابات كي لا يوجهك أحد إلى مواقع مزيفة.	NetMaster cherche des sites connus et compare les réponses, pour que personne ne vous envoie vers de faux sites.
+Network and measurements	Nätverk och mätning	网络与测量	नेटवर्क और माप	Red y mediciones	الشبكة والقياسات	Réseau et mesures
+Network card:	Nätverkskort:	网卡：	नेटवर्क कार्ड:	Tarjeta de red:	بطاقة الشبكة:	Carte réseau :
+Never pause the internet	Pausa aldrig internet	从不暂停网络	इंटरनेट कभी न रोकें	No pausar nunca internet	لا توقف الإنترنت أبدًا	Ne jamais mettre internet en pause
+No alert for this port when it is seen from the internet.	Inget larm för den här porten när den syns från internet.	从互联网看到此端口时不再提醒。	इंटरनेट से दिखने पर इस पोर्ट के लिए अलर्ट नहीं।	Sin alerta por este puerto cuando se ve desde internet.	لا تنبيه لهذا المنفذ عند رؤيته من الإنترنت.	Pas d'alerte pour ce port quand il est visible depuis internet.
+No device has services that are known to be unsafe.	Ingen enhet har tjänster som är kända för att vara osäkra.	没有设备运行已知不安全的服务。	किसी डिवाइस में असुरक्षित मानी जाने वाली सेवा नहीं है।	Ningún dispositivo tiene servicios conocidos como inseguros.	لا يوجد جهاز به خدمات معروفة بعدم أمانها.	Aucun appareil n'a de services réputés dangereux.
+No longer meant to be open	Ska inte vara öppen längre	不应再开放	अब खुला नहीं रहना चाहिए	Ya no debe estar abierto	لم يعد من المفترض أن يكون مفتوحًا	Ne doit plus être ouvert
+No name	Utan namn	未命名	बिना नाम	Sin nombre	بلا اسم	Sans nom
+No router found yet.	Ingen router hittad än.	尚未找到路由器。	अभी कोई राउटर नहीं मिला।	Aún no se ha encontrado ningún router.	لم يُعثر على موجّه بعد.	Aucun routeur trouvé pour l'instant.
+No router sends its log here yet.	Ingen router skickar sin logg hit än.	还没有路由器将日志发送到这里。	अभी कोई राउटर यहाँ लॉग नहीं भेजता।	Ningún router envía aún su registro aquí.	لا يوجد موجّه يرسل سجله إلى هنا بعد.	Aucun routeur n'envoie encore son journal ici.
+No rules yet. Add one here, or open a device and choose "filter" next to a site it contacts.	Inga regler än. Lägg till en här, eller öppna en enhet och välj "filtrera" bredvid en sajt den kontaktar.	还没有规则。可在此添加，或打开设备并在其访问的网站旁选择“过滤”。	अभी कोई नियम नहीं। यहाँ जोड़ें, या डिवाइस खोलकर उसकी साइट के पास "filter" चुनें।	Aún no hay reglas. Añade una aquí, o abre un dispositivo y elige "filtrar" junto a un sitio que contacta.	لا توجد قواعد بعد. أضف واحدة هنا، أو افتح جهازًا واختر "تصفية" بجانب موقع يتصل به.	Pas encore de règles. Ajoutez-en une ici, ou ouvrez un appareil et choisissez « filtrer » à côté d'un site qu'il contacte.
+No services yet. Choose them on statusgator.com and they show up here.	Inga tjänster än. Välj dem på statusgator.com så dyker de upp här.	还没有服务。在 statusgator.com 上选择后会显示在这里。	अभी कोई सेवा नहीं। statusgator.com पर चुनें और वे यहाँ दिखेंगी।	Aún no hay servicios. Elígelos en statusgator.com y aparecerán aquí.	لا توجد خدمات بعد. اخترها في statusgator.com وستظهر هنا.	Pas encore de services. Choisissez-les sur statusgator.com et ils apparaîtront ici.
+Not checked. It needs the free program Npcap on this computer.	Kontrolleras inte. Det kräver gratisprogrammet Npcap på den här datorn.	未检查。需要在此电脑上安装免费程序 Npcap。	जाँच नहीं हो रही। इसके लिए इस कंप्यूटर पर मुफ़्त प्रोग्राम Npcap चाहिए।	No se comprueba. Necesita el programa gratuito Npcap en este ordenador.	لا يُفحص. يحتاج إلى برنامج Npcap المجاني على هذا الحاسوب.	Non vérifié. Il faut le programme gratuit Npcap sur cet ordinateur.
+Not checked. NetMaster is not allowed to listen to the network here.	Kontrolleras inte. NetMaster får inte lyssna på nätverket här.	未检查。NetMaster 在此无权监听网络。	जाँच नहीं हो रही। यहाँ NetMaster को नेटवर्क सुनने की अनुमति नहीं है।	No se comprueba. Aquí NetMaster no tiene permiso para escuchar la red.	لا يُفحص. لا يُسمح لـ NetMaster بالاستماع إلى الشبكة هنا.	Non vérifié. NetMaster n'a pas le droit d'écouter le réseau ici.
+Nothing here yet. Add your website, or something you run at home.	Inget här än. Lägg till din webbplats, eller något du kör hemma.	这里还没有内容。添加你的网站或你在家运行的服务。	अभी कुछ नहीं। अपनी वेबसाइट या घर पर चलने वाली कोई चीज़ जोड़ें।	Nada aquí todavía. Añade tu sitio web o algo que tengas en casa.	لا شيء هنا بعد. أضف موقعك أو شيئًا تشغّله في المنزل.	Rien ici pour l'instant. Ajoutez votre site, ou quelque chose qui tourne chez vous.
+Nothing here yet. Choose a device, such as a computer or a printer, that should always answer.	Inget här än. Välj en enhet, till exempel en dator eller skrivare, som alltid ska svara.	这里还没有内容。选择应始终响应的设备，例如电脑或打印机。	अभी कुछ नहीं। ऐसा डिवाइस चुनें जो हमेशा जवाब दे, जैसे कंप्यूटर या प्रिंटर।	Nada aquí todavía. Elige un dispositivo, como un ordenador o una impresora, que deba responder siempre.	لا شيء هنا بعد. اختر جهازًا يجب أن يستجيب دائمًا، مثل حاسوب أو طابعة.	Rien ici pour l'instant. Choisissez un appareil qui doit toujours répondre, comme un ordinateur ou une imprimante.
+Nothing here yet. You get a warning in good time before one expires.	Inget här än. Du får en varning i god tid innan något går ut.	这里还没有内容。到期前会及时提醒你。	अभी कुछ नहीं। समाप्ति से पहले समय पर चेतावनी मिलेगी।	Nada aquí todavía. Recibirás un aviso con tiempo antes de que caduque.	لا شيء هنا بعد. يصلك تحذير بوقت كافٍ قبل الانتهاء.	Rien ici pour l'instant. Vous êtes averti à temps avant une expiration.
+Nothing unexpected is open towards the internet.	Inget oväntat är öppet mot internet.	没有意外开放到互联网的端口。	इंटरनेट की ओर कुछ भी अप्रत्याशित खुला नहीं है।	No hay nada inesperado abierto hacia internet.	لا شيء غير متوقع مفتوح على الإنترنت.	Rien d'inattendu n'est ouvert vers internet.
+Off. Install the free program Npcap (npcap.com) on this computer for the best protection. The other checks work anyway.	Av. Installera gratisprogrammet Npcap (npcap.com) på den här datorn för bästa skydd. De andra kontrollerna fungerar ändå.	已关闭。在此电脑上安装免费程序 Npcap (npcap.com) 可获得最佳保护。其他检查照常进行。	बंद। सर्वोत्तम सुरक्षा के लिए इस कंप्यूटर पर मुफ़्त Npcap (npcap.com) इंस्टॉल करें। बाकी जाँचें फिर भी चलती हैं।	Desactivado. Instala el programa gratuito Npcap (npcap.com) en este ordenador para la mejor protección. Las demás comprobaciones funcionan igualmente.	متوقف. ثبّت برنامج Npcap المجاني (npcap.com) على هذا الحاسوب لأفضل حماية. تعمل الفحوص الأخرى على أي حال.	Désactivé. Installez le programme gratuit Npcap (npcap.com) sur cet ordinateur pour la meilleure protection. Les autres contrôles fonctionnent quand même.
+Off. The other checks work anyway, but strange devices that hand out addresses are not noticed.	Av. De andra kontrollerna fungerar ändå, men främmande enheter som delar ut adresser upptäcks inte.	已关闭。其他检查照常进行，但无法发现分配地址的陌生设备。	बंद। बाकी जाँचें चलती हैं, पर पते बाँटने वाले अनजान डिवाइस नहीं पकड़े जाते।	Desactivado. Las demás comprobaciones funcionan, pero no se detectan dispositivos extraños que reparten direcciones.	متوقف. تعمل الفحوص الأخرى، لكن لا تُكتشف الأجهزة الغريبة التي توزّع العناوين.	Désactivé. Les autres contrôles fonctionnent, mais les appareils étrangers qui distribuent des adresses ne sont pas repérés.
+Old or unsafe services are running at home	Gamla eller osäkra tjänster körs hemma	家中运行着过时或不安全的服务	घर में पुरानी या असुरक्षित सेवाएँ चल रही हैं	Hay servicios antiguos o inseguros en casa	خدمات قديمة أو غير آمنة تعمل في المنزل	Des services anciens ou peu sûrs tournent à la maison
+One device, usually the router, tells the others how to reach the internet. Nothing else tries to do that here.	En enhet, oftast routern, talar om för de andra hur de når internet. Inget annat försöker göra det här.	由一台设备（通常是路由器）告诉其他设备如何上网。这里没有其他设备试图这样做。	एक डिवाइस, आमतौर पर राउटर, बाकी को इंटरनेट का रास्ता बताता है। यहाँ कोई और ऐसा नहीं कर रहा।	Un dispositivo, normalmente el router, indica a los demás cómo llegar a internet. Nada más intenta hacerlo aquí.	جهاز واحد، عادةً الموجّه، يخبر الأجهزة الأخرى كيف تصل إلى الإنترنت. لا شيء آخر يحاول ذلك هنا.	Un appareil, en général le routeur, indique aux autres comment accéder à internet. Rien d'autre n'essaie de le faire ici.
+One of the checks is off, see below.	En av kontrollerna är av, se nedan.	有一项检查已关闭，见下方。	एक जाँच बंद है, नीचे देखें।	Una de las comprobaciones está desactivada, mira abajo.	أحد الفحوص متوقف، انظر أدناه.	Un des contrôles est désactivé, voir ci-dessous.
+Online now	Online nu	当前在线	अभी ऑनलाइन	En línea ahora	متصل الآن	En ligne
+Only the name itself, without www.	Bara själva namnet, utan www.	只填域名本身，不带 www。	केवल नाम, www के बिना।	Solo el nombre, sin www.	الاسم فقط دون www.	Seulement le nom, sans www.
+Only the right device hands out addresses	Bara rätt enhet delar ut adresser	只有正确的设备在分配地址	केवल सही डिवाइस पते बाँटता है	Solo el dispositivo correcto reparte direcciones	الجهاز الصحيح فقط يوزّع العناوين	Seul le bon appareil distribue des adresses
+Open NetMaster inside Home Assistant first and choose a password there, under Settings → Account and access.	Öppna först NetMaster inne i Home Assistant och välj ett lösenord där, under Inställningar → Konto och åtkomst.	请先在 Home Assistant 中打开 NetMaster，并在“设置 → 账户与访问”中设置密码。	पहले Home Assistant में NetMaster खोलें और वहाँ सेटिंग्स → खाता और पहुँच में पासवर्ड चुनें।	Abre primero NetMaster dentro de Home Assistant y elige allí una contraseña, en Ajustes → Cuenta y acceso.	افتح NetMaster داخل Home Assistant أولًا واختر كلمة مرور هناك ضمن الإعدادات ← الحساب والوصول.	Ouvrez d'abord NetMaster dans Home Assistant et choisissez-y un mot de passe, sous Réglages → Compte et accès.
+Open doors	Öppna dörrar	开放的入口	खुले दरवाज़े	Puertas abiertas	الأبواب المفتوحة	Portes ouvertes
+Open the device	Öppna enheten	打开设备	डिवाइस खोलें	Abrir el dispositivo	فتح الجهاز	Ouvrir l'appareil
+Open the module	Öppna modulen	打开模块	मॉड्यूल खोलें	Abrir el módulo	فتح الوحدة	Ouvrir le module
+Or set the router to send its system log to this computer, port	Eller ställ in routern så att den skickar sin systemlogg till den här datorn, port	或将路由器设置为把系统日志发送到此电脑，端口	या राउटर को सिस्टम लॉग इस कंप्यूटर पर भेजने के लिए सेट करें, पोर्ट	O configura el router para que envíe su registro a este ordenador, puerto	أو اضبط الموجّه ليرسل سجله إلى هذا الحاسوب، المنفذ	Ou réglez le routeur pour qu'il envoie son journal à cet ordinateur, port
+Port (optional)	Port (valfritt)	端口（可选）	पोर्ट (वैकल्पिक)	Puerto (opcional)	المنفذ (اختياري)	Port (facultatif)
+Port {0} can be reached from the internet	Port {0} går att nå från internet	端口 {0} 可从互联网访问	पोर्ट {0} इंटरनेट से पहुँच में है	El puerto {0} es accesible desde internet	يمكن الوصول إلى المنفذ {0} من الإنترنت	Le port {0} est accessible depuis internet
+Presence, addresses, top sites and an Internet switch.	Närvaro, adresser, toppsajter och en internetbrytare.	在线状态、地址、热门网站和上网开关。	उपस्थिति, पते, मुख्य साइटें और इंटरनेट स्विच।	Presencia, direcciones, sitios principales e interruptor de internet.	الحضور والعناوين وأهم المواقع ومفتاح للإنترنت.	Présence, adresses, sites principaux et un interrupteur internet.
+Remove	Ta bort	移除	हटाएँ	Quitar	إزالة	Retirer
+Remove the approval	Ta bort godkännandet	取消批准	स्वीकृति हटाएँ	Quitar la aprobación	إزالة الموافقة	Retirer l'approbation
+Remove this address from the list?	Ta bort adressen från listan?	从列表中移除此地址？	यह पता सूची से हटाएँ?	¿Quitar esta dirección de la lista?	إزالة هذا العنوان من القائمة؟	Retirer cette adresse de la liste ?
+Rename	Byt namn	重命名	नाम बदलें	Cambiar nombre	إعادة تسمية	Renommer
+Router MAC address:	Routerns MAC-adress:	路由器 MAC 地址：	राउटर का MAC पता:	Dirección MAC del router:	عنوان MAC للموجّه:	Adresse MAC du routeur :
+Router or access point	Router eller accesspunkt	路由器或接入点	राउटर या एक्सेस पॉइंट	Router o punto de acceso	موجّه أو نقطة وصول	Routeur ou point d'accès
+Router settings	Routerns inställningar	路由器设置	राउटर सेटिंग्स	Ajustes del router	إعدادات الموجّه	Réglages du routeur
+Routers and protected devices	Routrar och skyddade enheter	路由器和受保护的设备	राउटर और सुरक्षित डिवाइस	Routers y dispositivos protegidos	الموجّهات والأجهزة المحمية	Routeurs et appareils protégés
+Security →	Säkerhet →	安全 →	सुरक्षा →	Seguridad →	الأمان ←	Sécurité →
+Server and backup	Server och säkerhetskopia	服务器与备份	सर्वर और बैकअप	Servidor y copia de seguridad	الخادم والنسخ الاحتياطي	Serveur et sauvegarde
+Show the devices	Visa enheterna	显示设备	डिवाइस दिखाएँ	Mostrar los dispositivos	عرض الأجهزة	Afficher les appareils
+Shows which devices use the internet right now. It needs a module for your router.	Visar vilka enheter som använder internet just nu. Det behövs en modul för din router.	显示当前哪些设备在使用网络。需要适用于你路由器的模块。	अभी कौन से डिवाइस इंटरनेट इस्तेमाल कर रहे हैं, यह दिखाता है। आपके राउटर का मॉड्यूल चाहिए।	Muestra qué dispositivos usan internet ahora. Necesita un módulo para tu router.	يعرض الأجهزة التي تستخدم الإنترنت الآن. يحتاج إلى وحدة لموجّهك.	Montre quels appareils utilisent internet en ce moment. Il faut un module pour votre routeur.
+Site	Sajt	网站	साइट	Sitio	موقع	Site
+Sites and services to watch	Sajter och tjänster att bevaka	要监控的网站和服务	निगरानी की साइटें और सेवाएँ	Sitios y servicios que supervisar	المواقع والخدمات المراقبة	Sites et services à surveiller
+Some answers look changed on the way. Check the DNS settings in your router.	Vissa svar verkar ha ändrats på vägen. Kontrollera DNS-inställningarna i routern.	部分结果似乎在途中被篡改。请检查路由器的 DNS 设置。	कुछ जवाब रास्ते में बदले लगते हैं। राउटर की DNS सेटिंग्स जाँचें।	Algunas respuestas parecen alteradas por el camino. Comprueba los ajustes DNS de tu router.	يبدو أن بعض الإجابات تغيّرت في الطريق. تحقق من إعدادات DNS في الموجّه.	Certaines réponses semblent modifiées en route. Vérifiez les réglages DNS de votre routeur.
+Something else answers as your router	Något annat svarar som din router	有其他设备冒充你的路由器应答	कोई और आपका राउटर बनकर जवाब दे रहा है	Otra cosa responde como tu router	شيء آخر يجيب بصفته موجّهك	Autre chose répond à la place de votre routeur
+Something else now answers as your router. If you have replaced the router, press the button. Otherwise a device may be listening in on your traffic: find out which one it is.	Något annat svarar nu som din router. Tryck på knappen om du har bytt router. Annars kan en enhet avlyssna din trafik: ta reda på vilken.	现在有其他设备以你的路由器身份应答。如果你更换了路由器，请点击按钮。否则可能有设备在窃听你的流量：请查明是哪一台。	अब कोई और आपका राउटर बनकर जवाब दे रहा है। राउटर बदला हो तो बटन दबाएँ। वरना कोई डिवाइस आपका ट्रैफ़िक सुन सकता है: पता करें कौन सा।	Ahora otra cosa responde como tu router. Si has cambiado el router, pulsa el botón. Si no, un dispositivo puede estar espiando tu tráfico: averigua cuál es.	شيء آخر يجيب الآن بصفته موجّهك. إذا استبدلت الموجّه فاضغط الزر. وإلا فقد يكون جهاز يتنصت على بياناتك: اكتشف أيها.	Autre chose répond maintenant à la place de votre routeur. Si vous l'avez remplacé, appuyez sur le bouton. Sinon, un appareil écoute peut-être votre trafic : trouvez lequel.
+Source:	Källa:	来源：	स्रोत:	Fuente:	المصدر:	Source :
+Speed →	Hastighet →	速度 →	गति →	Velocidad →	السرعة ←	Vitesse →
+Stop watching this?	Sluta bevaka det här?	停止监控此项？	इसकी निगरानी बंद करें?	¿Dejar de supervisar esto?	إيقاف مراقبة هذا؟	Ne plus surveiller ceci ?
+Technical details	Tekniska detaljer	技术细节	तकनीकी विवरण	Detalles técnicos	تفاصيل تقنية	Détails techniques
+Tell me when it comes and goes	Säg till när den kommer och går	上线和离线时告诉我	आने-जाने पर मुझे बताएँ	Avísame cuando llegue y se vaya	أخبرني عند حضوره وغيابه	Me prévenir quand il arrive et part
+That is not a web address. Example: https://example.com	Det där är ingen webbadress. Exempel: https://example.com	这不是网址。示例：https://example.com	यह वेब पता नहीं है। उदाहरण: https://example.com	Eso no es una dirección web. Ejemplo: https://example.com	هذا ليس عنوان ويب. مثال: https://example.com	Ce n'est pas une adresse web. Exemple : https://example.com
+The check failed.	Kontrollen misslyckades.	检查失败。	जाँच विफल रही।	La comprobación ha fallado.	فشل الفحص.	Le contrôle a échoué.
+The internet can't be paused here.	Internet kan inte pausas här.	此处无法暂停网络。	यहाँ इंटरनेट नहीं रोका जा सकता।	Aquí no se puede pausar internet.	لا يمكن إيقاف الإنترنت هنا.	Internet ne peut pas être mis en pause ici.
+The router DNS redirects non-existent names.	Routerns DNS skickar om namn som inte finns.	路由器 DNS 会重定向不存在的域名。	राउटर का DNS गैर-मौजूद नामों को रीडायरेक्ट करता है।	El DNS del router redirige nombres inexistentes.	يعيد DNS الموجّه توجيه الأسماء غير الموجودة.	Le DNS du routeur redirige les noms inexistants.
+There is already one with that name.	Det finns redan en med det namnet.	已存在同名项目。	इस नाम से पहले से एक है।	Ya hay uno con ese nombre.	يوجد واحد بهذا الاسم بالفعل.	Il y en a déjà un avec ce nom.
+These devices share something with the others at home, such as files or a database. That is normal, as long as you recognise them.	De här enheterna delar något med de andra hemma, till exempel filer eller en databas. Det är normalt, så länge du känner igen dem.	这些设备与家中其他设备共享内容，例如文件或数据库。只要你认识它们，这很正常。	ये डिवाइस घर के बाकी डिवाइसों से कुछ साझा करते हैं, जैसे फ़ाइलें या डेटाबेस। पहचानते हों तो यह सामान्य है।	Estos dispositivos comparten algo con los demás de casa, como archivos o una base de datos. Es normal, siempre que los reconozcas.	تشارك هذه الأجهزة شيئًا مع الأخرى في المنزل، مثل ملفات أو قاعدة بيانات. هذا طبيعي ما دمت تعرفها.	Ces appareils partagent quelque chose avec les autres à la maison, comme des fichiers ou une base de données. C'est normal, tant que vous les reconnaissez.
+These ports are open, so anyone on the internet can try to get in. If you did not open them yourself, close them in the router (port forwarding or UPnP).	De här portarna är öppna, så vem som helst på internet kan försöka ta sig in. Stäng dem i routern (portvidarebefordran eller UPnP) om du inte har öppnat dem själv.	这些端口是开放的，互联网上任何人都可尝试进入。如果不是你自己打开的，请在路由器中关闭（端口转发或 UPnP）。	ये पोर्ट खुले हैं, इसलिए इंटरनेट पर कोई भी घुसने की कोशिश कर सकता है। खुद न खोले हों तो राउटर में बंद करें (पोर्ट फ़ॉरवर्डिंग या UPnP)।	Estos puertos están abiertos, así que cualquiera en internet puede intentar entrar. Si no los abriste tú, ciérralos en el router (redirección de puertos o UPnP).	هذه المنافذ مفتوحة، فيمكن لأي شخص على الإنترنت محاولة الدخول. إن لم تفتحها بنفسك فأغلقها في الموجّه (توجيه المنافذ أو UPnP).	Ces ports sont ouverts : n'importe qui sur internet peut essayer d'entrer. Si vous ne les avez pas ouverts vous-même, fermez-les dans le routeur (redirection de ports ou UPnP).
+This device is not approved.	Den här enheten är inte godkänd.	此设备未批准。	यह डिवाइस स्वीकृत नहीं है।	Este dispositivo no está aprobado.	هذا الجهاز غير موافق عليه.	Cet appareil n'est pas approuvé.
+This is your main router. It is always watched.	Det här är din huvudrouter. Den bevakas alltid.	这是你的主路由器，始终受到监控。	यह आपका मुख्य राउटर है। इसकी हमेशा निगरानी होती है।	Este es tu router principal. Siempre se supervisa.	هذا موجّهك الرئيسي. تتم مراقبته دائمًا.	C'est votre routeur principal. Il est toujours surveillé.
+This is {0}.	Det här är {0}.	这是{0}。	यह {0} है।	Esto es {0}.	هذا {0}.	C'est {0}.
+This uses the free module	Det här använder gratismodulen	这会使用免费模块	यह मुफ़्त मॉड्यूल का उपयोग करता है	Esto usa el módulo gratuito	يستخدم هذا الوحدة المجانية	Ceci utilise le module gratuit
+To open it outside Home Assistant, first choose a password under Settings → Account and access.	Välj först ett lösenord under Inställningar → Konto och åtkomst för att öppna det utanför Home Assistant.	要在 Home Assistant 之外打开，请先在“设置 → 账户与访问”中设置密码。	Home Assistant के बाहर खोलने के लिए पहले सेटिंग्स → खाता और पहुँच में पासवर्ड चुनें।	Para abrirlo fuera de Home Assistant, elige antes una contraseña en Ajustes → Cuenta y acceso.	لفتحه خارج Home Assistant، اختر أولًا كلمة مرور ضمن الإعدادات ← الحساب والوصول.	Pour l'ouvrir hors de Home Assistant, choisissez d'abord un mot de passe sous Réglages → Compte et accès.
+To pause the internet for a device, NetMaster needs a module for your router.	För att pausa internet för en enhet behöver NetMaster en modul för din router.	要暂停某台设备的网络，NetMaster 需要适用于你路由器的模块。	किसी डिवाइस का इंटरनेट रोकने के लिए NetMaster को आपके राउटर का मॉड्यूल चाहिए।	Para pausar internet en un dispositivo, NetMaster necesita un módulo para tu router.	لإيقاف الإنترنت عن جهاز، يحتاج NetMaster إلى وحدة لموجّهك.	Pour mettre internet en pause pour un appareil, NetMaster a besoin d'un module pour votre routeur.
+Update →	Uppdatering →	更新 →	अपडेट →	Actualización →	التحديث ←	Mise à jour →
+Use as name	Använd som namn	用作名称	नाम के रूप में रखें	Usar como nombre	استخدامه كاسم	Utiliser comme nom
+Wake up	Väck	唤醒	जगाएँ	Despertar	إيقاظ	Réveiller
+Watched all the time, like the main router.	Bevakas hela tiden, precis som huvudroutern.	像主路由器一样持续监控。	मुख्य राउटर की तरह हमेशा निगरानी।	Se supervisa siempre, como el router principal.	تتم مراقبته دائمًا مثل الموجّه الرئيسي.	Surveillé en permanence, comme le routeur principal.
+Watched all the time, with an alert if it stops answering. Its name is also used for its logs.	Bevakas hela tiden, med ett larm om den slutar svara. Namnet används även för dess loggar.	持续监控，停止响应时提醒。其名称也用于日志。	हमेशा निगरानी, जवाब न देने पर अलर्ट। इसका नाम लॉग में भी इस्तेमाल होता है।	Se supervisa siempre, con una alerta si deja de responder. Su nombre también se usa en sus registros.	تتم مراقبته دائمًا مع تنبيه إذا توقف عن الاستجابة. يُستخدم اسمه أيضًا في سجلاته.	Surveillé en permanence, avec une alerte s'il ne répond plus. Son nom sert aussi pour ses journaux.
+Web addresses lead to the right place	Webbadresser leder rätt	网址指向正确的地方	वेब पते सही जगह ले जाते हैं	Las direcciones web llevan al sitio correcto	عناوين الويب تقود إلى المكان الصحيح	Les adresses web mènent au bon endroit
+Web addresses may lead to the wrong place	Webbadresser kan leda fel	网址可能指向错误的地方	वेब पते गलत जगह ले जा सकते हैं	Las direcciones web pueden llevar al sitio equivocado	قد تقود عناوين الويب إلى المكان الخطأ	Les adresses web mènent peut-être au mauvais endroit
+Website or service	Webbplats eller tjänst	网站或服务	वेबसाइट या सेवा	Sitio web o servicio	موقع أو خدمة	Site web ou service
+Websites and services	Webbplatser och tjänster	网站和服务	वेबसाइटें और सेवाएँ	Sitios web y servicios	المواقع والخدمات	Sites web et services
+What do you want to watch?	Vad vill du bevaka?	你想监控什么？	आप किसकी निगरानी चाहते हैं?	¿Qué quieres supervisar?	ماذا تريد أن تراقب؟	Que voulez-vous surveiller ?
+With a DNS filter such as AdGuard Home you can block sites for the whole home or for one device.	Med ett DNS-filter som AdGuard Home kan du blockera sajter för hela hemmet eller för en enhet.	借助 AdGuard Home 等 DNS 过滤器，你可以为全家或单台设备阻止网站。	AdGuard Home जैसे DNS फ़िल्टर से आप पूरे घर या एक डिवाइस के लिए साइटें ब्लॉक कर सकते हैं।	Con un filtro DNS como AdGuard Home puedes bloquear sitios para toda la casa o para un dispositivo.	مع مرشّح DNS مثل AdGuard Home يمكنك حظر مواقع للمنزل كله أو لجهاز واحد.	Avec un filtre DNS comme AdGuard Home, vous pouvez bloquer des sites pour toute la maison ou un seul appareil.
+With a DNS filter such as AdGuard Home you can see which sites this device contacts, and block them.	Med ett DNS-filter som AdGuard Home kan du se vilka sajter enheten kontaktar och blockera dem.	借助 AdGuard Home 等 DNS 过滤器，你可以查看此设备访问的网站并阻止它们。	AdGuard Home जैसे DNS फ़िल्टर से आप देख सकते हैं कि यह डिवाइस किन साइटों से जुड़ता है और उन्हें ब्लॉक कर सकते हैं।	Con un filtro DNS como AdGuard Home puedes ver qué sitios contacta este dispositivo y bloquearlos.	مع مرشّح DNS مثل AdGuard Home يمكنك رؤية المواقع التي يتصل بها هذا الجهاز وحظرها.	Avec un filtre DNS comme AdGuard Home, vous voyez quels sites cet appareil contacte et pouvez les bloquer.
+You choose which cloud services to follow on StatusGator.	Du väljer vilka molntjänster du följer på StatusGator.	你可以在 StatusGator 上选择要关注的云服务。	कौन सी क्लाउड सेवाएँ फ़ॉलो करनी हैं, यह StatusGator पर चुनें।	Eliges en StatusGator qué servicios en la nube seguir.	تختار الخدمات السحابية التي تتابعها على StatusGator.	Vous choisissez sur StatusGator les services cloud à suivre.
+You choose which cloud services to follow on StatusGator. They show up here by themselves within an hour.	Du väljer vilka molntjänster du följer på StatusGator. De dyker upp här av sig själva inom en timme.	你可以在 StatusGator 上选择要关注的云服务。它们会在一小时内自动显示在这里。	कौन सी क्लाउड सेवाएँ फ़ॉलो करनी हैं, यह StatusGator पर चुनें। वे एक घंटे में यहाँ अपने आप दिखेंगी।	Eliges en StatusGator qué servicios en la nube seguir. Aparecen aquí solos en menos de una hora.	تختار الخدمات السحابية على StatusGator. تظهر هنا تلقائيًا خلال ساعة.	Vous choisissez sur StatusGator les services cloud à suivre. Ils apparaissent ici tout seuls en moins d'une heure.
+You have chosen never to pause the internet here, see Choices below.	Du har valt att aldrig pausa internet här, se Val nedan.	你已选择从不暂停此处的网络，见下方“选项”。	आपने यहाँ इंटरनेट कभी न रोकना चुना है, नीचे विकल्प देखें।	Has elegido no pausar nunca internet aquí, mira Opciones abajo.	لقد اخترت عدم إيقاف الإنترنت هنا أبدًا، انظر الخيارات أدناه.	Vous avez choisi de ne jamais mettre internet en pause ici, voir Choix ci-dessous.
+You know every device	Du känner till alla enheter	你认识每一台设备	आप हर डिवाइस को जानते हैं	Conoces todos los dispositivos	أنت تعرف كل الأجهزة	Vous connaissez tous les appareils
+Your address:	Din adress:	你的地址：	आपका पता:	Tu dirección:	عنوانك:	Votre adresse :
+Your router is the real one	Din router är den riktiga	你的路由器是真的	आपका राउटर असली है	Tu router es el auténtico	موجّهك هو الحقيقي	Votre routeur est bien le vrai
+Your website, a NAS, a camera system: anything with a web address.	Din webbplats, en NAS, ett kamerasystem: allt som har en webbadress.	你的网站、NAS、摄像头系统：任何有网址的东西。	आपकी वेबसाइट, NAS, कैमरा सिस्टम: जिसका भी वेब पता हो।	Tu sitio web, un NAS, un sistema de cámaras: cualquier cosa con dirección web.	موقعك، جهاز NAS، نظام كاميرات: أي شيء له عنوان ويب.	Votre site, un NAS, un système de caméras : tout ce qui a une adresse web.
+all devices	alla enheter	所有设备	सभी डिवाइस	todos los dispositivos	كل الأجهزة	tous les appareils
+all {0} OK	alla {0} OK	全部 {0} 项正常	सभी {0} ठीक	los {0} bien	الكل ({0}) سليم	les {0} OK
+main router	huvudrouter	主路由器	मुख्य राउटर	router principal	الموجّه الرئيسي	routeur principal
+the main router	huvudroutern	主路由器	मुख्य राउटर	el router principal	الموجّه الرئيسي	le routeur principal
+the NetMaster server	NetMaster-servern	NetMaster 服务器	NetMaster सर्वर	el servidor NetMaster	خادم NetMaster	le serveur NetMaster
+the device this server is connected through	enheten som servern är ansluten via	此服务器所连接的设备	वह डिवाइस जिससे यह सर्वर जुड़ा है	el dispositivo por el que se conecta este servidor	الجهاز الذي يتصل الخادم عبره	l'appareil par lequel ce serveur est connecté
+none of the common ports	ingen av de vanliga portarna	没有常见端口	कोई आम पोर्ट नहीं	ninguno de los puertos habituales	لا شيء من المنافذ الشائعة	aucun des ports courants
+not scanned yet	inte skannade än	尚未扫描	अभी स्कैन नहीं हुआ	sin escanear aún	لم تُفحص بعد	pas encore scanné
+not yet	inte än	尚未	अभी नहीं	aún no	ليس بعد	pas encore
+now answers with:	svarar nu med:	现在应答的是：	अब जवाब देता है:	ahora responde con:	يجيب الآن بـ:	répond maintenant avec :
+password, language and API keys	lösenord, språk och API-nycklar	密码、语言和 API 密钥	पासवर्ड, भाषा और API कुंजियाँ	contraseña, idioma y claves API	كلمة المرور واللغة ومفاتيح API	mot de passe, langue et clés API
+updates, storage, ports and moving to another computer	uppdateringar, lagring, portar och flytt till en annan dator	更新、存储、端口以及迁移到其他电脑	अपडेट, स्टोरेज, पोर्ट और दूसरे कंप्यूटर पर ले जाना	actualizaciones, almacenamiento, puertos y mudanza a otro ordenador	التحديثات والتخزين والمنافذ والنقل إلى حاسوب آخر	mises à jour, stockage, ports et passage à un autre ordinateur
+what is measured, how often, and the limits	vad som mäts, hur ofta och vilka gränser	测量内容、频率和阈值	क्या मापा जाए, कितनी बार और सीमाएँ	qué se mide, cada cuánto y los límites	ما يُقاس وعدد المرات والحدود	ce qui est mesuré, à quelle fréquence et les seuils
+which phones get them, and about what	vilka mobiler som får dem, och om vad	哪些手机接收以及通知内容	कौन से फ़ोन को और किस बारे में	qué móviles las reciben y sobre qué	الهواتف التي تستقبلها وعن ماذا	quels téléphones les reçoivent, et à quel sujet
+your own rules in the DNS filter	dina egna regler i DNS-filtret	你在 DNS 过滤器中的规则	DNS फ़िल्टर में आपके नियम	tus propias reglas en el filtro DNS	قواعدك الخاصة في مرشّح DNS	vos propres règles dans le filtre DNS
+1 device is not approved	1 enhet är inte godkänd	1 台设备未批准	1 डिवाइस स्वीकृत नहीं है	1 dispositivo no está aprobado	جهاز واحد غير موافق عليه	1 appareil n'est pas approuvé
+devices are not approved	enheter är inte godkända	台设备未批准	डिवाइस स्वीकृत नहीं हैं	dispositivos no están aprobados	أجهزة غير موافق عليها	appareils ne sont pas approuvés
+devices on the network	enheter i nätverket	台设备在网络中	डिवाइस नेटवर्क पर	dispositivos en la red	أجهزة على الشبكة	appareils sur le réseau
+devices scanned.	enheter skannade.	台设备已扫描。	डिवाइस स्कैन हुए।	dispositivos escaneados.	أجهزة فُحصت.	appareils scannés.
+ports can be reached from the internet	portar går att nå från internet	个端口可从互联网访问	पोर्ट इंटरनेट से पहुँच में हैं	puertos son accesibles desde internet	منافذ يمكن الوصول إليها من الإنترنت	ports sont accessibles depuis internet
+thing to look at	sak att titta på	件事需要查看	चीज़ देखने लायक	cosa que revisar	أمر يستحق النظر	chose à regarder
+things to look at	saker att titta på	件事需要查看	चीज़ें देखने लायक	cosas que revisar	أمور تستحق النظر	choses à regarder
+with problems	med problem	项有问题	में समस्या	con problemas	بها مشكلات	avec des problèmes
+since {0}	sedan {0}	自 {0}	{0} से	desde {0}	منذ {0}	depuis {0}
+Nothing answers at that address.	Ingenting svarar på den adressen.	该地址没有应答。	उस पते पर कोई जवाब नहीं।	Nada responde en esa dirección.	لا شيء يجيب على هذا العنوان.	Rien ne répond à cette adresse.
+No answer within 6 seconds.	Inget svar inom 6 sekunder.	6 秒内没有应答。	6 सेकंड में जवाब नहीं।	Sin respuesta en 6 segundos.	لا رد خلال 6 ثوانٍ.	Pas de réponse en 6 secondes.
+The name could not be found.	Namnet kunde inte hittas.	找不到该名称。	नाम नहीं मिला।	No se ha encontrado el nombre.	تعذّر العثور على الاسم.	Le nom est introuvable.
+The certificate is not trusted ({0}).	Certifikatet är inte betrott ({0}).	证书不受信任（{0}）。	प्रमाणपत्र विश्वसनीय नहीं है ({0})।	El certificado no es de confianza ({0}).	الشهادة غير موثوقة ({0}).	Le certificat n'est pas fiable ({0}).
+The site answers with error {0}.	Sajten svarar med fel {0}.	网站返回错误 {0}。	साइट त्रुटि {0} देती है।	El sitio responde con el error {0}.	يرد الموقع بالخطأ {0}.	Le site répond avec l'erreur {0}.
+NetMaster started	NetMaster startade					
+Version {0}. Npcap: active.	Version {0}. Npcap: aktivt.					
+Version {0}. Packet capture: active.	Version {0}. Paketavlyssning: aktiv.					
+Internet paused for {0}	Internet pausat för {0}					
+Internet resumed for {0}	Internet påslaget igen för {0}					
+Changed from {0}.	Ändrat från {0}.					
+No DHCP server responded	Ingen DHCP-server svarade					
+NetMaster got no DHCP offer. New devices may have trouble connecting.	NetMaster fick inget DHCP-svar. Nya enheter kan få svårt att ansluta.					
+DHCP server is responding again	DHCP-servern svarar igen					
+Server DNS servers have changed	Serverns DNS-servrar har ändrats					
+From {0} to {1}. If you did not change this yourself, it may indicate a rogue DHCP server.	Från {0} till {1}. Om du inte har ändrat det själv kan det tyda på en falsk DHCP-server.					
+{0} stopped answering	{0} slutade svara					
+{0} has not answered {1} for the last {2} checks ({3}).	{0} har inte svarat på {1} de senaste {2} kontrollerna ({3}).					
+{0} answers again	{0} svarar igen					
+It was down for {0}.	Den var nere i {0}.					
+New program on the server is using the internet: {0}	Nytt program på servern använder internet: {0}					
+Heavy upload from {0}	Stor uppladdning från {0}					
+{0} is active at night	{0} är aktiv på natten					
+New open port on {0}: {1}	Ny öppen port på {0}: {1}					
+{0} now accepts connections on port {1}.	{0} tar nu emot anslutningar på port {1}.					
+Risky services found in the network	Riskabla tjänster hittades i nätverket					
+New port visible from the internet	Ny port syns från internet					
+Known vulnerabilities reported for your public IP	Kända sårbarheter rapporterade för din publika IP					
+Internet is much slower than usual	Internet är mycket långsammare än vanligt					
+{0} Mbit/s down, normally about {1} Mbit/s.	{0} Mbit/s ned, normalt ungefär {1} Mbit/s.					
+{0} is back up	{0} fungerar igen					
+Down for {0} min.	Nere i {0} min.					
+{0} is down	{0} ligger nere					
+{0} keeps switching Wi-Fi	{0} byter Wi-Fi hela tiden					
+{0} has weak Wi-Fi while in use	{0} har svagt Wi-Fi när den används					
+{0} came online	{0} kom online					
+{0} went offline	{0} försvann					
+Last seen {0} (no sign of it for {1} min).	Sågs senast {0} (inget livstecken på {1} min).					
+Inventory complete	Inventeringen är klar					
+{0} devices were registered as known during the first {1}. New devices will raise alerts from now on.	{0} enheter registrerades som kända under de första {1}. Nya enheter larmar från och med nu.					
+New main router MAC accepted	Ny MAC-adress för huvudroutern godkänd					
+Possible ARP spoofing: router MAC has changed	Möjlig ARP-spoofing: routerns MAC-adress har ändrats					
+Enter its address under Settings → Network and measurements.	Ange dess adress under Inställningar → Nätverk och mätning.					
+Server lost contact with {0}	Servern tappade kontakten med {0}					
+{0} is not responding. Check the cable and power to {1}. Other checks are paused until contact is restored.	{0} svarar inte. Kontrollera kabel och ström till {1}. Övriga kontroller är pausade tills kontakten är tillbaka.					
+Unstable connection to the main router	Ostabil anslutning till huvudroutern					
+Unstable connection to {0}	Ostabil anslutning till {0}					
+Contact with the main router restored	Kontakten med huvudroutern är tillbaka					
+Contact with {0} restored	Kontakten med {0} är tillbaka					
+Connection to the main router is stable again	Anslutningen till huvudroutern är stabil igen					
+Connection to {0} is stable again	Anslutningen till {0} är stabil igen					
+The outage lasted {0}.	Avbrottet varade i {0}.					
+The disruption lasted {0}.	Störningen varade i {0}.					
+No contact with the main router	Ingen kontakt med huvudroutern					
+The server cannot reach {0} ({1}). The fault is local: Wi-Fi, cable or the router itself.	Servern når inte {0} ({1}). Felet är lokalt: Wi-Fi, kabel eller själva routern.					
+{0}. Often Wi-Fi interference or weak signal.	{0}. Beror ofta på Wi-Fi-störningar eller svag signal.					
+Internet down (WAN outage)	Internet ligger nere (avbrott mot leverantören)					
+The router responds but none of {0} do. The fault is probably with your ISP or the router WAN connection.	Routern svarar, men ingen av {0} gör det. Felet ligger troligen hos din internetleverantör eller i routerns anslutning till den.					
+Internet connection disrupted	Internetanslutningen är störd					
+Internet is back	Internet är tillbaka					
+Internet connection is stable again	Internetanslutningen är stabil igen					
+{0} is not responding	{0} svarar inte					
+{0} has not answered ping for the last {1} attempts.	{0} har inte svarat på ping de senaste {1} försöken.					
+{0} is responding again	{0} svarar igen					
+{0} is slow	{0} är långsam					
+{0} is working again	{0} fungerar igen					
+{0} froze for {1}	{0} frös i {1}					
+Poor call quality on the internet connection	Dålig samtalskvalitet på internetanslutningen					
+DNS answers are tampered	DNS-svar är manipulerade					
+Router DNS redirects non-existent names	Routerns DNS skickar om namn som inte finns					
+Unknown DHCP server on the network	Okänd DHCP-server i nätverket					
+Receiving logs from {0}	Tar emot loggar från {0}					
+Logs from unknown source	Loggar från okänd källa					
+{0} sends its log here but is not one of your routers. Open the device and turn on "Router or access point" if it is.	{0} skickar sin logg hit men är inte en av dina routrar. Öppna enheten och slå på "Router eller accesspunkt" om den är det.					
+Cannot receive router logs ({0})	Kan inte ta emot routerloggar ({0})					
+You have {0}. Update under Settings → Server and backup.	Du har {0}. Uppdatera under Inställningar → Server och säkerhetskopia.					
+Investigating {0} ·	Undersöker {0} ·					
+{0} · last hour · learning	{0} · senaste timmen · lär sig					
+nothing	inget					
+no reply	inget svar					
+reply, TTL {0}	svar, TTL {0}					
+none open	inga öppna					
+{0} open	{0} öppna					
+{0} service	{0} tjänst					
+{0} services	{0} tjänster					
+Reachable	Går att nå					
+yes	ja					
+no reply to ping (may block it, or is asleep)	svarar inte på ping (kan blockera det eller vara i viloläge)					
+OS hint	Troligt operativsystem					
+Ping and OS hint	Ping och troligt operativsystem					
+Vendor (from MAC)	Tillverkare (från MAC)					
+randomized (private Wi-Fi address): typical for phones, tablets and laptops	slumpad (privat Wi-Fi-adress): vanligt för mobiler, surfplattor och bärbara datorer					
+DHCP hostname	Namn från DHCP					
+DNS name	DNS-namn					
+mDNS name	mDNS-namn					
+mDNS services	mDNS-tjänster					
+Advertised services	Tjänster den annonserar					
+Service names	Tjänsternas namn					
+Service details	Detaljer om tjänsterna					
+Windows name	Windows-namn					
+Windows name (NetBIOS)	Windows-namn (NetBIOS)					
+UPnP device	UPnP-enhet					
+UPnP description	UPnP-beskrivning					
+UPnP server	UPnP-server					
+Scanning {0} ports + service banners	Skannar {0} portar och tjänster					
+Amazon device	Amazon-enhet					
+Android phone/tablet	Android-mobil eller surfplatta					
+Apple TV / AirPlay device	Apple TV eller AirPlay-enhet					
+ESP-based DIY/smart device	ESP-baserad smart enhet					
+HomeKit smart-home device	HomeKit-enhet för smarta hem					
+IP camera	IP-kamera					
+Network equipment	Nätverksutrustning					
+Smartwatch (often Apple Watch)	Smartklocka (ofta Apple Watch)					
+Tuya smart device	Smart enhet från Tuya					
+Tuya smart device (plug/bulb)	Smart enhet från Tuya (uttag eller lampa)					
+Wi-Fi range extender	Wi-Fi-förstärkare					
+Windows PC	Windows-dator					
+Linux/Android/Apple/embedded (TTL 64)	Linux, Android, Apple eller inbyggt system (TTL 64)					
+Network equipment/RTOS (TTL 255)	Nätverksutrustning eller inbyggt system (TTL 255)					
+No IP address known for this device.	Ingen känd IP-adress för den här enheten.					
+Investigation failed: {0}	Undersökningen misslyckades: {0}					
+Failed: {0}	Misslyckades: {0}					
+no data yet	ingen data än					
+starting…	startar…					
+(only this exact name)	(bara exakt det här namnet)	（仅此确切名称）	(केवल यही नाम)	(solo este nombre exacto)	(هذا الاسم بالضبط فقط)	(seulement ce nom exact)
+(whole site)	(hela sajten)	（整个网站）	(पूरी साइट)	(todo el sitio)	(الموقع كله)	(tout le site)
+Internet is paused for this device. Click to turn it back on.	Internet är pausat för den här enheten. Klicka för att slå på det igen.	此设备的网络已暂停。点击可重新开启。	इस डिवाइस का इंटरनेट रोका गया है। फिर चालू करने के लिए क्लिक करें।	Internet está en pausa para este dispositivo. Haz clic para volver a activarlo.	الإنترنت متوقف لهذا الجهاز. انقر لإعادة تشغيله.	Internet est en pause pour cet appareil. Cliquez pour le réactiver.
+Pause internet for this device	Pausa internet för den här enheten	暂停此设备的网络	इस डिवाइस का इंटरनेट रोकें	Pausar internet en este dispositivo	إيقاف الإنترنت لهذا الجهاز	Mettre internet en pause pour cet appareil
+Mark as a known device you recognise	Markera som en enhet du känner igen	标记为你认识的设备	पहचाने हुए डिवाइस के रूप में चिह्नित करें	Marcar como dispositivo conocido	وضع علامة كجهاز تعرفه	Marquer comme appareil que vous reconnaissez
+Move down	Flytta ned	下移	नीचे ले जाएँ	Bajar	نقل لأسفل	Descendre
+No module matches.	Ingen modul matchar.	没有匹配的模块。	कोई मॉड्यूल नहीं मिला।	Ningún módulo coincide.	لا توجد وحدة مطابقة.	Aucun module ne correspond.
+Everything in the marketplace is installed.	Allt på marknadsplatsen är installerat.	市场中的所有模块均已安装。	मार्केटप्लेस का सब कुछ इंस्टॉल है।	Todo lo del catálogo está instalado.	كل ما في المتجر مثبّت.	Tout le catalogue est installé.
+Enter a port between 1 and 65535.	Ange en port mellan 1 och 65535.	请输入 1 到 65535 之间的端口。	1 से 65535 के बीच पोर्ट लिखें।	Escribe un puerto entre 1 y 65535.	أدخل منفذًا بين 1 و65535.	Saisissez un port entre 1 et 65535.
+Block {0} and everything under it for all devices?	Blockera {0} och allt därunder för alla enheter?	为所有设备阻止 {0} 及其下所有内容？	सभी डिवाइसों के लिए {0} और उसके नीचे सब ब्लॉक करें?	¿Bloquear {0} y todo lo que depende de él en todos los dispositivos?	حظر {0} وكل ما تحته لجميع الأجهزة؟	Bloquer {0} et tout ce qui en dépend pour tous les appareils ?
+Blocked: {0} for all devices. Devices may keep a cached answer for a few minutes.	Blockerat: {0} för alla enheter. Enheter kan ha kvar ett gammalt svar i några minuter.	已为所有设备阻止：{0}。设备可能会保留缓存结果几分钟。	ब्लॉक: {0} सभी डिवाइसों के लिए। डिवाइस कुछ मिनट पुराना जवाब रख सकते हैं।	Bloqueado: {0} en todos los dispositivos. Pueden conservar una respuesta guardada unos minutos.	تم الحظر: {0} لكل الأجهزة. قد تحتفظ الأجهزة بإجابة مخزنة لبضع دقائق.	Bloqué : {0} pour tous les appareils. Une réponse en cache peut rester quelques minutes.
+Blocked: {0} for this device. Devices may keep a cached answer for a few minutes.	Blockerat: {0} för den här enheten. Enheter kan ha kvar ett gammalt svar i några minuter.	已为此设备阻止：{0}。设备可能会保留缓存结果几分钟。	ब्लॉक: {0} इस डिवाइस के लिए। डिवाइस कुछ मिनट पुराना जवाब रख सकते हैं।	Bloqueado: {0} en este dispositivo. Puede conservar una respuesta guardada unos minutos.	تم الحظر: {0} لهذا الجهاز. قد تحتفظ الأجهزة بإجابة مخزنة لبضع دقائق.	Bloqué : {0} pour cet appareil. Une réponse en cache peut rester quelques minutes.
+Allowed: {0} for all devices. Devices may keep a cached answer for a few minutes.	Tillåtet: {0} för alla enheter. Enheter kan ha kvar ett gammalt svar i några minuter.	已为所有设备允许：{0}。设备可能会保留缓存结果几分钟。	अनुमत: {0} सभी डिवाइसों के लिए। डिवाइस कुछ मिनट पुराना जवाब रख सकते हैं।	Permitido: {0} en todos los dispositivos. Pueden conservar una respuesta guardada unos minutos.	تم السماح: {0} لكل الأجهزة. قد تحتفظ الأجهزة بإجابة مخزنة لبضع دقائق.	Autorisé : {0} pour tous les appareils. Une réponse en cache peut rester quelques minutes.
+Allowed: {0} for this device. Devices may keep a cached answer for a few minutes.	Tillåtet: {0} för den här enheten. Enheter kan ha kvar ett gammalt svar i några minuter.	已为此设备允许：{0}。设备可能会保留缓存结果几分钟。	अनुमत: {0} इस डिवाइस के लिए। डिवाइस कुछ मिनट पुराना जवाब रख सकते हैं।	Permitido: {0} en este dispositivo. Puede conservar una respuesta guardada unos minutos.	تم السماح: {0} لهذا الجهاز. قد تحتفظ الأجهزة بإجابة مخزنة لبضع دقائق.	Autorisé : {0} pour cet appareil. Une réponse en cache peut rester quelques minutes.
+private / unknown	privat / okänd	私有 / 未知	निजी / अज्ञात	privado / desconocido	خاص / غير معروف	privé / inconnu
+Route to {0}: {1} hops	Väg till {0}: {1} hopp	到 {0} 的路由：{1} 跳	{0} तक मार्ग: {1} हॉप	Ruta hasta {0}: {1} saltos	المسار إلى {0}: {1} قفزات	Route vers {0} : {1} sauts
+{0} has not used the internet in the last hour.	{0} har inte använt internet den senaste timmen.	{0} 在过去一小时内未使用网络。	{0} ने पिछले घंटे इंटरनेट इस्तेमाल नहीं किया।	{0} no ha usado internet en la última hora.	لم يستخدم {0} الإنترنت في الساعة الأخيرة.	{0} n'a pas utilisé internet depuis une heure.
+{0} has not used the internet in the last hour; showing {1} from the alert.	{0} har inte använt internet den senaste timmen; visar {1} från larmet.	{0} 在过去一小时内未使用网络；显示警报中的 {1}。	{0} ने पिछले घंटे इंटरनेट इस्तेमाल नहीं किया; अलर्ट से {1} दिखाया जा रहा है।	{0} no ha usado internet en la última hora; se muestra {1} de la alerta.	لم يستخدم {0} الإنترنت في الساعة الأخيرة؛ يُعرض {1} من التنبيه.	{0} n'a pas utilisé internet depuis une heure ; {1} de l'alerte est affiché.
+{0} · last hour	{0} · senaste timmen	{0} · 最近一小时	{0} · पिछला घंटा	{0} · última hora	{0} · آخر ساعة	{0} · dernière heure
+✕ Close	✕ Stäng	✕ 关闭	✕ बंद करें	✕ Cerrar	✕ إغلاق	✕ Fermer
+for all devices	för alla enheter	适用于所有设备	सभी डिवाइसों के लिए	para todos los dispositivos	لكل الأجهزة	pour tous les appareils
+Copying the database…	Kopierar databasen…	正在复制数据库…	डेटाबेस कॉपी हो रहा है…	Copiando la base de datos…	جارٍ نسخ قاعدة البيانات…	Copie de la base de données…
+Compressing…	Komprimerar…	正在压缩…	संपीड़ित हो रहा है…	Comprimiendo…	جارٍ الضغط…	Compression…
+Last checked {0} ago.	Kontrollerades för {0} sedan.	{0}前检查过。	{0} पहले जाँचा गया।	Comprobado hace {0}.	آخر فحص قبل {0}.	Vérifié il y a {0}.
+Probably	Troligen	可能是	संभवतः	Probablemente	على الأرجح	Probablement
+Talking to {0}. Signed by {1}.	Kontaktar {0}. Signerat av {1}.					
+Talking to {0}. Not validly signed ({1}).	Kontaktar {0}. Inte giltigt signerat ({1}).					
+Runs from a user/temp folder, which is typical for malware.	Körs från en användar- eller tempmapp, vilket är typiskt för skadlig kod.					
+Addresses involved: {0}	Inblandade adresser: {0}					
+{0} (+{1} similar since the last alert)	{0} (+{1} liknande sedan förra larmet)					
+sites · {0} lookups	sajter · {0} uppslag	个网站 · {0} 次查询	साइटें · {0} लुकअप	sitios · {0} consultas	مواقع · {0} استعلام	sites · {0} requêtes
+sites · {0} lookups ·	sajter · {0} uppslag ·	个网站 · {0} 次查询 ·	साइटें · {0} लुकअप ·	sitios · {0} consultas ·	مواقع · {0} استعلام ·	sites · {0} requêtes ·
+filter	filtrera	过滤	फ़िल्टर	filtrar	تصفية	filtrer
+blocked	blockerade	已阻止	ब्लॉक	bloqueados	محظور	bloqués
+only {0}	bara {0}	仅 {0}	केवल {0}	solo {0}	فقط {0}	seulement {0}
+for {0}	för {0}	适用于 {0}	{0} के लिए	para {0}	لـ {0}	pour {0}
+Unknown (random MAC) · {0}	Okänd (slumpad MAC) · {0}	未知（随机 MAC）· {0}	अज्ञात (रैंडम MAC) · {0}	Desconocido (MAC aleatoria) · {0}	مجهول (MAC عشوائي) · {0}	Inconnu (MAC aléatoire) · {0}
+remove	ta bort	移除	हटाएँ	quitar	إزالة	retirer

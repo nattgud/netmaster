@@ -1,7 +1,7 @@
 {
   "id": "certs",
   "name": "Certificates and domains",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "NetMaster",
   "description": "Warns before the TLS certificates on your web services (NAS, router, home server, websites) and your domain names expire. Works with self-signed certificates in the home network too. Domain dates come straight from the registry (RDAP or WHOIS), no account needed.",
   "provides": [
@@ -25,7 +25,7 @@
       "label": "Also check my monitored services",
       "type": "bool",
       "default": true,
-      "help": "The https:// addresses in Services to monitor (Settings)."
+      "help": "The https:// addresses among your monitored services."
     },
     {
       "key": "domains",

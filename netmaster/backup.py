@@ -1,6 +1,6 @@
 """Moves everything to another computer: one zip with the database, settings, passwords, push key and modules.
 
-The backup is made and restored from Settings → Move or back up. It holds the saved passwords of routers and services
+The backup is made and restored from Settings → Server and backup. It holds the saved passwords of routers and services
 as plain text (they have to work on the new computer), so both need the NetMaster password.
 A restore is only unpacked and checked while NetMaster runs; the files are swapped in at the next start.
 """

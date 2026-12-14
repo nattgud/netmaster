@@ -118,7 +118,7 @@ async def lifespan(app: FastAPI):
 
     tasks = [asyncio.create_task(c) for c in (
         net.run(), dnsm.run(), freeze.run(), _prune_loop(cfg, db), _status_loop(app),
-        inventory.run_poll(), inventory.run_sweep(), dhcp.run(), dnsguard.run(), refresh_oui(),
+        inventory.run_poll(), inventory.run_sweep(), inventory.run_names(), dhcp.run(), dnsguard.run(), refresh_oui(),
         s.ports.run(), s.exposure.run(), s.speed.run(), s.services.run(), s.hostflows.run(),
         s.calls.run(), inventory.run_presence(), s.updater.run(), s.checks.run(),
     )]
@@ -138,6 +138,10 @@ async def lifespan(app: FastAPI):
         db.close()
 
 
+# What the user has chosen to watch, trust or protect. Shown (and edited) next to the thing it is about.
+LISTS = ("services", "routers", "protect", "expected_public_ports", "dhcp_servers")
+
+
 def _status(app: FastAPI) -> dict:
     s = app.state
     return {
@@ -149,6 +153,7 @@ def _status(app: FastAPI) -> dict:
         },
         "push": s.push.status(),
         "services": s.services.status() + s.modules.services(), "speedtest": s.speed.status(), "update": s.updater.status(),
+        "lists": {k: getattr(s.cfg, k) for k in LISTS},
         "checks": s.checks.status(), "ports": s.ports.status(), "exposure": s.exposure.status(), "host_flows": s.hostflows.status() if host.IS_WIN else None,
     }
 
@@ -164,7 +169,7 @@ async def _status_loop(app: FastAPI) -> None:
 app = FastAPI(title="NetMaster", version=__version__, lifespan=lifespan,
               # API reference for other programs, behind the login: /api/docs (and /api/openapi.json)
               docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json",
-              description="Use an API key from Settings → API keys: `Authorization: Bearer nm_...` "
+              description="Use an API key from Settings → Account and access: `Authorization: Bearer nm_...` "
                           "or `X-API-Key: nm_...`. Live updates: the WebSocket /ws sends the same status and events.")
 
 
@@ -254,6 +259,8 @@ async def investigate_device(request: Request, mac: str):
 
     async def gen():
         async for ev in investigate_stream(d, extra):
+            if ev.get("result"):
+                s.inventory.suggest(d["mac"], ev["result"].get("name"))
             yield json.dumps(ev) + "\n"
     return StreamingResponse(gen(), media_type="application/x-ndjson", headers={"Cache-Control": "no-cache"})
 
@@ -563,7 +570,7 @@ def get_settings(request: Request):
 
 
 @app.put("/api/settings")
-def put_settings(request: Request, body: dict = Body(...)):
+async def put_settings(request: Request, body: dict = Body(...)):
     from .config import SETTINGS, load_config, save_settings
     try:
         save_settings(body)
@@ -574,7 +581,16 @@ def put_settings(request: Request, body: dict = Body(...)):
     for s in SETTINGS:  # most settings take effect at once
         if not s.get("restart"):
             setattr(cfg, s["key"], getattr(fresh, s["key"]))
-    request.app.state.db.delay_s = max(0.0, cfg.save_delay_min) * 60
+    s = request.app.state
+    s.db.delay_s = max(0.0, cfg.save_delay_min) * 60
+    if "services" in body:
+        s.services.sync()
+    if "routers" in body:
+        s.net.sync_routers()
+    if "dhcp_servers" in body:
+        s.dhcp.rogue -= s.dhcp.allowed
+    if s.hub.listening:  # every open NetMaster shows the change right away
+        s.hub.publish("status", _status(request.app))
     return {"ok": True, "restart_needed": restart}
 
 
@@ -864,7 +880,7 @@ def auth_setup(request: Request, body: dict = Body(...)):
     import secrets
     if not _is_local(request) and not hmac.compare_digest(str(body.get("code", "")).strip(), a.setup_code() or secrets.token_hex(16)):
         a.failed(ip)
-        raise HTTPException(403, "Open NetMaster inside Home Assistant first and choose a password there, under Settings → Account."
+        raise HTTPException(403, "Open NetMaster inside Home Assistant first and choose a password there, under Settings → Account and access."
                             if host.HOME_ASSISTANT else "Wrong setup code. It is in data/setup-code.txt on the NetMaster computer.")
     try:
         a.set_password(str(body.get("password", "")))
@@ -987,7 +1003,7 @@ def _key_refused(method: str, path: str, scope: str) -> str | None:
     return None
 
 
-# --- API keys (Settings → API keys) ---
+# --- API keys (Settings → Account and access) ---
 @app.get("/api/keys")
 def api_keys(request: Request):
     return {"keys": request.app.state.auth.keys()}

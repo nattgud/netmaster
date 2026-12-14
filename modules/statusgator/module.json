@@ -1,0 +1,45 @@
+{
+  "id": "statusgator",
+  "name": "StatusGator",
+  "version": "1.0.0",
+  "author": "NetMaster",
+  "description": "Shows whether cloud services you depend on (GitHub, Microsoft 365, Spotify and thousands more) have an outage, and alerts you. Works with StatusGator's free plan: 3 services, API included.",
+  "provides": [
+    "service"
+  ],
+  "requires": [],
+  "files": [
+    "module.py",
+    "strings.tsv"
+  ],
+  "settings": [
+    {
+      "key": "token",
+      "label": "API token",
+      "type": "password",
+      "help": "Create a free account at statusgator.com and add the services you want to follow. Then create a token under API in the left menu. Read-only is enough."
+    },
+    {
+      "key": "interval_min",
+      "label": "Check every (minutes)",
+      "type": "number",
+      "default": 5
+    }
+  ],
+  "actions": [
+    {
+      "id": "check",
+      "label": "Check now",
+      "help": "Asks StatusGator for the current status right away."
+    }
+  ],
+  "notifications": [
+    {
+      "id": "outage",
+      "group": "Internet",
+      "label": "Cloud service outages",
+      "desc": "A service you follow in StatusGator has an outage or problems.",
+      "match": "^StatusGator: .+ (?:has an outage|has problems|is under maintenance|works again)$"
+    }
+  ]
+}

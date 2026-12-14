@@ -1,6 +1,6 @@
 # NetMaster modules
 
-This folder is the module marketplace. NetMaster reads `index.json` from the module source (Settings → General → Server → *Module source*), lists every module under Settings → Modules, and downloads a module when you press **Install**. Nothing here is installed by default.
+This folder is the module marketplace. NetMaster reads `index.json` from the module source (Settings → Server and backup → *Module source*), lists every module under Settings → Modules, and downloads a module when you press **Install**. Nothing here is installed by default.
 
 Only install modules you trust: a module runs inside NetMaster with the same rights.
 
@@ -97,7 +97,7 @@ Helpers in `netmaster.sdk`: `http_get(url, headers, timeout, verify_tls)` return
 - `service`: return `{"service": self.watch.status()}` from `status()` to show up in the Services panel.
   NetMaster 0.2.6+: return `{"services": [...]}` for several at once. Each may add `value` (short text for the card) and `detail` (the line under it). See [`certs`](certs/module.py).
 
-Any module can also list what it watches in its card in Settings: return `{"rows": [{"label": ..., "value": ..., "state": "up" | "degraded" | "down"}]}` from `status()` (NetMaster 0.2.6+, at most 50).
+Any module can also list what it watches in its card under Settings → Modules, and on the Monitoring tab: return `{"rows": [{"label": ..., "value": ..., "state": "up" | "degraded" | "down"}]}` from `status()` (NetMaster 0.2.6+, at most 50).
 
 Any module can also define `protect() -> {ip: reason}` for devices that must never be paused.
 

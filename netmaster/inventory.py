@@ -99,6 +99,32 @@ class Inventory:
             except Exception:
                 log.exception("Presence check failed")
 
+    # ---------- suggested names ----------
+    async def run_names(self) -> None:
+        """Asks nameless devices what they call themselves: one at a time, a few small packets, once a day each.
+        The answer is only a suggestion in the app until somebody accepts it."""
+        from .investigate import ask_name
+        asked: dict[str, float] = {}
+        await asyncio.sleep(60)
+        while True:
+            now = time.time()
+            d = next((d for d in self.devices.values() if not d.get("name") and not d.get("hostname")
+                      and not d.get("suggest") and d.get("ip") and now - (d.get("last_seen") or 0) < 180
+                      and now - asked.get(d["mac"], 0) > 86400), None)
+            if d:
+                asked[d["mac"]] = now
+                try:
+                    self.suggest(d["mac"], await ask_name(d["ip"]))
+                except Exception:
+                    log.exception("Name lookup failed")
+            await asyncio.sleep(10 if d else 60)
+
+    def suggest(self, mac: str, name: str | None) -> None:
+        d = self.devices.get(mac)
+        if d and name and not d.get("name") and d.get("suggest") != name:
+            d["suggest"] = name  # kept in memory only
+            self.hub.publish("device", d)
+
     async def run_sweep(self) -> None:
         while True:
             try:
@@ -155,7 +181,7 @@ class Inventory:
                 detail = (f"{ip} should have MAC {self.gateway_mac} but now answers with {mac} ({vendor}).")
                 if claimed:
                     detail += f" The same MAC is used by {', '.join(claimed)} – that device is probably impersonating the router."
-                detail += (f" Source: {source}. Did you replace the main router? Accept the new one under Settings.")
+                detail += (f" Source: {source}. Did you replace the main router? Accept the new one under Security.")
                 self._alert(("gw", mac), "security", "critical", "Possible ARP spoofing: router MAC has changed",
                             detail, ip, kind="arp_spoofing")
 
@@ -248,7 +274,9 @@ class Inventory:
             d["watch"] = int(watch)
             self._present[mac] = self._online(d)
         if name is not None:
-            d["name"] = name.strip() or None
+            d["name"] = name.strip()[:80] or None
+            if d["name"]:
+                d.pop("suggest", None)
         if trusted is not None:
             d["trusted"] = int(trusted)
         self._save(d)
