@@ -27,7 +27,7 @@ The app is in English, Swedish, Chinese, Hindi, Spanish, Arabic and French (Sett
 
 ## Install (Windows)
 
-Pick one. Both install the same thing, and both can be run again to update (your data and settings are kept).
+Pick one. Both install the same thing, and both can be run again to update (your data and settings are kept). Once it runs, **Settings → Updates** shows new versions of NetMaster and of your modules and installs them with one press.
 
 **A. Setup program.** Download `NetMaster-Setup.exe` from the [latest release](https://github.com/nattgud/netmaster/releases/latest) and run it.
 

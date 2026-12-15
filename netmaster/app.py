@@ -105,7 +105,7 @@ async def lifespan(app: FastAPI):
     s.hostflows = HostFlows(db, events, l2, s.geo, lambda: s.modules.public_ip)
     # The frontend's version: changes when any web file changes, so open apps reload themselves.
     from .updater import Updater
-    s.updater = Updater(events, cfg.db_path.parent)
+    s.updater = Updater(events, cfg.db_path.parent, s.modules)
     s.build = hashlib.sha1("".join(f"{p}{p.stat().st_mtime_ns}" for p in sorted(WEB_DIR.rglob("*"))
                                    if p.is_file()).encode()).hexdigest()[:12]
 
@@ -750,6 +750,17 @@ async def update_status(request: Request, check: bool = False):
 async def update_start(request: Request):
     try:
         await asyncio.to_thread(request.app.state.updater.start)
+    except Exception as e:
+        raise HTTPException(400, str(e))
+    return request.app.state.updater.status()
+
+
+@app.post("/api/update/modules")
+async def update_modules(request: Request, body: dict = Body(default={})):
+    """Updates installed modules: {"ids": [...]} or {} for all that have an update."""
+    ids = body.get("ids") if isinstance(body, dict) else None
+    try:
+        request.app.state.updater.update_modules(ids if isinstance(ids, list) else None)
     except Exception as e:
         raise HTTPException(400, str(e))
     return request.app.state.updater.status()

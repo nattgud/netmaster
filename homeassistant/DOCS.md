@@ -37,6 +37,10 @@ A renewed certificate is used after NetMaster has been restarted.
 4. Stop NetMaster on the Windows computer. Otherwise you get every alert twice.
 5. Choose which phones get notifications, see above. Remove the old NetMaster app from their home screens.
 
+## Updates
+
+**Settings → Updates** in NetMaster lists new versions of NetMaster and of your modules. Modules update right there. Home Assistant does not let an app update itself, so for NetMaster the button opens its page in Home Assistant, where you press **Update**.
+
 ## Easy on the SD card and on Home Assistant
 
 - Measurements and router logs are kept in memory and written together every 5 minutes. Alerts, devices and settings are saved at once. A power cut can lose the latest minutes of the graphs. Change it under **Settings → Server and backup → Storage**.

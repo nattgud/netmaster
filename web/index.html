@@ -176,6 +176,12 @@
     </section>
 
     <section id="tab-settings" class="tab" hidden>
+      <div class="panel folded" data-fold="updates">
+        <div class="panel-head"><h2><button type="button" class="fold" aria-expanded="false">Updates</button></h2><span id="update-chip" class="tag update-chip" hidden></span><span class="muted small">NetMaster and its modules</span></div>
+        <div id="update-box" class="update-box"></div>
+        <h3 class="sub-h">Modules</h3>
+        <div id="mod-updates" class="mod-updates"></div>
+      </div>
       <div class="panel folded" data-fold="notif">
         <div class="panel-head"><h2><button type="button" class="fold" aria-expanded="false">Notifications</button></h2><span class="muted small">which phones get them, and about what</span></div>
         <div id="push-panel" class="settings"></div>
@@ -197,8 +203,7 @@
         <div id="apikeys-panel"></div>
       </div>
       <div class="panel folded" data-fold="server">
-        <div class="panel-head"><h2><button type="button" class="fold" aria-expanded="false">Server and backup</button></h2><span id="update-chip" class="tag update-chip" hidden>Update available</span><span class="muted small">updates, storage, ports and moving to another computer</span></div>
-        <div id="update-box" class="update-box"></div>
+        <div class="panel-head"><h2><button type="button" class="fold" aria-expanded="false">Server and backup</button></h2><span class="muted small">storage, ports and moving to another computer</span></div>
         <div id="cfg-server"></div>
         <h3 class="sub-h">Move or back up <span class="muted small">everything in one file</span></h3>
         <div id="backup-panel"></div>

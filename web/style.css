@@ -403,7 +403,12 @@ body.wizard-open { overflow: hidden; }
 .fold::before { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .15s; margin: 0 2px 3px; }
 .panel.folded .fold::before { transform: rotate(-45deg); margin-bottom: 0; }
 .update-box { padding: 8px 0 10px; margin-bottom: 8px; border-bottom: 1px solid var(--border); display: grid; gap: 6px; }
-.update-box .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.update-box .row, .mod-updates .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.mod-updates { display: grid; gap: 8px; padding-bottom: 4px; }
+.mod-up { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.mod-up > div { flex-basis: 100%; }
+a.btn { display: inline-block; text-decoration: none; }
+.panel-head .update-chip { margin-right: auto; }
 /* a module's list of what it watches (status() rows) */
 .mod-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; }
 .mod-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }

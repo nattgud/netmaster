@@ -63,8 +63,8 @@ NOTIF_TYPES = [
     _T("traffic", "Security", "Unusual traffic from a device", "Heavy upload, or activity at night.", r"^Heavy upload from| is active at night", False),
     _T("router_log", "Security", "Alerts from the router logs", "Failed logins, attacks, reboots and similar lines in the router logs.",
        "^(?:" + "|".join(re.escape(r.title) for r in RULES if r.title) + r"|Logs from unknown source)$"),
-    _T("update", "NetMaster", "New NetMaster version", "A newer version of NetMaster is available.",
-       r"^NetMaster \S+ is available$"),
+    _T("update", "NetMaster", "Updates", "A newer version of NetMaster or of a module is available.",
+       r"^(?:NetMaster \S+ is available|Module updates are available)$"),
     _T("system", "NetMaster", "Problems with NetMaster itself", "NetMaster cannot read a router, receive logs or find the gateway.", r".", True),
 ]
 
@@ -222,7 +222,7 @@ class Push:
             return
         payload = {"title": ev["title"], "body": ev.get("detail") or "", "tag": f"nm-{ev['id']}",
                    "severity": ev["severity"], "url": "./#events"}
-        if classify(ev) == "update":  # open Settings → Server and backup at the update box
+        if classify(ev) == "update":  # open Settings → Updates
             payload["url"] = "./#update"
         prefix = "New program on the server is using the internet: "
         if ev["title"].startswith(prefix):  # open the program on the map straight from the notification

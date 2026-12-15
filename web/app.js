@@ -1023,7 +1023,7 @@ function evGo(e) {
   const svc = Object.entries(lists().services).find(([, url]) => url === src);
   if (svc) return [`watch:svc:${svc[0]}`, 'Monitoring →'];
   if (/^(cert|domain):/.test(src) || e.title.startsWith('StatusGator: ')) return ['watch', 'Monitoring →'];
-  if (/^NetMaster \S+ is available$/.test(e.title)) return ['update', 'Update →'];
+  if (/^(NetMaster \S+ is available|Module updates are available)$/.test(e.title)) return ['update', 'Update →'];
   if (e.ntype === 'internet_slow') return ['ov:speed', 'Speed →'];
   const mod = (state.status?.modules || []).find((m) => src === m.id || src.startsWith(`${m.id}:`));
   if (mod) return [`modules:=${mod.id}`, 'Module →'];
@@ -2879,47 +2879,79 @@ document.addEventListener('click', (e) => {
   setFold(p, p.classList.contains('folded'));
 });
 
-// ---------- NetMaster updates (Settings → Server and backup) ----------
+// ---------- Updates (Settings → Updates): NetMaster itself and the modules ----------
+// Home Assistant does not let an app update itself, so there the button opens NetMaster's page in Home Assistant.
+const haAppLink = (slug) => `https://my.home-assistant.io/redirect/supervisor_addon/?addon=${encodeURIComponent(slug)}`;
+let modsWereUpdating = false;
 function renderUpdate(u) {
   if (!u) return;
   state.update = u;
-  const box = $('#update-box'), chip = $('#update-chip'), tab = $('.tabs button[data-tab="settings"]');
-  chip.hidden = !u.available;
-  tab?.classList.toggle('has-update', !!u.available);
+  const mods = u.modules || [], n = (u.available ? 1 : 0) + mods.length;
+  const chip = $('#update-chip'), tab = $('.tabs button[data-tab="settings"]');
+  chip.hidden = !n;
+  chip.textContent = n === 1 ? '1 update' : `${n} updates`;
+  tab?.classList.toggle('has-update', !!n);
+  const checked = u.checked ? ` · checked ${fmtAgo(u.checked)} ago` : '';
+  const check = '<button type="button" class="link small" id="update-check">Check now</button>';
+  const notes = u.notes && u.available ? `<details class="small"><summary>What's new</summary><pre class="update-notes">${esc(u.notes)}</pre></details>` : '';
   let html;
   if (u.updating) {
     html = `<div><b>Updating to ${esc(u.updating)}…</b></div><div class="muted small">NetMaster restarts in a minute or two. This page reloads by itself.</div>`;
-  } else if (u.available) {
-    html = `<div><b>NetMaster ${esc(u.latest)} is available</b> <span class="muted small">(you have ${esc(u.current)})</span></div>
-      ${u.notes ? `<details class="small"><summary>What's new</summary><pre class="update-notes">${esc(u.notes)}</pre></details>` : ''}
-      <div class="row">${u.can_update ? '<button type="button" id="update-go">Update now</button>' : ''}
-        ${u.url ? `<a class="small" href="${esc(u.url)}" target="_blank" rel="noopener">Release on GitHub</a>` : ''}</div>
-      ${u.why_not ? `<div class="muted small">${esc(u.why_not)}</div>` : ''}`;
   } else if (u.managed) {
-    html = `<div>NetMaster ${esc(u.current)} · <span class="muted small">Home Assistant tells you when there is a new version</span></div>`;
+    const slug = u.ha?.slug;
+    const auto = u.ha?.auto_update ? '<div class="muted small">Automatic updates are on in Home Assistant, so it may update by itself.</div>' : '';
+    html = u.available
+      ? `<div><b>NetMaster ${esc(u.latest)} is available</b> <span class="muted small">(you have ${esc(u.current)})</span></div>${notes}
+        <div class="row">${slug ? `<a class="primary btn" href="${haAppLink(slug)}" target="_blank" rel="noopener">Update in Home Assistant</a>` : ''}${check}</div>
+        <div class="muted small">Home Assistant does not let an app update itself. The button opens NetMaster's page in Home Assistant: press Update there. Your settings and data are kept.</div>${auto}`
+      : `<div>NetMaster ${esc(u.current)} · <span class="muted small">${u.ha ? 'up to date' : 'Home Assistant has not answered yet'}${checked}</span> ${check}</div>${auto}`;
+  } else if (u.available) {
+    html = `<div><b>NetMaster ${esc(u.latest)} is available</b> <span class="muted small">(you have ${esc(u.current)})</span></div>${notes}
+      <div class="row">${u.can_update ? '<button type="button" class="primary" id="update-go">Update now</button>' : ''}
+        ${u.url ? `<a class="small" href="${esc(u.url)}" target="_blank" rel="noopener">Release on GitHub</a>` : ''}${check}</div>
+      ${u.why_not ? `<div class="muted small">${esc(u.why_not)}</div>` : ''}`;
   } else {
-    html = `<div>NetMaster ${esc(u.current)} · <span class="muted small">${u.latest ? 'up to date' : 'no release found yet'}${u.checked ? ` · checked ${fmtAgo(u.checked)} ago` : ''}</span>
-      <button type="button" class="link small" id="update-check">Check now</button></div>`;
+    html = `<div>NetMaster ${esc(u.current)} · <span class="muted small">${u.latest ? 'up to date' : 'no release found yet'}${checked}</span> ${check}</div>`;
   }
   if (u.error && !u.updating) html += `<div class="small warn-text">${esc(u.error)}</div>`;
+  const box = $('#update-box');
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
-  // A small box at the top of the overview while an update is available or being installed.
+
+  // Modules with a newer version, each with its own button, and one for all of them.
+  const busy = new Set(u.modules_updating || []), jobs = u.module_jobs || {};
+  const row = (m) => {
+    const j = jobs[m.id];
+    const right = j?.running ? `<span class="muted small">${esc(j.step || 'Updating')} · ${j.pct || 0} %</span>`
+      : busy.has(m.id) ? '<span class="muted small">Waiting…</span>'
+        : `<button type="button" class="ghost small" data-mod-update="${esc(m.id)}">Update</button>`;
+    return `<div class="mod-up"><span><b>${esc(m.name)}</b> <span class="muted small">${esc(m.installed)} → ${esc(m.available)}</span></span>${right}
+      ${j?.error ? `<div class="small danger-text">${esc(j.error)}</div>` : ''}</div>`;
+  };
+  const mhtml = mods.length
+    ? `${mods.map(row).join('')}${mods.length > 1 && !busy.size ? `<div class="row"><button type="button" class="primary" id="mod-update-all">Update all modules (${mods.length})</button></div>` : ''}`
+    : `<div class="muted small">All installed modules are up to date.</div>`;
+  const mbox = $('#mod-updates'), mfull = mhtml + (u.modules_error ? `<div class="small warn-text">${esc(u.modules_error)}</div>` : '');
+  if (mbox.dataset.html !== mfull) { mbox.innerHTML = mfull; mbox.dataset.html = mfull; }
+  // When module updates finish, the module cards show the new versions without a reload.
+  const updatingNow = busy.size > 0 || Object.values(jobs).some((j) => j.running);
+  if (modsWereUpdating && !updatingNow) renderModules();
+  modsWereUpdating = updatingNow;
+
+  // A small box at the top of the overview while something can be updated.
   const ov = $('#ov-update');
+  const what = [u.available ? `NetMaster ${esc(u.latest)}` : '', mods.length ? (mods.length === 1 ? '1 module' : `${mods.length} modules`) : ''].filter(Boolean).join(' · ');
   const ovHtml = u.updating
     ? `<span><b>Updating to ${esc(u.updating)}…</b></span><span class="muted small">This page reloads by itself.</span>`
-    : u.available
-      ? `<span><b>NetMaster ${esc(u.latest)} is available</b></span><span class="muted small">(you have ${esc(u.current)})</span>
-        <button type="button" class="small" data-goto-update>${u.can_update ? 'Update' : 'Show'}</button>`
-      : '';
+    : what ? `<span><b>Updates available:</b> ${what}</span><button type="button" class="small" data-goto-update>Show</button>` : '';
   ov.hidden = !ovHtml;
   if (ov.dataset.html !== ovHtml) { ov.innerHTML = ovHtml; ov.dataset.html = ovHtml; }
 }
-// Settings → Server and backup, opened and scrolled to the update box (from the overview box or a notification).
+// Settings → Updates, opened and scrolled to (from the overview box or a notification).
 function gotoUpdate() {
   showTab('settings');
-  const p = $('.panel[data-fold="server"]');
+  const p = $('.panel[data-fold="updates"]');
   if (p) setFold(p, true);
-  setTimeout(() => $('#update-box').scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+  setTimeout(() => p?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
 }
 $('#ov-update').addEventListener('click', (e) => { if (e.target.closest('[data-goto-update]')) gotoUpdate(); });
 function updateFromHash() {
@@ -2933,10 +2965,15 @@ document.addEventListener('click', async (e) => {
   if (e.target.id === 'update-check') {
     e.target.disabled = true; e.target.textContent = 'Checking…';
     try { renderUpdate(await api('/api/update?check=1')); } catch (err) { alert(err.message); }
+    $('#update-box').dataset.html = ''; renderUpdate(state.update);  // redraw even when nothing changed, so the button comes back
   } else if (e.target.id === 'update-go') {
     if (!confirm(`Update NetMaster to ${state.update.latest}?\n\nNetMaster stops for a minute or two while it updates. Your settings and data are kept.`)) return;
     e.target.disabled = true; e.target.textContent = 'Starting…';
     try { renderUpdate(await api('/api/update', 'POST')); } catch (err) { alert(err.message); e.target.disabled = false; e.target.textContent = 'Update now'; }
+  } else if (e.target.id === 'mod-update-all' || e.target.dataset.modUpdate) {
+    const ids = e.target.dataset.modUpdate ? [e.target.dataset.modUpdate] : undefined;
+    e.target.disabled = true;
+    try { renderUpdate(await api('/api/update/modules', 'POST', ids ? { ids } : {})); } catch (err) { alert(err.message); e.target.disabled = false; }
   }
 });
 api('/api/update').then(renderUpdate).catch(() => {});
