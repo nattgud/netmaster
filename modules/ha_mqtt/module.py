@@ -13,6 +13,11 @@ What shows up in Home Assistant:
     device_tracker.<name>            home / not_home, with IP, MAC, vendor, connection and top 3 sites
     switch.<name>_internet           on = has internet, off = paused (only when a router module can pause)
     sensor.<name>_ip_address         the current IP (diagnostic)
+    sensors with history (see METRICS): speed, data used today, Wi-Fi signal and connection, open ports,
+                                     response time and packet loss. Some start disabled: turn on what you
+                                     want to keep on the device's page in Home Assistant (Entities)
+Measured every interval_s seconds, but each value has its own topic and is only sent when it changed
+(numbers: by more than DEADBAND), so Home Assistant stores as little as possible.
 Devices are linked by MAC, so they join a device Home Assistant already knows from another integration.
 """
 from __future__ import annotations
@@ -53,6 +58,50 @@ KINDS = {
 }
 ONLINE_S = 600          # same limit as "online" in NetMaster
 TOP_EVERY_S = 300       # top sites change slowly
+USAGE_EVERY_S = 300     # data used today is read from the database this often
+PING_WINDOW_S = 300     # response time and packet loss over the last 5 minutes
+PORTS_EVERY_S = 300     # devices shared with Home Assistant get their ports checked this often (others: every 6 h)
+
+# Only real changes are sent: a measurement is sent again when it moved at least this much (absolute, relative).
+# Anything else (text, on/off, unknown <-> known) is sent as soon as it differs.
+DEADBAND = {"download": (0.2, 0.10), "upload": (0.2, 0.10), "data_today": (10, 0.0), "signal": (3, 0.0),
+            "response_time": (2, 0.20), "packet_loss": (5, 0.0)}
+
+# Measurements per device, one topic each. Home Assistant stores history for every enabled entity; the user
+# turns entities on or off on the device's page. (id, platform, name, enabled by default, extra discovery
+# fields). Keep the ids stable.
+METRICS = [
+    ("download", "sensor", "Download", True, {"device_class": "data_rate", "unit_of_measurement": "Mbit/s",
+                                             "state_class": "measurement", "suggested_display_precision": 1}),
+    ("upload", "sensor", "Upload", True, {"device_class": "data_rate", "unit_of_measurement": "Mbit/s",
+                                         "state_class": "measurement", "suggested_display_precision": 1}),
+    ("data_today", "sensor", "Data used today", True, {"device_class": "data_size", "unit_of_measurement": "MB",
+                                                      "state_class": "total_increasing", "suggested_display_precision": 0}),
+    ("signal", "sensor", "Wi-Fi signal", True, {"device_class": "signal_strength", "unit_of_measurement": "dBm",
+                                               "state_class": "measurement"}),
+    ("connection", "sensor", "Connection", True, {"icon": "mdi:access-point-network"}),
+    ("open_ports", "sensor", "Open ports", True, {"state_class": "measurement", "icon": "mdi:lan-pending",
+                                                 "unit_of_measurement": "ports"}),
+    ("risky_port", "binary_sensor", "Risky port open", True, {"device_class": "problem"}),
+    ("response_time", "sensor", "Response time", True, {"device_class": "duration", "unit_of_measurement": "ms",
+                                                       "state_class": "measurement", "suggested_display_precision": 0}),
+    ("packet_loss", "sensor", "Packet loss", True, {"unit_of_measurement": "%", "state_class": "measurement",
+                                                   "icon": "mdi:lan-disconnect", "suggested_display_precision": 0}),
+    ("wifi_network", "sensor", "Wi-Fi network", False, {"icon": "mdi:wifi"}),
+    ("online", "binary_sensor", "Online", False, {"device_class": "connectivity"}),
+    ("top_site", "sensor", "Most visited site", False, {"icon": "mdi:web"}),
+    ("last_seen", "sensor", "Last seen", False, {"device_class": "timestamp", "entity_category": "diagnostic"}),
+]
+CONN = {"WIRED": "Wired", "HOST_2G": "Wi-Fi 2.4 GHz", "HOST_5G": "Wi-Fi 5 GHz", "HOST_6G": "Wi-Fi 6 GHz",
+        "GUEST_2G": "Guest Wi-Fi 2.4 GHz", "GUEST_5G": "Guest Wi-Fi 5 GHz", "GUEST_6G": "Guest Wi-Fi 6 GHz",
+        "IOT_2G": "IoT Wi-Fi 2.4 GHz", "IOT_5G": "IoT Wi-Fi 5 GHz", "IOT_6G": "IoT Wi-Fi 6 GHz"}
+
+
+def _conn(v) -> str | None:
+    if not v:
+        return None
+    v = str(v).split(".")[-1].upper()
+    return CONN.get(v, v.replace("_", " ").title())
 MAC_RX = re.compile(r"^([0-9a-f]{2}:){5}[0-9a-f]{2}$")
 IP_RX = re.compile(r"^\d+\.\d+\.\d+\.\d+$")
 
@@ -69,7 +118,7 @@ class Module(ModuleBase):
         self.port = int(float(s.get("port") or 1883))
         self.disc = (s.get("discovery_prefix") or "homeassistant").strip().strip("/")
         self.pre = (s.get("topic_prefix") or "netmaster").strip().strip("/")
-        self.interval = max(10.0, float(s.get("interval_s") or 30))
+        self.interval = max(5.0, float(s.get("interval_s") or 10))
         node_file = ctx.data_dir / "node_id"
         if not node_file.exists():
             node_file.write_text("nm_" + secrets.token_hex(3), "utf-8")
@@ -83,6 +132,11 @@ class Module(ModuleBase):
         self.shared: set[str] = set()   # MACs with entities in Home Assistant
         self.switches: set[str] = set()
         self.top: dict[str, tuple[float, list]] = {}
+        self.usage: tuple[float, float, dict] = (0.0, 0.0, {})  # (read at, midnight, {mac: [down, up] bytes})
+        self.round: dict = {}  # per round: open ports and ping results from NetMaster's status
+        self.pings: dict[str, list] = {}  # mac -> [(time, response ms or None = no answer)] for PING_WINDOW_S
+        self.ports: dict[str, tuple[float, str, list[int]]] = {}  # mac -> (checked at, ip, open ports)
+        self.values: dict[str, object] = {}  # topic -> last value sent, for the deadband
         self.alerts = 0
 
     # ---------- MQTT ----------
@@ -208,13 +262,23 @@ class Module(ModuleBase):
         elif mac in self.switches:
             self._pub(topic, "")
             self.switches.discard(mac)
+        for mid, platform, name, enabled, extra in METRICS:
+            cfg = self._base(f"{n}_{i}_{mid}", name, dev, state_topic=f"{base}/m/{mid}", **extra)
+            if not enabled:
+                cfg["enabled_by_default"] = False
+            if mid in ("open_ports", "data_today", "response_time", "packet_loss"):
+                cfg["json_attributes_topic"] = f"{base}/m/{mid}/attributes"
+            self._pub(f"{self.disc}/{platform}/{n}/{i}_{mid}/config", cfg)
 
     def _remove_device(self, mac: str) -> None:
         i, n = self._id(mac), self.node
-        for t in (f"device_tracker/{n}/{i}", f"sensor/{n}/{i}_ip", f"switch/{n}/{i}_internet"):
+        for t in [f"device_tracker/{n}/{i}", f"sensor/{n}/{i}_ip", f"switch/{n}/{i}_internet"] + [
+                f"{platform}/{n}/{i}_{mid}" for mid, platform, *_ in METRICS]:
             self._pub(f"{self.disc}/{t}/config", "")
         self.shared.discard(mac)
         self.switches.discard(mac)
+        self.pings.pop(mac, None)
+        self.ports.pop(mac, None)
         self._save_shared()
 
     def _save_shared(self) -> None:
@@ -232,13 +296,16 @@ class Module(ModuleBase):
         now = time.time()
         unknown = [{"name": self._name(m, d), "ip": d.get("ip"), "mac": m, "vendor": d.get("vendor"),
                     "host_name": d.get("hostname"), "online": now - (d.get("last_seen") or 0) < ONLINE_S,
-                    "first_seen": _iso(d.get("first_seen")), "last_seen": _iso(d.get("last_seen"))}
+                    "first_seen": _iso(d.get("first_seen"))}
                    for m, d in devs.items() if not d.get("trusted")]
         unknown.sort(key=lambda x: x["first_seen"] or "", reverse=True)
+        # No last_seen here: it changes all the time and would resend the list every round.
         # Home Assistant limits attribute size, so the list is capped (the count is not).
         self._pub(f"{self.pre}/unknown_devices", {"count": len(unknown), "devices": unknown[:40]}, force=force)
 
         want = {m for m, d in devs.items() if d.get("share")}
+        if want:
+            await self._prepare_round(want)
         for mac in self.shared - want:  # unticked or forgotten
             self._remove_device(mac)
         can_pause = self.ctx.can_pause
@@ -263,15 +330,14 @@ class Module(ModuleBase):
         i = self._id(mac)
         base = f"{self.pre}/device/{i}"
         online = time.time() - (d.get("last_seen") or 0) < ONLINE_S
+        # Only things that rarely change: speed, signal and last seen have their own sensors.
         attrs = {"ip": d.get("ip"), "mac": mac, "host_name": d.get("hostname"), "vendor": d.get("vendor"),
                  "netmaster_name": d.get("name"), "known": bool(d.get("trusted")),
                  "randomized_mac": bool(d.get("randomized")), "first_seen": _iso(d.get("first_seen")),
-                 "last_seen": _iso(d.get("last_seen")), "internet_paused": paused}
+                 "internet_paused": paused}
         t = self.ctx.traffic(mac) or {}
         if t:
-            attrs |= {"download_mbps": round((t.get("down") or 0) * 8 / 1e6, 2),
-                      "upload_mbps": round((t.get("up") or 0) * 8 / 1e6, 2),
-                      "connection": t.get("conn"), "ssid": t.get("ssid"), "signal": t.get("signal")}
+            attrs |= {"connection": _conn(t.get("conn")), "ssid": t.get("ssid")}
         top = await self._top(mac, d.get("ip"))
         if top is not None:
             attrs["top_domains"] = [x["domain"] for x in top]
@@ -282,6 +348,159 @@ class Module(ModuleBase):
         self._pub(f"{base}/ip", d.get("ip") or "", force=force)
         if with_switch:
             self._pub(f"{base}/internet", "OFF" if paused else "ON", force=force)
+        values, attributes = self._metrics(mac, d, online, t, top)
+        for mid, platform, *_ in METRICS:
+            self._pub_value(f"{base}/m/{mid}", values.get(mid), platform, mid, force)
+        for mid, a in attributes.items():
+            self._pub(f"{base}/m/{mid}/attributes", a, force=force)
+
+    def _pub_value(self, topic: str, v, platform: str, mid: str, force: bool) -> None:
+        """Sends a measurement only when it changed; numbers only when they moved more than DEADBAND."""
+        old = self.values.get(topic, ...)
+        if not force and old is not ... and isinstance(v, (int, float)) and isinstance(old, (int, float)) \
+                and not isinstance(v, bool) and mid in DEADBAND:
+            absolute, relative = DEADBAND[mid]
+            diff = abs(v - old)
+            if diff < absolute or diff < relative * max(abs(v), abs(old)):
+                if not (mid == "data_today" and v < old):  # midnight: the new day starts at 0
+                    return
+        if platform == "binary_sensor":
+            payload = "ON" if v else "OFF"
+        else:
+            payload = "None" if v is None else str(v)  # "None" = unknown in Home Assistant
+        if not force and self.sent.get(topic) == payload:
+            return
+        self._pub(topic, payload, force=force)
+        if self.sent.get(topic) == payload:  # really sent (connected)
+            self.values[topic] = v
+
+    async def _prepare_round(self, macs: set[str]) -> None:
+        """What every device's measurements need, read once per round."""
+        try:
+            st = self.ctx.status() or {}
+        except Exception as e:
+            self.ctx.log.info("Status for Home Assistant failed: %s", e)
+            st = {}
+        ports = st.get("ports") or {}
+        pings = {t.get("host"): t for t in st.get("targets") or [] if t.get("kind") == "device" and t.get("host")}
+        self.round = {"open": ports.get("open") or {}, "names": ports.get("names") or {},
+                      "risky": set(ports.get("risky") or []), "pings": pings}
+        await asyncio.gather(self._ping(macs, pings), self._scan_ports(macs))
+        now = time.time()
+        lt = time.localtime(now)
+        midnight = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
+        if now - self.usage[0] >= USAGE_EVERY_S or self.usage[1] != midnight:
+            def read():
+                marks = ",".join("?" * len(macs))
+                rows = self.ctx.db.query(f"SELECT mac, SUM(down) AS d, SUM(up) AS u FROM usage "
+                                         f"WHERE ts >= ? AND mac IN ({marks}) GROUP BY mac", (midnight, *sorted(macs)))
+                return {r["mac"]: [r["d"] or 0, r["u"] or 0] for r in rows}
+            try:
+                self.usage = (now, midnight, await self.ctx.to_thread(read))
+            except Exception as e:
+                self.ctx.log.info("Data used today failed: %s", e)
+
+    def _online_ips(self, macs: set[str]) -> dict[str, str]:
+        devs, now = self.ctx.devices(), time.time()
+        return {m: devs[m]["ip"] for m in macs if m in devs and devs[m].get("ip")
+                and now - (devs[m].get("last_seen") or 0) < ONLINE_S}
+
+    async def _ping(self, macs: set[str], measured: dict) -> None:
+        """One ping per device and round, for devices NetMaster does not already ping (routers, access points)."""
+        try:
+            from netmaster.probes import ping_once
+        except ImportError:
+            return
+        for m in list(self.pings):
+            if m not in macs:
+                del self.pings[m]
+        todo = {m: ip for m, ip in self._online_ips(macs).items() if ip not in measured}
+        if not todo:
+            return
+        results = await asyncio.gather(*(self.ctx.to_thread(ping_once, ip, 1000) for ip in todo.values()),
+                                       return_exceptions=True)
+        now = time.time()
+        for m, ms in zip(todo, results):
+            p = self.pings.setdefault(m, [])
+            p.append((now, None if isinstance(ms, BaseException) else ms))
+            p[:] = [x for x in p if now - x[0] <= PING_WINDOW_S]
+
+    async def _scan_ports(self, macs: set[str]) -> None:
+        """The same port check as NetMaster's own, but every few minutes for the devices you share."""
+        try:
+            from netmaster.insights import PORTS
+        except ImportError:
+            return
+        now = time.time()
+        for m in list(self.ports):
+            if m not in macs:
+                del self.ports[m]
+        todo = {m: ip for m, ip in self._online_ips(macs).items()
+                if now - self.ports.get(m, (0, "", []))[0] >= PORTS_EVERY_S or self.ports[m][1] != ip}
+        if not todo:
+            return
+        sem = asyncio.Semaphore(40)
+
+        async def probe(ip: str, port: int) -> bool:
+            async with sem:
+                try:
+                    _, w = await asyncio.wait_for(asyncio.open_connection(ip, port), 0.8)
+                    w.close()
+                    return True
+                except Exception:
+                    return False
+        for m, ip in todo.items():
+            found = await asyncio.gather(*(probe(ip, p) for p in PORTS))
+            self.ports[m] = (now, ip, sorted(p for p, ok in zip(PORTS, found) if ok))
+
+    def _ping_result(self, mac: str, ip: str | None) -> tuple[float | None, float | None, bool]:
+        """(response time ms, packet loss %, measured) from NetMaster's own ping or this module's."""
+        t = self.round.get("pings", {}).get(ip)
+        if t:
+            return (t.get("median_ms") if t.get("state") != "down" else None), t.get("loss_pct"), True
+        p = [ms for _, ms in self.pings.get(mac) or []]
+        if not p:
+            return None, None, False
+        ok = sorted(x for x in p if x is not None)
+        return (round(ok[len(ok) // 2], 1) if ok else None), round(100 * (len(p) - len(ok)) / len(p)), True
+
+    def _metrics(self, mac: str, d: dict, online: bool, t: dict, top) -> tuple[dict, dict]:
+        """(value per measurement, attributes per measurement). None = unknown (shown as unknown, not 0)."""
+        r = self.round
+        own = self.ports.get(mac)
+        found = own[2] if own else r.get("open", {}).get(mac)
+        try:
+            from netmaster.insights import PORTS, RISKY
+        except ImportError:
+            PORTS, RISKY = {int(k): v for k, v in r.get("names", {}).items()}, r.get("risky", set())
+        ms, loss, pinged = self._ping_result(mac, d.get("ip"))
+        seen = d.get("last_seen")
+        if seen and online:  # changes all the time while online: to the 10 minutes, so it is sent 6 times an hour
+            seen -= seen % 600
+        down, up = self.usage[2].get(mac, [0, 0])
+        mb = lambda b: round(b / 1e6, 1)
+        rate = lambda v: round((v or 0) * 8 / 1e6, 1) if t else None
+        ports = [f"{p} ({PORTS.get(p, '?')})" for p in found] if found is not None else None
+        values = {
+            "download": rate(t.get("down")), "upload": rate(t.get("up")),
+            "data_today": mb(down + up) if t or mac in self.usage[2] else None,
+            "signal": t.get("signal") if t else None,
+            "connection": _conn(t.get("conn")) if t else None,
+            "wifi_network": (t.get("ssid") or None) if t else None,
+            "open_ports": len(found) if found is not None else None,
+            "risky_port": bool(found and any(p in RISKY for p in found)),
+            "response_time": ms if online else None, "packet_loss": loss if online else None,
+            "online": online,
+            "top_site": top[0]["domain"] if top else None,
+            "last_seen": re.sub(r"(\d\d)(\d\d)$", r"\1:\2", _iso(seen) or "") or None,  # +01:00
+        }
+        attributes = {
+            "open_ports": {"ports": ports, "risky_ports": [x for p, x in zip(found or [], ports or []) if p in RISKY]},
+            "data_today": {"downloaded_mb": mb(down), "uploaded_mb": mb(up)},
+            "response_time": {"measured": pinged, "window_minutes": PING_WINDOW_S // 60},
+            "packet_loss": {"measured": pinged, "window_minutes": PING_WINDOW_S // 60},
+        }
+        return values, attributes
 
     async def _top(self, mac: str, ip: str | None):
         cached = self.top.get(mac)

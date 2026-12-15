@@ -42,9 +42,9 @@
     {
       "id": "ha_mqtt",
       "name": "Home Assistant (MQTT)",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "author": "NetMaster",
-      "description": "Sends security alerts (with a fixed type per alert for automations, plus the device, IP, MAC and details such as the port or program), the number of unknown devices, and the devices you pick (presence, IP, MAC, top sites and an Internet pause switch) to Home Assistant through your MQTT broker. Home Assistant finds everything by itself (MQTT discovery).",
+      "description": "Sends security alerts (with a fixed type per alert for automations, plus the device, IP, MAC and details such as the port or program), the number of unknown devices, and the devices you pick to Home Assistant through your MQTT broker: presence, IP, MAC and an Internet pause switch, plus measurements with history (download and upload speed, data used today, Wi-Fi signal and connection, open ports, response time and packet loss). Choose which measurements to keep on the device's page in Home Assistant. Home Assistant finds everything by itself (MQTT discovery).",
       "provides": [
         "smart_home"
       ],
@@ -52,17 +52,17 @@
         "paho-mqtt>=2.0"
       ],
       "description_i18n": {
-        "sv": "Skickar säkerhetslarm (med en fast typ per larm för automationer, plus enhet, IP, MAC och detaljer som port eller program), antalet okända enheter och de enheter du väljer (närvaro, IP, MAC, mest besökta sajter och en brytare för att pausa internet) till Home Assistant via din MQTT-broker. Home Assistant hittar allt själv (MQTT discovery).",
-        "zh": "通过你的 MQTT 代理向 Home Assistant 发送安全警报（每种警报有固定类型便于自动化，并包含设备、IP、MAC 以及端口或程序等详情）、未知设备数量以及你选择的设备（在线状态、IP、MAC、常访问网站和暂停上网开关）。Home Assistant 会自动发现所有内容（MQTT discovery）。",
-        "hi": "आपके MQTT ब्रोकर के ज़रिए Home Assistant को सुरक्षा अलर्ट (ऑटोमेशन के लिए हर अलर्ट का तय प्रकार, साथ में डिवाइस, IP, MAC और पोर्ट या प्रोग्राम जैसी जानकारी), अज्ञात डिवाइसों की संख्या और आपके चुने डिवाइस (उपस्थिति, IP, MAC, शीर्ष साइटें और इंटरनेट रोकने का स्विच) भेजता है। Home Assistant सब कुछ खुद ढूँढ लेता है (MQTT discovery)।",
-        "es": "Envía alertas de seguridad (con un tipo fijo por alerta para automatizaciones, más el dispositivo, IP, MAC y detalles como el puerto o el programa), el número de dispositivos desconocidos y los dispositivos que elijas (presencia, IP, MAC, sitios más visitados y un interruptor para pausar Internet) a Home Assistant a través de tu broker MQTT. Home Assistant lo encuentra todo solo (MQTT discovery).",
-        "ar": "يرسل تنبيهات الأمان (بنوع ثابت لكل تنبيه للأتمتة، مع الجهاز وIP وMAC وتفاصيل مثل المنفذ أو البرنامج)، وعدد الأجهزة غير المعروفة، والأجهزة التي تختارها (التواجد وIP وMAC وأكثر المواقع زيارة ومفتاح لإيقاف الإنترنت) إلى Home Assistant عبر وسيط MQTT لديك. يعثر Home Assistant على كل شيء بنفسه (MQTT discovery).",
-        "fr": "Envoie les alertes de sécurité (avec un type fixe par alerte pour les automatisations, plus l'appareil, l'IP, la MAC et des détails comme le port ou le programme), le nombre d'appareils inconnus et les appareils que vous choisissez (présence, IP, MAC, sites les plus visités et un interrupteur de pause Internet) à Home Assistant via votre broker MQTT. Home Assistant trouve tout seul (MQTT discovery)."
+        "sv": "Skickar säkerhetslarm (med en fast typ per larm för automationer, plus enhet, IP, MAC och detaljer som port eller program), antalet okända enheter och de enheter du väljer till Home Assistant via din MQTT-broker: närvaro, IP, MAC och en brytare för att pausa internet, plus mätvärden med historik (hastighet ner och upp, data använd i dag, wifi-signal och anslutning, öppna portar, svarstid och paketförlust). Välj vilka mätvärden som ska sparas på enhetens sida i Home Assistant. Home Assistant hittar allt själv (MQTT discovery).",
+        "zh": "通过你的 MQTT 代理向 Home Assistant 发送安全警报（每种警报有固定类型便于自动化，并包含设备、IP、MAC 以及端口或程序等详情）、未知设备数量以及你选择的设备：在线状态、IP、MAC 和暂停上网开关，以及带历史记录的测量值（下载和上传速度、今日用量、Wi-Fi 信号和连接方式、开放端口、响应时间和丢包率）。在 Home Assistant 的设备页面选择要保留哪些测量值。Home Assistant 会自动发现所有内容（MQTT discovery）。",
+        "hi": "आपके MQTT ब्रोकर के ज़रिए Home Assistant को सुरक्षा अलर्ट (ऑटोमेशन के लिए हर अलर्ट का तय प्रकार, साथ में डिवाइस, IP, MAC और पोर्ट या प्रोग्राम जैसी जानकारी), अज्ञात डिवाइसों की संख्या और आपके चुने डिवाइस भेजता है: उपस्थिति, IP, MAC और इंटरनेट रोकने का स्विच, साथ में इतिहास वाले माप (डाउनलोड और अपलोड गति, आज इस्तेमाल हुआ डेटा, Wi-Fi सिग्नल और कनेक्शन, खुले पोर्ट, प्रतिक्रिया समय और पैकेट लॉस)। Home Assistant में डिवाइस के पेज पर चुनें कि कौन से माप रखने हैं। Home Assistant सब कुछ खुद ढूँढ लेता है (MQTT discovery)।",
+        "es": "Envía a Home Assistant a través de tu broker MQTT alertas de seguridad (con un tipo fijo por alerta para automatizaciones, más el dispositivo, IP, MAC y detalles como el puerto o el programa), el número de dispositivos desconocidos y los dispositivos que elijas: presencia, IP, MAC y un interruptor para pausar Internet, además de mediciones con historial (velocidad de descarga y subida, datos usados hoy, señal y conexión Wi-Fi, puertos abiertos, tiempo de respuesta y pérdida de paquetes). Elige qué mediciones guardar en la página del dispositivo en Home Assistant. Home Assistant lo encuentra todo solo (MQTT discovery).",
+        "ar": "يرسل إلى Home Assistant عبر وسيط MQTT لديك تنبيهات الأمان (بنوع ثابت لكل تنبيه للأتمتة، مع الجهاز وIP وMAC وتفاصيل مثل المنفذ أو البرنامج)، وعدد الأجهزة غير المعروفة، والأجهزة التي تختارها: التواجد وIP وMAC ومفتاح لإيقاف الإنترنت، بالإضافة إلى قياسات مع السجل (سرعة التنزيل والرفع، والبيانات المستخدمة اليوم، وإشارة Wi-Fi ونوع الاتصال، والمنافذ المفتوحة، وزمن الاستجابة وفقدان الحزم). اختر القياسات التي تريد الاحتفاظ بها من صفحة الجهاز في Home Assistant. يعثر Home Assistant على كل شيء بنفسه (MQTT discovery).",
+        "fr": "Envoie à Home Assistant via votre broker MQTT les alertes de sécurité (avec un type fixe par alerte pour les automatisations, plus l'appareil, l'IP, la MAC et des détails comme le port ou le programme), le nombre d'appareils inconnus et les appareils que vous choisissez : présence, IP, MAC et un interrupteur de pause Internet, ainsi que des mesures avec historique (débit descendant et montant, données utilisées aujourd'hui, signal et connexion Wi-Fi, ports ouverts, temps de réponse et perte de paquets). Choisissez les mesures à conserver sur la page de l'appareil dans Home Assistant. Home Assistant trouve tout seul (MQTT discovery)."
       },
       "sha256": {
-        "module.json": "0d0c710d231c5ba2be5f60f22363d5fa2cacafc093d4a44bcb953718673def55",
-        "module.py": "c98a05c8838775bc4924961cebbbc1a184a64130b54c41cc04db830e0bb8c225",
-        "strings.tsv": "6c650e6f3e66dd5220a4010e3140ed49c469bae634e4e22e0940852cd747df1f"
+        "module.json": "f7b2a02c25740ab078e6c340c51ce9f4dc6d0b2a86009c8ee9d1a78a0bb34572",
+        "module.py": "8283d0551c8e5c4b02bf4f9e5d3cc3ffb8f5070a68ae16ef41b44aed5c2a8e5d",
+        "strings.tsv": "1a16ab4dc6f9ac224a087ee7b782e07bdd3bd45d2354a450da47b0c3ca4b80c3"
       }
     },
     {

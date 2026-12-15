@@ -1,9 +1,9 @@
 {
   "id": "ha_mqtt",
   "name": "Home Assistant (MQTT)",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "author": "NetMaster",
-  "description": "Sends security alerts (with a fixed type per alert for automations, plus the device, IP, MAC and details such as the port or program), the number of unknown devices, and the devices you pick (presence, IP, MAC, top sites and an Internet pause switch) to Home Assistant through your MQTT broker. Home Assistant finds everything by itself (MQTT discovery).",
+  "description": "Sends security alerts (with a fixed type per alert for automations, plus the device, IP, MAC and details such as the port or program), the number of unknown devices, and the devices you pick to Home Assistant through your MQTT broker: presence, IP, MAC and an Internet pause switch, plus measurements with history (download and upload speed, data used today, Wi-Fi signal and connection, open ports, response time and packet loss). Choose which measurements to keep on the device's page in Home Assistant. Home Assistant finds everything by itself (MQTT discovery).",
   "provides": [
     "smart_home"
   ],
@@ -69,9 +69,10 @@
     },
     {
       "key": "interval_s",
-      "label": "Update every (seconds)",
+      "label": "Measure every (seconds)",
       "type": "number",
-      "default": 30
+      "default": 10,
+      "help": "How often the devices you show in Home Assistant are measured. Only values that changed are sent, so a short time does not fill Home Assistant's history."
     }
   ]
 }
