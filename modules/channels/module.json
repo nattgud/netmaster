@@ -1,13 +1,14 @@
 {
   "id": "channels",
-  "name": "Wi-Fi and Zigbee channels",
-  "version": "1.0.1",
+  "name": "Wi-Fi and Zigbee",
+  "version": "1.1.0",
   "author": "NetMaster",
-  "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. Finds ZHA in Home Assistant by itself, and suggests quieter channels. Changes nothing.",
+  "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. With ZHA in Home Assistant: add Zigbee devices step by step and check that they really work, see every device's signal, battery and last contact, and ZHA's warnings in plain words. Never changes a channel.",
   "provides": [],
   "requires": [],
   "files": [
     "module.py",
+    "zhalink.py",
     "strings.tsv"
   ],
   "settings": [
@@ -24,6 +25,20 @@
       "type": "number",
       "default": 24,
       "help": "ZHA's channel scan keeps the Zigbee radio busy for about 4 seconds. 0 = only when you press Scan now."
+    },
+    {
+      "key": "zha_tools",
+      "label": "Zigbee tools (ZHA)",
+      "type": "bool",
+      "default": true,
+      "help": "Pairing step by step, device status and a readable log. Needs Home Assistant with ZHA."
+    },
+    {
+      "key": "pair_step_s",
+      "label": "Wait per pairing step (seconds)",
+      "type": "number",
+      "default": 60,
+      "help": "How long a step may take before the device counts as stuck. Battery devices get twice as long."
     },
     {
       "key": "own_ssids",
@@ -59,6 +74,49 @@
       "id": "scan",
       "label": "Scan now",
       "help": "Scans Wi-Fi and Zigbee right away."
+    },
+    {
+      "id": "pair",
+      "label": "Start pairing",
+      "panel_only": true
+    },
+    {
+      "id": "stop_pair",
+      "label": "Stop",
+      "panel_only": true
+    },
+    {
+      "id": "clear_pair",
+      "label": "Clear the list",
+      "panel_only": true
+    },
+    {
+      "id": "reconfigure",
+      "label": "Check configuration",
+      "help": "Interviews and configures the chosen Zigbee device again, and shows whether every binding and report worked. Wake a battery device by pressing its button right after."
+    }
+  ],
+  "notifications": [
+    {
+      "id": "zigbee_offline",
+      "group": "Zigbee",
+      "label": "Zigbee device stops or starts responding",
+      "desc": "ZHA has not heard from a Zigbee device for a while, or hears it again. Many at once come as one alert.",
+      "match": "^(?:\\d+ )?Zigbee devices? .*?(?:stopped responding|responds? again)$"
+    },
+    {
+      "id": "zigbee_battery",
+      "group": "Zigbee",
+      "label": "Low battery in a Zigbee device",
+      "desc": "A Zigbee device's battery is at 15 % or lower.",
+      "match": "^Zigbee device .+ has low battery$"
+    },
+    {
+      "id": "zigbee_zha",
+      "group": "Zigbee",
+      "label": "ZHA or the Zigbee stick has a problem",
+      "desc": "ZHA has not worked for 5 minutes, works again, or reports trouble with the Zigbee stick.",
+      "match": "^Zigbee \\(ZHA\\) (?:is not working|works again)$|^Problem with the Zigbee stick$"
     }
   ]
 }

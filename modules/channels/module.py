@@ -9,10 +9,15 @@ Zigbee (ZHA): found automatically in Home Assistant. Its diagnostics give the ch
     all 16 Zigbee channels (the radio is busy for about 4 seconds), so it runs once a day or on "Scan now".
 Bluetooth: picks its own channels, but its three advertising channels sit at fixed places, shown as markers.
 
-Nothing is ever changed: the panel shows the overlaps and suggests better channels.
+ZHA tools: open the network for a new device and follow it step by step, check that it really works
+afterwards, see every Zigbee device's signal, battery and last contact, and a short log of ZHA's warnings
+in plain words. All of this talks to ZHA through zhalink.py.
+
+Channels are never changed: the panel shows the overlaps and suggests better channels.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -182,6 +187,8 @@ class Module(ModuleBase):
         self.zb: dict = st.get("zb") or {}  # {"channel", "energy": {ch: %}, "ts", "found"}
         self.zb_error: str | None = None
         self.scan_now = False
+        self.z = None        # the ZHA tools (zhalink.Zha) while running
+        self.z_task = None
 
     # ---------- Home Assistant ----------
     def _ha(self) -> tuple[str, str] | None:
@@ -246,7 +253,47 @@ class Module(ModuleBase):
     def _save(self) -> None:
         self.ctx.db.set_meta(META, json.dumps({"wifi": self.wifi, "wifi_ts": self.wifi_ts, "zb": self.zb}))
 
+    def _zha_url(self) -> str | None:
+        ha = self._ha()
+        if not ha or not self.settings.get("zha_tools", True):
+            return None
+        base = ha[0]
+        if base == f"{SUPERVISOR}/core":
+            return base.replace("http://", "ws://", 1) + "/websocket"
+        return ("wss://" + base[8:] if base.startswith("https://") else "ws://" + base.split("://", 1)[-1]) + "/api/websocket"
+
+    def _changed(self) -> None:
+        self.panel_rev += 1
+
+    def _alert(self, severity: str, title: str, detail: str, kind: str) -> None:
+        self.ctx.emit("disruption", severity, title, detail, kind=kind)
+
+    def _told_load(self):
+        try:
+            return json.loads(self.ctx.db.get_meta("channels.zha_told") or "{}")
+        except Exception:
+            return {}
+
+    def _told_save(self, data) -> None:
+        try:
+            self.ctx.db.set_meta("channels.zha_told", json.dumps(data))
+        except Exception:
+            pass
+
     async def run(self) -> None:
+        url = self._zha_url()
+        if url:
+            self.z = _zhalink().Zha(url, self._ha()[1], self.settings, self._alert, self._changed,
+                                    load=self._told_load, save=self._told_save)
+            self.z_task = asyncio.ensure_future(self.z.run(self.ctx.sleep))
+        try:
+            await self._channels()
+        finally:
+            if self.z:
+                await self.z.close()  # also closes the network if a pairing is open (and ends ZHA's debug logging)
+                self.z_task.cancel()
+
+    async def _channels(self) -> None:
         next_wifi = 0.0
         while True:
             now, scanned = time.time(), False
@@ -282,10 +329,31 @@ class Module(ModuleBase):
                 await self.ctx.sleep(5)
 
     async def action(self, action_id: str, value: str | None = None) -> str:
-        if action_id != "scan":
-            raise ValueError("This module has no such action")
-        self.scan_now = True
-        return "Scanning Wi-Fi and Zigbee now. The panel on the Overview updates in a minute."
+        if action_id == "scan":
+            self.scan_now = True
+            return "Scanning Wi-Fi and Zigbee now. The panel on the Overview updates in a minute."
+        if not self.z:
+            raise ValueError("The Zigbee tools need Home Assistant: turn them on in the module settings")
+        if action_id == "pair":
+            await self.z.start_pairing(254)
+            return "Zigbee is open for new devices for about 4 minutes"
+        if action_id == "stop_pair":
+            await self.z.end_pairing()
+            return "Zigbee is closed for new devices"
+        if action_id == "reconfigure":
+            await self.z.reconfigure(str(value or "").lower())
+            return "Checking. Wake a battery device now by pressing its button."
+        if action_id == "clear_pair":
+            self.z.joins.clear()
+            self._changed()
+            return "Cleared"
+        raise ValueError("This module has no such action")
+
+    def action_options(self, action_id: str):
+        if action_id == "reconfigure" and self.z:
+            return [{"value": d["ieee"], "label": d["name"]} for d in
+                    sorted(list(self.z.devices.values()), key=lambda d: d["name"].lower()) if not d["coordinator"]]
+        return None
 
     # ---------- analysis ----------
     def analyse(self) -> dict:
@@ -416,8 +484,14 @@ class Module(ModuleBase):
         return {"rows": rows}
 
     def panel(self) -> dict | None:
+        p = self._channels_panel()
+        if self.z:
+            p["sections"] = zha_sections(self.z)
+        return p
+
+    def _channels_panel(self) -> dict:
         if not self.wifi and not self.zb and not self.wifi_error and not self.zb_error:
-            return {"title": "Wi-Fi and Zigbee channels", "note": "Scanning…"}
+            return {"title": "Wi-Fi and Zigbee", "note": "Scanning…"}
         a = self.analyse()
         rows = [{"label": label, "value": " · ".join(parts), "state": st} for st, label, parts in a["findings"]]
         if self.wifi_error:
@@ -427,11 +501,274 @@ class Module(ModuleBase):
         rows += [{"label": "Tip", "value": t, "state": ""} for t in a["tips"]]
         when = [f"Wi-Fi scanned {time.strftime('%H:%M', time.localtime(self.wifi_ts))}" if self.wifi_ts else "",
                 f"Zigbee scanned {time.strftime('%Y-%m-%d %H:%M', time.localtime(self.zb['ts']))}" if self.zb.get("found") and self.zb.get("ts") else ""]
-        return {"title": "Wi-Fi and Zigbee channels", "subtitle": " · ".join(w for w in when if w),
+        return {"title": "Wi-Fi and Zigbee", "subtitle": " · ".join(w for w in when if w),
                 "svg": draw(a), "rows": rows,
                 "note": "Measured where NetMaster's computer stands. Teal: your Wi-Fi. Grey: neighbours. Orange: Zigbee "
                         "(bars show the noise ZHA measured per channel). Blue ticks: Bluetooth advertising channels. "
                         "Red: overlaps with yours."}
+
+
+# ---------- the ZHA tools in the panel ----------
+def _zhalink():
+    import importlib.util
+    from pathlib import Path
+    mod = sys.modules.get("netmaster_module_channels_zhalink")
+    if mod:
+        return mod
+    spec = importlib.util.spec_from_file_location("netmaster_module_channels_zhalink", Path(__file__).with_name("zhalink.py"))
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _t(ts: float | None, secs: bool = False) -> str:
+    if not ts:
+        return "never"
+    lt = time.localtime(ts)
+    if time.strftime("%Y-%m-%d", lt) == time.strftime("%Y-%m-%d"):
+        return time.strftime("%H:%M:%S" if secs else "%H:%M", lt)
+    return time.strftime("%Y-%m-%d %H:%M", lt)
+
+
+ROLE = {"Coordinator": "coordinator", "Router": "router", "EndDevice": "end device"}
+
+
+def _raw(d: dict) -> str:
+    keys = ("name", "model", "manuf", "ieee", "nwk", "type", "power", "quirk", "lqi", "rssi", "neighbors")
+    return "\n".join(f"{k}: {d.get(k)}" for k in keys if d.get(k) not in (None, ""))
+
+
+def device_checks(z, ieee: str, since: float | None, battery_hint=None) -> list[dict]:
+    """After pairing: does the device really work? OK, warning, error or unknown per point."""
+    d = z.devices.get(ieee)
+    if not d:
+        return [{"label": "Check", "value": "waiting for ZHA to list the device", "state": ""}]
+    batt_dev = "Mains" not in d["power"] if d["power"] else bool(battery_hint)
+    rows = []
+    known = d["model"] and d["manuf"] and not str(d["model"]).startswith("unk_") and not str(d["manuf"]).startswith("unk_")
+    rows.append({"label": "Model", "value": f"{d['model']} ({d['manuf']})" if known else
+                 "model or maker was not read: the interview did not finish, pair it again close to the coordinator",
+                 "state": "up" if known else "down"})
+    n = len(d["entities"])
+    rows.append({"label": "Entities", "value": ("1 created" if n == 1 else f"{n} created") if n else
+                 "none were created: ZHA may not support this model", "state": "up" if n else "down"})
+    good, total = z.values(ieee)
+    if total and good == total:
+        rows.append({"label": "Values", "value": "every entity has a value", "state": "up"})
+    elif total:
+        rows.append({"label": "Values", "value": f"{good} of {total} have a value" +
+                     (" · battery devices often wait until their first report" if batt_dev else ""),
+                     "state": "" if batt_dev else "degraded"})
+    if d["seen"] and since and d["seen"] >= since - 5:
+        rows.append({"label": "Heard", "value": f"heard {_t(d['seen'], True)}", "state": "up"})
+    else:
+        rows.append({"label": "Heard", "value": "not heard since pairing yet" +
+                     (" · it is probably asleep" if batt_dev else ""), "state": "" if batt_dev else "degraded"})
+    sig = signal_state(d)
+    rows.append({"label": "Signal", "value": signal_text(d) or "not measured yet", "state": sig})
+    if batt_dev:
+        b = z.battery(ieee)
+        rows.append({"label": "Battery", "value": f"battery {b} %" if b is not None else "not reported yet",
+                     "state": ("down" if b < 10 else "degraded" if b < 20 else "up") if b is not None else ""})
+    r = z.reconf if z.reconf and z.reconf["ieee"] == ieee else None
+    rows.append(reconf_row(r) if r else {"label": "Reporting", "value": "not checked: press Check configuration", "state": "",
+                                         "actions": [{"id": "reconfigure", "label": "Check configuration", "value": ieee}]})
+    return rows
+
+
+def reconf_row(r) -> dict:
+    binds_bad = [c for c, ok in r["binds"] if not ok]
+    rep_bad = [f"{c}: {', '.join(b)}" for c, _, b in r["reports"] if b]
+    nb, nr = len(r["binds"]), sum(n for _, n, _ in r["reports"])
+    parts = ["1 binding" if nb == 1 else f"{nb} bindings", "1 reported value" if nr == 1 else f"{nr} reported values"]
+    if binds_bad:
+        parts.append("failed bindings: " + ", ".join(binds_bad))
+    if rep_bad:
+        parts.append("failed reporting: " + "; ".join(rep_bad))
+    if r["running"]:
+        parts = ["checking… wake a battery device by pressing its button"] + (parts if r["binds"] or r["reports"] else [])
+        state = ""
+    elif r.get("lost"):
+        parts, state = ["the connection to Home Assistant closed during the check"], "degraded"
+    elif not r["done"] and not r["binds"] and not r["reports"]:
+        parts, state = ["no answer: the device was asleep or out of reach. Wake it and try again"], "degraded"
+    else:
+        state = "down" if binds_bad or rep_bad else "up"
+    detail = "\n".join([f"bind {c}: {'ok' if ok else 'FAILED'}" for c, ok in r["binds"]] +
+                        [f"reporting {c}: {n} values" + (f", failed: {', '.join(b)}" if b else "") for c, n, b in r["reports"]])
+    return {"label": "Reporting", "value": " · ".join(parts), "state": state, "detail": detail or None,
+            "actions": [{"id": "reconfigure", "label": "Check again", "value": r["ieee"]}] if not r["running"] else None}
+
+
+def signal_state(d) -> str:
+    lqi, rssi = d.get("lqi"), d.get("rssi")
+    if lqi is None and rssi is None:
+        return ""
+    if (lqi is not None and lqi < 50) or (rssi is not None and rssi < -90):
+        return "down"
+    if (lqi is not None and lqi < 100) or (rssi is not None and rssi < -80):
+        return "degraded"
+    return "up"
+
+
+def signal_text(d) -> str:
+    parts = []
+    if d.get("lqi") is not None:
+        parts.append(f"LQI {d['lqi']}")
+    if d.get("rssi") is not None:
+        parts.append(f"RSSI {d['rssi']} dBm")
+    return " · ".join(parts)
+
+
+STEPS = (("found", "Found"), ("interview", "Interview"), ("configured", "Configured"))
+
+
+def join_rows(z, j) -> list[dict]:
+    st, now = j["steps"], time.time()
+    title = j["name"] or (f"{j['manuf']} {j['model']}".strip() if j["model"] else j["ieee"])
+    parts = []
+    prev = None
+    for k, label in STEPS:
+        if k in st:
+            parts.append(f"{label} {_t(st[k], True)}" if prev is None else f"{label} after {max(0, round(st[k] - prev))} s")
+            prev = st[k]
+    if j["known"]:
+        parts.append("already known: it joined again")
+    state = {"running": "", "stuck": "down", "checking": "up", "done": "up"}[j["result"]]
+    if j["result"] == "running":
+        nxt = next((k for k, _ in STEPS if k not in st), "")
+        parts.append({"interview": "waiting for the interview…", "configured": "waiting for the configuration…"}.get(nxt, "finishing…"))
+    rows = [{"label": title, "value": " · ".join(parts), "state": state, "key": f"join-{j['ieee']}",
+             "detail": f"ieee: {j['ieee']}\nmodel: {j['model'] or '?'}\nmaker: {j['manuf'] or '?'}\n"
+                       f"ZHA status: {j['status'] or '?'}\nbattery: {'yes' if j['battery'] else 'no' if j['battery'] is False else '?'}"}]
+    if j["result"] == "stuck":
+        rows += stuck_rows(z, j)
+    elif j["result"] in ("checking", "done"):
+        checks = device_checks(z, j["ieee"], j.get("done"), j.get("battery"))
+        if any(c["state"] == "down" for c in checks):
+            rows[0]["state"] = "down"
+        elif any(c["state"] == "degraded" for c in checks):
+            rows[0]["state"] = "degraded"
+        rows += [c | {"key": f"join-{j['ieee']}-{c['label']}", "sub": True} for c in checks]
+    return rows
+
+
+def stuck_rows(z, j) -> list[dict]:
+    st = j["steps"]
+    wait = round(z.step_limit(j))
+    if j["why"] == "lost":
+        fact, guess, nxt = "the connection to Home Assistant closed during pairing", "", "start pairing again"
+    elif j["why"] == "zha":
+        fact, guess, nxt = "ZHA restarted during pairing", "", "start pairing again when ZHA is running"
+    elif "interview" not in st:
+        fact = f"it joined but did not answer the interview within {wait} s"
+        guess = "a battery device fell asleep, or it is too far from the coordinator or a router"
+        nxt = "press its button every few seconds while pairing, or reset it and pair it close to the coordinator"
+    else:
+        fact = f"the interview finished{(' (' + j['model'] + ')') if j['model'] else ''}, but the configuration did not within {wait} s"
+        guess = "the device fell asleep, or ZHA does not fully support this model"
+        nxt = "wake it and press Check configuration, or reset it and pair it again"
+    rows = [{"label": "What happened", "sub": True, "value": fact, "state": "down", "key": f"join-{j['ieee']}-fact"}]
+    if guess:
+        rows.append({"label": "Likely cause", "sub": True, "value": guess, "state": "", "key": f"join-{j['ieee']}-guess"})
+    act = [{"id": "reconfigure", "label": "Check configuration", "value": j["ieee"]}] if "interview" in st and j["ieee"] in z.devices else None
+    rows.append({"label": "Next step", "sub": True, "value": nxt, "state": "", "key": f"join-{j['ieee']}-next", "actions": act})
+    return rows
+
+
+def device_rows(z) -> tuple[list[dict], int]:
+    rows, bad = [], 0
+    now = time.time()
+    for d in list(z.devices.values()):
+        if d["coordinator"]:
+            continue
+        batt_dev = "Mains" not in d["power"] if d["power"] else False
+        problems, state = [], "up"
+        if not d["available"]:
+            problems.append("not responding")
+            state = "down"
+        b = z.battery(d["ieee"]) if batt_dev else None
+        if b is not None and b < 20:
+            problems.append(f"battery {b} %")
+            state = "down" if b < 10 else (state if state == "down" else "degraded")
+        sig = signal_state(d)
+        if sig in ("down", "degraded") and d["available"]:
+            problems.append("weak signal")
+            state = state if state == "down" else "degraded"
+        quiet_h = 25 if batt_dev else 3
+        if d["available"] and d["seen"] and now - d["seen"] > quiet_h * 3600:
+            problems.append("quiet for a long time")
+            state = state if state == "down" else "degraded"
+        if state != "up":
+            bad += 1
+        parts = problems + [ROLE.get(d["type"], d["type"].lower() or "device"), f"heard {_t(d['seen'])}"]
+        if signal_text(d):
+            parts.append(signal_text(d))
+        if b is not None and not (b < 20):
+            parts.append(f"battery {b} %")
+        rows.append({"label": d["name"], "value": " · ".join(parts), "state": state, "key": f"dev-{d['ieee']}",
+                     "detail": _raw(d), "actions": [{"id": "reconfigure", "label": "Check configuration", "value": d["ieee"]}],
+                     "_o": ({"down": 0, "degraded": 1}.get(state, 2), d["name"].lower())})
+    rows.sort(key=lambda r: r.pop("_o"))
+    return rows, bad
+
+
+LEVEL_STATE = {"error": "down", "warning": "degraded", "down": "down", "info": "up", "unknown": ""}
+LEVEL_WORD = {"error": "error", "warning": "warning", "down": "stopped", "info": "info", "unknown": "unknown level"}
+
+
+def log_rows(z) -> tuple[list[dict], int, int]:
+    rows, warn, err = [], 0, 0
+    day = time.time() - 86400
+    for key, g in reversed(list(z.log.items())[-80:]):
+        if g["last"] >= day:
+            warn += g["level"] == "warning"
+            err += g["level"] in ("error", "down")
+        parts = [g["text"], _t(g["last"], True)]
+        if g["count"] > 1:
+            mins = max(1, round((g["last"] - g["first"]) / 60))
+            parts.append(f"{g['count']} times in {mins} min")
+        parts.append(LEVEL_WORD.get(g["level"], "unknown level"))
+        rows.append({"label": g["who"], "value": " · ".join(parts), "state": LEVEL_STATE.get(g["level"], ""),
+                     "key": f"log-{key}", "detail": g["raw"] or None})
+    return rows, warn, err
+
+
+def zha_sections(z) -> list[dict]:
+    if z.state != "ready":
+        text = {"connecting": "Connecting to Home Assistant…"}.get(z.state, z.error or "ZHA is not available")
+        return [{"id": "zha", "title": "Zigbee (ZHA)", "open": True,
+                 "rows": [{"label": "ZHA", "value": text, "state": "" if z.state == "connecting" else "down"}]}]
+    secs = []
+    p = z.pair
+    open_now = bool(p and p.get("open"))
+    joins = [r for j in reversed(list(z.joins.values())) for r in join_rows(z, j)]
+    acts = [{"id": "stop_pair", "label": "Stop", "style": "danger"}] if open_now else \
+        [{"id": "pair", "label": "Start pairing", "style": "primary"}] + \
+        ([{"id": "clear_pair", "label": "Clear the list"}] if z.joins else [])
+    note = ("Open for new devices. Reset the device now (see its manual). Keep a battery device awake by pressing "
+            "its button every few seconds until it says Configured.") if open_now else \
+        ("Reset the device (see its manual), then press Start pairing. Each step is shown here as it happens, "
+         "and the device is checked afterwards.")
+    if p and not open_now and p.get("ended") in ("lost", "zha"):
+        note = "Pairing ended early: " + ("the connection to Home Assistant closed." if p["ended"] == "lost" else "ZHA restarted.")
+    secs.append({"id": "pair", "title": "Add a Zigbee device", "open": True, "actions": acts, "note": note,
+                 "badge": "open for new devices" if open_now else "",
+                 "countdown": {"seconds": max(0, round(p["until"] - time.time())), "label": "Closes in"} if open_now else None,
+                 "rows": joins})
+    rows, bad = device_rows(z)
+    secs.append({"id": "devices", "title": "Zigbee devices", "filter": True, "open": bad > 0,
+                 "badge": " · ".join(["1 device" if len(rows) == 1 else f"{len(rows)} devices"] +
+                                     ([("1 needs attention" if bad == 1 else f"{bad} need attention")] if bad else [])), "rows": rows})
+    lrows, warn, err = log_rows(z)
+    secs.append({"id": "log", "title": "Zigbee log", "filter": True, "open": False, "rows": lrows,
+                 "badge": " · ".join(x for x in [("1 error" if err == 1 else f"{err} errors") if err else "",
+                                                 ("1 warning" if warn == 1 else f"{warn} warnings") if warn else ""] if x)
+                 or "nothing in the last 24 hours",
+                 "note": "ZHA's warnings and errors in plain words, repeats counted together. Messages NetMaster does "
+                         "not recognise are shown as Unknown message: open Details for the original text."})
+    return secs
 
 
 # ---------- drawing ----------

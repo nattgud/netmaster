@@ -565,3 +565,17 @@ body.sheet-open { overflow: hidden; }
 .mp-img { overflow-x: auto; margin: 4px 0 8px; }
 .mp-img img { display: block; width: 100%; min-width: 560px; height: auto; }
 .mp-tips { margin: 4px 0 8px; padding-left: 18px; display: grid; gap: 4px; }
+.mp-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.mp-acts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mp-act { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mp-act select { max-width: 220px; }
+.mp-sec { border-top: 1px solid var(--border); padding: 8px 0 2px; }
+.mp-sec > summary { cursor: pointer; padding: 2px 0; }
+.mp-sec-body { display: grid; gap: 8px; padding: 6px 0 4px; }
+.mp-count { font-variant-numeric: tabular-nums; }
+.mp-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.mp-filter input[type=search] { flex: 1 1 160px; max-width: 280px; }
+.mp-rows li[hidden] { display: none; }
+.mp-raw { flex-basis: 100%; }
+.mp-raw pre { margin: 4px 0; padding: 6px 8px; max-height: 240px; overflow: auto; font-size: 11px; background: var(--panel-2); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mp-rows li.mp-sub { padding-left: 18px; }

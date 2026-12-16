@@ -59,6 +59,13 @@ A module may also show its own panel on the Overview (the user can hide or move 
 implement panel() -> {"title", "subtitle", "svg", "rows", "note"} and raise self.panel_rev each time the
 content changes; the page then fetches it again. "svg" is shown as an image (no scripts run in it), so use
 colours that read on both dark and light backgrounds. "rows" are listed under it like the card's rows.
+NetMaster 0.2.17+: a row may add "detail" (raw text behind a click) and "actions" (buttons, see below).
+"actions": [{"id", "label", "value", "style": "primary" | "danger", "options": [{"value", "label"}]}] are
+buttons; the id must be one of the module's actions in module.json (add "panel_only": true there to keep
+it out of the Settings card), and action(id, value) gets the value or the chosen option.
+"sections": [{"id", "title", "badge", "open", "note", "actions", "rows", "filter", "countdown"}] are
+folds under the picture that stay open or closed while the panel updates; "filter": true adds a search
+box and a problems-only choice. "countdown": {"seconds", "label"} ticks down on the page by itself.
 
 Raise Busy when the device refuses because someone else is logged in. NetMaster then waits and
 never forces its way in (it must never log the user out of their router's web page).
@@ -374,8 +381,9 @@ class ModuleBase:
         return {}
 
     def panel(self) -> dict | None:
-        """Optional: a panel on the Overview, {"title", "subtitle", "svg", "rows", "note"}. Called when the page
-        sees a new panel_rev, so it may do some work, but never ask a device here."""
+        """Optional: a panel on the Overview, {"title", "subtitle", "svg", "rows", "note", "actions", "sections",
+        "countdown"} (see the top of this file). Called when the page sees a new panel_rev, so it may do some
+        work, but never ask a device here."""
         return None
 
     def ok(self) -> None:

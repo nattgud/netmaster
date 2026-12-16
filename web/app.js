@@ -1880,7 +1880,8 @@ function modHtml(m) {
   const tags = [...m.provides, ...(m.requires.length ? [`needs ${m.requires.join(', ')}`] : [])].map((t) => `<span class="tag">${esc(t)}</span>`).join('');
   const head = `<div class="mod-head"><b>${esc(m.name)}</b> <span class="muted small">${esc(m.installed_version || m.available_version || '')}${m.author ? ` · ${esc(m.author)}` : ''}</span>
     ${m.installed_version ? `<input type="checkbox" class="switch" title="On/off" data-mod-toggle="${esc(m.id)}" ${m.enabled ? 'checked' : ''}>` : ''}</div>`;
-  const acts = m.installed_version && m.enabled && m.actions?.length ? `<div class="mod-acts">${m.actions.map((a) => `<div class="mod-act" data-mod-act="${esc(m.id)}" data-act-id="${esc(a.id)}">
+  const cardActs = (m.actions || []).filter((a) => !a.panel_only);
+  const acts = m.installed_version && m.enabled && cardActs.length ? `<div class="mod-acts">${cardActs.map((a) => `<div class="mod-act" data-mod-act="${esc(m.id)}" data-act-id="${esc(a.id)}">
       ${a.options?.length ? `<select aria-label="${esc(a.label)}">${a.options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</select>` : ''}
       <button type="button" class="ghost small">${esc(a.label)}</button>${a.help ? `<div class="muted small">${esc(a.help)}</div>` : ''}<div class="small" data-act-msg></div></div>`).join('')}</div>` : '';
   const body = m.installed_version
@@ -2884,6 +2885,72 @@ document.addEventListener('click', (e) => {
 // A module with panel() gets its own box here. The status only carries a number that changes with the
 // content; the panel itself is fetched when that number changes, so the live status stays small.
 const modPanelRev = {};
+const mpOpen = {};    // "module/section" or "module/row key" → open, kept while the panel updates
+const mpFilter = {};  // "module/section" → {q, bad}
+function mpActs(mid, acts) {
+  return `<span class="mp-acts">${(acts || []).map((a) => `<span class="mp-act" data-mp-act="${esc(mid)}" data-act-id="${esc(a.id)}" data-act-val="${esc(a.value ?? '')}">
+    ${a.options?.length ? `<select aria-label="${esc(a.label)}">${a.options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</select>` : ''}
+    <button type="button" class="${a.style === 'primary' ? 'primary' : 'ghost'} small${a.style === 'danger' ? ' danger-text' : ''}">${esc(a.label)}</button><span class="small" data-act-msg></span></span>`).join('')}</span>`;
+}
+function mpRows(mid, rows) {
+  return `<ul class="mod-rows mp-rows">${rows.map((r) => {
+    const k = `${mid}/${r.key || r.label}`;
+    return `<li class="${esc(r.state || '')}${r.sub ? ' mp-sub' : ''}" data-q="${esc(`${r.label} ${r.value || ''}`.toLowerCase())}">
+    <span class="dot"></span><span class="mono">${esc(r.label)}</span><span class="muted">${String(r.value || '').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span>
+    ${r.actions?.length ? mpActs(mid, r.actions) : ''}
+    ${r.detail ? `<details class="mp-raw" data-mp-open="${esc(k)}"${mpOpen[k] ? ' open' : ''}><summary class="small">Details</summary><pre>${esc(r.detail)}</pre></details>` : ''}</li>`;
+  }).join('')}</ul>`;
+}
+const mpCount = (c) => c ? `<span class="mp-count" data-until="${Date.now() + c.seconds * 1000}">${esc(c.label || '')} <b></b></span>` : '';
+function mpSection(mid, s) {
+  const k = `${mid}/${s.id}`, open = k in mpOpen ? mpOpen[k] : !!s.open, f = mpFilter[k] || {};
+  return `<details class="mp-sec" data-mp-open="${esc(k)}"${open ? ' open' : ''}><summary><b>${esc(s.title)}</b>${s.badge ? ` <span class="muted small">${String(s.badge).split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span>` : ''}</summary>
+    <div class="mp-sec-body">
+    ${s.countdown ? mpCount(s.countdown) : ''}${s.actions?.length ? mpActs(mid, s.actions) : ''}
+    ${s.note ? `<div class="muted small">${esc(s.note)}</div>` : ''}
+    ${s.filter && s.rows?.length ? `<div class="mp-filter" data-mp-filter="${esc(k)}"><input type="search" placeholder="Filter" value="${esc(f.q || '')}">
+      <label class="small"><input type="checkbox"${f.bad ? ' checked' : ''}> Only problems</label></div>` : ''}
+    ${s.rows?.length ? mpRows(mid, s.rows) : ''}</div></details>`;
+}
+function mpApplyFilter(el) {
+  for (const fb of el.querySelectorAll('[data-mp-filter]')) {
+    const f = mpFilter[fb.dataset.mpFilter] || {};
+    for (const li of fb.parentElement.querySelectorAll('.mp-rows > li')) {
+      li.hidden = (f.q && !li.dataset.q.includes(f.q.toLowerCase())) || (f.bad && !/down|degraded/.test(li.className));
+    }
+  }
+}
+function mpTick() {
+  for (const c of $$('#mod-panels [data-until]')) {
+    const s = Math.max(0, Math.round((+c.dataset.until - Date.now()) / 1000));
+    c.querySelector('b').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+}
+setInterval(mpTick, 1000);
+function refreshModPanel(mid) { delete modPanelRev[mid]; renderModPanels(state.status?.modules); }
+document.addEventListener('toggle', (e) => {
+  const d = e.target.closest?.('[data-mp-open]');
+  if (d && e.target === d) mpOpen[d.dataset.mpOpen] = d.open;
+}, true);
+document.addEventListener('input', (e) => {
+  const fb = e.target.closest('[data-mp-filter]');
+  if (!fb) return;
+  mpFilter[fb.dataset.mpFilter] = { q: fb.querySelector('input[type=search]').value.trim(), bad: fb.querySelector('input[type=checkbox]').checked };
+  mpApplyFilter(fb.closest('.mod-panel'));
+});
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('#mod-panels .mp-act button');
+  if (!b) return;
+  const box = b.closest('.mp-act'), msg = box.querySelector('[data-act-msg]'), mid = box.dataset.mpAct;
+  b.disabled = true;
+  msg.className = 'small muted'; msg.textContent = 'Working…';
+  try {
+    const r = await api(`/api/modules/${encodeURIComponent(mid)}/action/${box.dataset.actId}`, 'POST',
+      { value: box.querySelector('select')?.value ?? (box.dataset.actVal || null) });
+    msg.className = 'small ok-text'; msg.textContent = r.message;
+    setTimeout(() => refreshModPanel(mid), 600);
+  } catch (err) { msg.className = 'small danger-text'; msg.textContent = err.message; b.disabled = false; }
+});
 function renderModPanels(mods) {
   const box = $('#mod-panels');
   if (!box) return;
@@ -2903,7 +2970,11 @@ function renderModPanels(mods) {
         ${p.svg ? `<div class="mp-img"><img alt="${esc(p.title || m.name)}" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.svg)}"></div>` : ''}
         ${main.length ? modRowsHtml(main) : ''}
         ${tips.length ? `<h3 class="sub-h">Suggestions</h3><ul class="mp-tips">${tips.map((t) => `<li>${esc(t.value)}</li>`).join('')}</ul>` : ''}
-        ${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ''}`;
+        ${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ''}
+        ${p.countdown || p.actions?.length ? `<div class="mp-top">${mpCount(p.countdown)}${p.actions?.length ? mpActs(m.id, p.actions) : ''}</div>` : ''}
+        ${(p.sections || []).map((s) => mpSection(m.id, s)).join('')}`;
+      mpApplyFilter(el);
+      mpTick();
     }).catch(() => { delete modPanelRev[m.id]; });
   }
 }

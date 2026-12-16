@@ -790,7 +790,8 @@ async def module_panel(request: Request, mid: str):
         p = await asyncio.to_thread(inst.panel) or {}
     except Exception as e:
         raise HTTPException(500, f"The module could not draw its panel: {e}"[:300])
-    return {k: p.get(k) for k in ("title", "subtitle", "svg", "rows", "note")} | {"rev": getattr(inst, "panel_rev", 0)}
+    keys = ("title", "subtitle", "svg", "rows", "note", "actions", "sections", "countdown")
+    return {k: p.get(k) for k in keys} | {"rev": getattr(inst, "panel_rev", 0)}
 
 
 @app.get("/api/modules/jobs")

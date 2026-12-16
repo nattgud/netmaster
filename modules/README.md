@@ -101,6 +101,13 @@ Any module can also list what it watches in its card under Settings → Modules,
 
 **A panel on the Overview (NetMaster 0.2.16+).** Define `panel(self)` and return `{"title", "subtitle", "svg", "rows", "note"}` (all optional). Raise `self.panel_rev` by one whenever the content changes: the page only asks for the panel again then, so `panel()` may do some work, but never contact a device there. `svg` is shown as a picture (no scripts run in it), `rows` look like the rows above, and rows labelled `"Tip"` are listed as suggestions. See [`channels`](channels/module.py).
 
+**Buttons, sections and a countdown in the panel (NetMaster 0.2.17+).** A panel can also return:
+- `actions`: buttons, `[{"id", "label", "value", "style": "primary" | "danger", "options"}]`. Each `id` must be an action in `module.json`; add `"panel_only": true` there to keep it off the Settings card. A click calls `action(id, value)` and redraws the panel.
+- `sections`: folding parts, `[{"id", "title", "badge", "open", "note", "actions", "rows", "filter", "countdown"}]`. A section the user opened or closed stays that way. `"filter": true` adds a search box and an "Only problems" box.
+- `countdown`: `{"seconds", "label"}`, counted down in the browser every second.
+- In `rows`: `"detail"` (raw text behind a Details click), `"actions"` (buttons on the row) and `"sub": true` (indented under the row above).
+
+
 Any module can also define `protect() -> {ip: reason}` for devices that must never be paused.
 
 ### NetMaster 0.2.7+: everything a module needs lives in its own folder
