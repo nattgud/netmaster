@@ -62,6 +62,10 @@ LIB_RADIO = {"bellows": "ezsp", "zigpy-znp": "znp", "zigpy_znp": "znp", "zigpy-d
 
 # what a ZHA or zigpy message means, in plain words (first match wins). (pattern, kind, text)
 KNOWN = [
+    # "Check configuration" (zha/devices/reconfigure) first asks the device everything again; zigpy logs this when the
+    # device does not answer and keeps the device exactly as it was. Not a failed pairing.
+    (r"Re-interview failed", "reinterview",
+     "did not answer when its configuration was checked: asleep or out of reach. ZHA kept the device as it was, nothing was lost"),
     (r"MAC_NO_ACK|NWK_NO_ROUTE|no route|Failed to deliver|delivery failed|DeliveryError|TimeoutError|timed out|"
      r"Failed to send request|did not respond", "noanswer",
      "did not answer: asleep, out of range or without power"),
@@ -231,6 +235,7 @@ class Zha:
         self.pair: dict | None = None           # the open pairing session
         self.joins: collections.OrderedDict[str, dict] = collections.OrderedDict()  # devices seen while pairing
         self.reconf: dict | None = None         # the running or last check of one device
+        self.nwk_ieee: dict[int, str] = {}      # every short address a device has had, so older log lines can name it
         self.devices_ts = 0.0
         self.stick: dict = {}        # radio, port, firmware, channel (never the keys)
         self.changes: list[dict] = []  # stick and channel changes from ZHA's backups: {"ts", "what", ...}
@@ -570,6 +575,10 @@ class Zha:
                 "coordinator": bool(d.get("active_coordinator")), "entities": ents,
                 "neighbors": len(d.get("neighbors") or []), "parent": parent.get(ieee, ""), "ep": basic_endpoint(d),
             }
+            try:
+                self.nwk_ieee[int(d.get("nwk"))] = ieee
+            except (TypeError, ValueError):
+                pass
             if not self.devices[ieee]["coordinator"] and self.devices[ieee]["seen"]:
                 self.heard_ts = max(self.heard_ts, min(self.devices[ieee]["seen"], time.time()))
         self.ent_dev = ent_dev
@@ -678,6 +687,9 @@ class Zha:
             for d in self.devices.values():
                 if d["nwk"] in (n, f"0x{nm.upper()}", f"0x{nm.lower()}", str(n)):
                     return d["name"], d["ieee"]
+            ieee = self.nwk_ieee.get(n)  # the address it had before it joined again
+            if ieee in self.devices:
+                return self.devices[ieee]["name"], ieee
         return "", ""
 
     def _log_event(self, ev, quiet=False):
@@ -695,6 +707,11 @@ class Zha:
             if re.search(rx, text, re.I):
                 kind, plain = k, t
                 break
+        r = self.reconf
+        if kind == "reinterview" and r and time.time() - r["start"] < 300 and ieee in ("", r["ieee"]):
+            r["failed"] = True  # the check got no answer: say so in the check, not "0 bindings"
+            if not ieee:
+                who, ieee = (self.devices.get(r["ieee"]) or {}).get("name") or r["ieee"], r["ieee"]
         raw = f"{lvl or '?'} {name}\n{text}" + (f"\n{redact(d.get('exception'))[:2000]}" if d.get("exception") else "")
         self.add_log(level, who or "Zigbee", plain or "Unknown message", raw, ieee=ieee, kind=kind or text[:80],
                      ts=parse_time(d.get("timestamp")))
@@ -745,6 +762,9 @@ class Zha:
             known = ieee in self.devices
             j = {"ieee": ieee, "known": known, "name": self.devices.get(ieee, {}).get("name") or "", "model": "",
                  "manuf": "", "steps": {}, "result": "running", "why": "", "status": "", "battery": None}
+            r = self.reconf
+            # it woke up after a check that got no answer, and now joins again: the same device, not a new problem
+            j["after_check"] = bool(r and r["ieee"] == ieee and r.get("failed") and now - r["start"] < 900)
             self.joins[ieee] = j
             while len(self.joins) > 12:
                 self.joins.popitem(last=False)

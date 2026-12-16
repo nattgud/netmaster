@@ -373,7 +373,7 @@ class Module(ModuleBase):
             return "Zigbee is closed for new devices"
         if action_id == "reconfigure":
             await self.z.reconfigure(str(value or "").lower())
-            return "Checking. Wake a battery device now by pressing its button."
+            return "Checking. If it runs on battery, press its button now: ZHA only waits a few seconds."
         if action_id == "ping":
             r = await self.z.ping(str(value or "").lower())
             return f"{r['name']} answered in {r['ms']} ms" if r["ok"] else f"{r['name']} did not answer ({r['why']})"
@@ -657,12 +657,14 @@ def device_checks(z, ieee: str, since: float | None, battery_hint=None) -> list[
         rows.append({"label": "Battery", "value": f"battery {b} %" if b is not None else "not reported yet",
                      "state": ("down" if b < 10 else "degraded" if b < 20 else "up") if b is not None else ""})
     r = z.reconf if z.reconf and z.reconf["ieee"] == ieee else None
-    rows.append(reconf_row(r) if r else {"label": "Reporting", "value": "not checked: press Check configuration", "state": "",
+    if r and since and r["start"] < since - 5:
+        r = None  # a check from before this pairing says nothing about the device now
+    rows.append(reconf_row(r, batt_dev) if r else {"label": "Reporting", "value": "not checked: press Check configuration", "state": "",
                                          "actions": [{"id": "reconfigure", "label": "Check configuration", "value": ieee}]})
     return rows
 
 
-def reconf_row(r) -> dict:
+def reconf_row(r, battery=None) -> dict:
     binds_bad = [c for c, ok in r["binds"] if not ok]
     rep_bad = [f"{c}: {', '.join(b)}" for c, _, b in r["reports"] if b]
     nb, nr = len(r["binds"]), sum(n for _, n, _ in r["reports"])
@@ -671,13 +673,17 @@ def reconf_row(r) -> dict:
         parts.append("failed bindings: " + ", ".join(binds_bad))
     if rep_bad:
         parts.append("failed reporting: " + "; ".join(rep_bad))
-    if r["running"]:
+    if r["running"] and not r.get("failed"):
         parts = ["checking… wake a battery device by pressing its button"] + (parts if r["binds"] or r["reports"] else [])
         state = ""
     elif r.get("lost"):
         parts, state = ["the connection to Home Assistant closed during the check"], "degraded"
-    elif not r["done"] and not r["binds"] and not r["reports"]:
-        parts, state = ["no answer: the device was asleep or out of reach. Wake it and try again"], "degraded"
+    elif r.get("failed") or not r["binds"] and not r["reports"]:
+        # ZHA first asks the device everything again; with no answer it keeps the device as it was and ends the check
+        parts = ["no answer: the device was asleep or out of reach. ZHA kept it as it was, nothing was lost"]
+        parts.append("press its button, then Check again within a few seconds" if battery is not False else
+                     "check that it has power and is within reach, then Check again")
+        state = "degraded"
     else:
         state = "down" if binds_bad or rep_bad else "up"
     detail = "\n".join([f"bind {c}: {'ok' if ok else 'FAILED'}" for c, ok in r["binds"]] +
@@ -718,7 +724,9 @@ def join_rows(z, j) -> list[dict]:
         if k in st:
             parts.append(f"{label} {_t(st[k], True)}" if prev is None else f"{label} after {max(0, round(st[k] - prev))} s")
             prev = st[k]
-    if j["known"]:
+    if j.get("after_check"):
+        parts.append("the same device: it woke up and joined again after the check that got no answer")
+    elif j["known"]:
         parts.append("already known: it joined again")
     state = {"running": "", "stuck": "down", "checking": "up", "done": "up"}[j["result"]]
     if j["result"] == "running":
@@ -810,6 +818,20 @@ def device_rows(z) -> tuple[list[dict], int]:
         left = unavailable_in(z, d, batt_dev, now)
         if left is not None:
             parts.append(f"ZHA marks it unavailable in {left} min unless it is heard")
+        r = z.reconf if z.reconf and z.reconf["ieee"] == d["ieee"] and now - z.reconf["start"] < 1800 else None
+        c = reconf_row(r, batt_dev) if r and not r.get("lost") else None
+        if c and not (c["state"] == "degraded" and d["seen"] and d["seen"] > r["start"] + 60):
+            # what the last Check configuration found; one without answer is old news once the device is heard again
+            if r["running"] and not r.get("failed"):
+                parts.append("checking its configuration… if it runs on battery, press its button now")
+            elif c["state"] == "degraded":
+                parts += ["Check configuration got no answer: ZHA kept the device as it was, nothing was lost",
+                          "press its button, then Check again within a few seconds" if batt_dev else
+                          "check that it has power and is within reach, then Check again"]
+                if state == "up":
+                    state, bad = "degraded", bad + 1
+            else:
+                parts += ["configuration checked"] + c["value"].split(" · ")
         rows.append({"label": d["name"], "value": " · ".join(parts), "state": state, "key": f"dev-{d['ieee']}",
                      "detail": _raw(d), "actions": [{"id": "reconfigure", "label": "Check configuration", "value": d["ieee"]}],
                      "_o": ({"down": 0, "degraded": 1}.get(state, 2), d["name"].lower())})
@@ -886,7 +908,7 @@ def zha_panels(z) -> list[dict]:
 def check_progress(z) -> dict | None:
     """The device check going on, as a progress bar with its step."""
     r = z.reconf
-    if not r or not r.get("running"):
+    if not r or not r.get("running") or r.get("failed"):
         return None
     name = (z.devices.get(r["ieee"]) or {}).get("name") or r["ieee"]
     answered = bool(r["binds"] or r["reports"])
