@@ -781,6 +781,18 @@ async def module_install(request: Request, mid: str):
     return {"ok": True}
 
 
+@app.get("/api/modules/{mid}/panel")
+async def module_panel(request: Request, mid: str):
+    inst = request.app.state.modules.instances.get(mid)
+    if not inst:
+        raise HTTPException(404, "The module is not running")
+    try:
+        p = await asyncio.to_thread(inst.panel) or {}
+    except Exception as e:
+        raise HTTPException(500, f"The module could not draw its panel: {e}"[:300])
+    return {k: p.get(k) for k in ("title", "subtitle", "svg", "rows", "note")} | {"rev": getattr(inst, "panel_rev", 0)}
+
+
 @app.get("/api/modules/jobs")
 def module_jobs(request: Request):
     return request.app.state.modules.jobs

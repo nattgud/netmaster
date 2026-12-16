@@ -40,6 +40,28 @@
       }
     },
     {
+      "id": "channels",
+      "name": "Wi-Fi and Zigbee channels",
+      "version": "1.0.0",
+      "author": "NetMaster",
+      "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. Finds ZHA in Home Assistant by itself, and suggests quieter channels. Changes nothing.",
+      "provides": [],
+      "requires": [],
+      "description_i18n": {
+        "sv": "Visar vilka Wi-Fi-nät runt dig som delar kanaler med dina, och var Wi-Fi, Zigbee (ZHA) och Bluetooth överlappar. Hittar ZHA i Home Assistant av sig själv och föreslår lugnare kanaler. Ändrar ingenting.",
+        "zh": "显示周围哪些 Wi-Fi 网络与你的网络共用信道，以及 Wi-Fi、Zigbee (ZHA) 和蓝牙在哪里重叠。自动在 Home Assistant 中找到 ZHA，并建议更安静的信道。不做任何更改。",
+        "hi": "दिखाता है कि आपके आसपास कौन से Wi-Fi नेटवर्क आपके चैनल साझा करते हैं, और Wi-Fi, Zigbee (ZHA) और Bluetooth कहाँ ओवरलैप होते हैं। Home Assistant में ZHA अपने आप ढूँढता है और शांत चैनल सुझाता है। कुछ नहीं बदलता।",
+        "es": "Muestra qué redes Wi-Fi a tu alrededor comparten canales con las tuyas y dónde se solapan Wi-Fi, Zigbee (ZHA) y Bluetooth. Encuentra ZHA en Home Assistant por sí solo y sugiere canales más tranquilos. No cambia nada.",
+        "ar": "يعرض شبكات Wi-Fi المحيطة التي تشارك قنواتك، وأين تتداخل Wi-Fi و Zigbee (ZHA) و Bluetooth. يعثر على ZHA في Home Assistant تلقائيًا ويقترح قنوات أهدأ. لا يغيّر شيئًا.",
+        "fr": "Montre quels réseaux Wi-Fi autour de vous partagent des canaux avec les vôtres, et où Wi-Fi, Zigbee (ZHA) et Bluetooth se chevauchent. Trouve ZHA dans Home Assistant tout seul et suggère des canaux plus calmes. Ne change rien."
+      },
+      "sha256": {
+        "module.json": "af71522d2af051735fe735ccbdadd19586d788c6783d53af99ca4fbaf336480a",
+        "module.py": "cd5ff710d7989ebaaa0e86c835b00b62ca25e84752cd35e8f5cc9589449c046a",
+        "strings.tsv": "8abfc031315c5569eed9f91c6d6644b365ed97e8cfc34a3dbfb1a8f62aa0c99b"
+      }
+    },
+    {
       "id": "ha_mqtt",
       "name": "Home Assistant (MQTT)",
       "version": "1.3.0",

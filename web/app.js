@@ -2485,6 +2485,7 @@ function connect() {
       renderStatus(data);
       updateModStatus();
       renderUpdate(data.update);
+      renderModPanels(data.modules);
       if (first && state.pendingProc) { openProcOnMap(state.pendingProc.name, state.pendingProc.ip); state.pendingProc = null; }
       if (first) { loadChart(); loadSpeed(); loadCalls(); loadDevices().then(() => { renderTop(); loadUsage(); }); }
       if (trafficChanged && state.devices?.size) renderDevices();
@@ -2878,6 +2879,34 @@ document.addEventListener('click', (e) => {
   const p = b.parentElement;
   setFold(p, p.classList.contains('folded'));
 });
+
+// ---------- Panels from modules (Overview) ----------
+// A module with panel() gets its own box here. The status only carries a number that changes with the
+// content; the panel itself is fetched when that number changes, so the live status stays small.
+const modPanelRev = {};
+function renderModPanels(mods) {
+  const box = $('#mod-panels');
+  if (!box) return;
+  const live = (mods || []).filter((m) => m.enabled && m.panel);
+  for (const el of $$('#mod-panels > [data-mp]')) {
+    if (!live.some((m) => m.id === el.dataset.mp)) { delete modPanelRev[el.dataset.mp]; el.replaceWith(); }
+  }
+  box.hidden = !live.length;
+  for (const m of live) {
+    if (modPanelRev[m.id] === m.panel) continue;
+    modPanelRev[m.id] = m.panel;
+    api(`/api/modules/${encodeURIComponent(m.id)}/panel`).then((p) => {
+      let el = box.querySelector(`[data-mp="${CSS.escape(m.id)}"]`);
+      if (!el) { el = document.createElement('div'); el.className = 'panel mod-panel'; el.dataset.mp = m.id; box.append(el); }
+      const rows = p.rows || [], main = rows.filter((r) => r.label !== 'Tip'), tips = rows.filter((r) => r.label === 'Tip');
+      el.innerHTML = `<div class="panel-head"><h2>${esc(p.title || m.name)}</h2><span class="muted small">${String(p.subtitle || '').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span></div>
+        ${p.svg ? `<div class="mp-img"><img alt="${esc(p.title || m.name)}" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.svg)}"></div>` : ''}
+        ${main.length ? modRowsHtml(main) : ''}
+        ${tips.length ? `<h3 class="sub-h">Suggestions</h3><ul class="mp-tips">${tips.map((t) => `<li>${esc(t.value)}</li>`).join('')}</ul>` : ''}
+        ${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ''}`;
+    }).catch(() => { delete modPanelRev[m.id]; });
+  }
+}
 
 // ---------- Updates (Settings → Updates): NetMaster itself and the modules ----------
 // Home Assistant does not let an app update itself, so there the button opens NetMaster's page in Home Assistant.

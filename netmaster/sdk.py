@@ -55,6 +55,11 @@ Services panel ({"services": [...]} for several, each optionally with "value" an
 {"rows": [{"label", "value", "state": "up"|"degraded"|"down"}]} to list what it watches in its card,
 and protect() -> {ip: reason} for devices that must never be paused.
 
+A module may also show its own panel on the Overview (the user can hide or move it like the others):
+implement panel() -> {"title", "subtitle", "svg", "rows", "note"} and raise self.panel_rev each time the
+content changes; the page then fetches it again. "svg" is shown as an image (no scripts run in it), so use
+colours that read on both dark and light backgrounds. "rows" are listed under it like the card's rows.
+
 Raise Busy when the device refuses because someone else is logged in. NetMaster then waits and
 never forces its way in (it must never log the user out of their router's web page).
 """
@@ -359,6 +364,7 @@ class ModuleBase:
         self.ctx, self.settings, self.meta = ctx, settings, meta
         self.last_ok: float | None = None
         self.last_error: str | None = None
+        self.panel_rev = 0  # raise when panel() changes
 
     async def run(self) -> None:
         """Runs in the background. Usually a loop: fetch, report, self.ok(), sleep."""
@@ -366,6 +372,11 @@ class ModuleBase:
     def status(self) -> dict:
         """Extra info for the UI."""
         return {}
+
+    def panel(self) -> dict | None:
+        """Optional: a panel on the Overview, {"title", "subtitle", "svg", "rows", "note"}. Called when the page
+        sees a new panel_rev, so it may do some work, but never ask a device here."""
+        return None
 
     def ok(self) -> None:
         """Call after each successful round."""

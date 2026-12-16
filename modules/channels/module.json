@@ -1,0 +1,64 @@
+{
+  "id": "channels",
+  "name": "Wi-Fi and Zigbee channels",
+  "version": "1.0.0",
+  "author": "NetMaster",
+  "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. Finds ZHA in Home Assistant by itself, and suggests quieter channels. Changes nothing.",
+  "provides": [],
+  "requires": [],
+  "files": [
+    "module.py",
+    "strings.tsv"
+  ],
+  "settings": [
+    {
+      "key": "wifi_every_min",
+      "label": "Scan Wi-Fi every (minutes)",
+      "type": "number",
+      "default": 30,
+      "help": "A scan takes a few seconds on the computer's own Wi-Fi adapter. It does not need to be connected to Wi-Fi."
+    },
+    {
+      "key": "zigbee_every_h",
+      "label": "Scan Zigbee every (hours)",
+      "type": "number",
+      "default": 24,
+      "help": "ZHA's channel scan keeps the Zigbee radio busy for about 4 seconds. 0 = only when you press Scan now."
+    },
+    {
+      "key": "own_ssids",
+      "label": "Your Wi-Fi names (optional)",
+      "type": "text",
+      "default": "",
+      "help": "Separated by commas. The names your devices use are found by themselves when a router module is set up."
+    },
+    {
+      "key": "interface",
+      "label": "Wi-Fi adapter (optional)",
+      "type": "text",
+      "default": "",
+      "help": "For example wlan0. Leave empty to use the first one."
+    },
+    {
+      "key": "ha_url",
+      "label": "Home Assistant address (optional)",
+      "type": "text",
+      "default": "",
+      "help": "Not needed when NetMaster runs in Home Assistant. Otherwise for example http://192.168.1.20:8123, to read ZHA."
+    },
+    {
+      "key": "ha_token",
+      "label": "Home Assistant token (optional)",
+      "type": "password",
+      "default": "",
+      "help": "A long-lived access token from an administrator (your profile in Home Assistant → Security). Only needed outside Home Assistant, or if Home Assistant refuses ZHA's channel scan."
+    }
+  ],
+  "actions": [
+    {
+      "id": "scan",
+      "label": "Scan now",
+      "help": "Scans Wi-Fi and Zigbee right away."
+    }
+  ]
+}

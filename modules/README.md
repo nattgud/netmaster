@@ -99,6 +99,8 @@ Helpers in `netmaster.sdk`: `http_get(url, headers, timeout, verify_tls)` return
 
 Any module can also list what it watches in its card under Settings → Modules, and on the Monitoring tab: return `{"rows": [{"label": ..., "value": ..., "state": "up" | "degraded" | "down"}]}` from `status()` (NetMaster 0.2.6+, at most 50).
 
+**A panel on the Overview (NetMaster 0.2.16+).** Define `panel(self)` and return `{"title", "subtitle", "svg", "rows", "note"}` (all optional). Raise `self.panel_rev` by one whenever the content changes: the page only asks for the panel again then, so `panel()` may do some work, but never contact a device there. `svg` is shown as a picture (no scripts run in it), `rows` look like the rows above, and rows labelled `"Tip"` are listed as suggestions. See [`channels`](channels/module.py).
+
 Any module can also define `protect() -> {ip: reason}` for devices that must never be paused.
 
 ### NetMaster 0.2.7+: everything a module needs lives in its own folder

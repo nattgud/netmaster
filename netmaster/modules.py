@@ -492,7 +492,9 @@ class ModuleManager:
                         "host": extra.get("host"), "label": extra.get("name"),
                         # a short list shown in the module's card: [{"label", "value", "state": up|degraded|down}]
                         "rows": [r for r in extra.get("rows") or [] if isinstance(r, dict)][:50],
-                        "charts": list(self.metric_keys(mid))})
+                        "charts": list(self.metric_keys(mid)),
+                        # a panel on the Overview: the page fetches GET /api/modules/{id}/panel when this changes
+                        "panel": getattr(inst, "panel_rev", 0) or None if inst and type(inst).panel is not ModuleBase.panel else None})
         return out
 
     # ---------- marketplace / install ----------

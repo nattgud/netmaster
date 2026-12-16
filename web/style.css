@@ -560,3 +560,8 @@ body.sheet-open { overflow: hidden; }
   .events .meta, .events .detail { grid-column: 2; }
   .events .meta { order: 3; }
 }
+.mod-panels { display: grid; gap: 12px; }
+.mod-panels[hidden] { display: none; }
+.mp-img { overflow-x: auto; margin: 4px 0 8px; }
+.mp-img img { display: block; width: 100%; min-width: 560px; height: auto; }
+.mp-tips { margin: 4px 0 8px; padding-left: 18px; display: grid; gap: 4px; }
