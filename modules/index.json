@@ -42,7 +42,7 @@
     {
       "id": "channels",
       "name": "Wi-Fi and Zigbee channels",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "NetMaster",
       "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. Finds ZHA in Home Assistant by itself, and suggests quieter channels. Changes nothing.",
       "provides": [],
@@ -56,9 +56,9 @@
         "fr": "Montre quels réseaux Wi-Fi autour de vous partagent des canaux avec les vôtres, et où Wi-Fi, Zigbee (ZHA) et Bluetooth se chevauchent. Trouve ZHA dans Home Assistant tout seul et suggère des canaux plus calmes. Ne change rien."
       },
       "sha256": {
-        "module.json": "af71522d2af051735fe735ccbdadd19586d788c6783d53af99ca4fbaf336480a",
-        "module.py": "cd5ff710d7989ebaaa0e86c835b00b62ca25e84752cd35e8f5cc9589449c046a",
-        "strings.tsv": "8abfc031315c5569eed9f91c6d6644b365ed97e8cfc34a3dbfb1a8f62aa0c99b"
+        "module.json": "c007b9c942d8be226faf0c9c04fdc50add9c7d93fe0e2efbf6d1f3342d2c1c2a",
+        "module.py": "0ba4fa384450ea4d333f2c7267e265bbe3aa3375c455b808e4cb732f3e414405",
+        "strings.tsv": "f4451e13ff8c6311988a15f2bb18f7a720d092dd47ef7dad5d2585507dfbadc6"
       }
     },
     {

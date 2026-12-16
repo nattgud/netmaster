@@ -361,17 +361,21 @@ class Module(ModuleBase):
         tips = []
         if zb_ch:
             def zb_cost(ch):
+                # your own Wi-Fi is left out: moving it is far easier than moving Zigbee
                 cost = energy.get(ch, 0)
-                for n in wifi_on_zb(ch):
-                    cost += (10, 20, 35)[strength(n["signal"]) - 1] * (2 if n["own"] else 1) if strength(n["signal"]) else 0
+                for n in (x for x in wifi_on_zb(ch) if not x["own"]):
+                    cost += (10, 20, 35)[strength(n["signal"]) - 1] if strength(n["signal"]) else 0
                 if any(abs(f - zb_freq(ch)) <= 2 for f in BLE_ADV.values()):
                     cost += 5
                 return cost + (3 if ch == 26 else 0)  # some Zigbee radios send weaker on 26
             best = min(ZB_CHANNELS, key=lambda c: (zb_cost(c), c not in (15, 20, 25)))
-            if best != zb_ch and zb_cost(zb_ch) - zb_cost(best) >= 20:
-                tips.append(f"Zigbee: channel {best} is quieter than {zb_ch}. Change it in Home Assistant under "
-                            "Settings → Devices & services → ZHA → Configure → Change channel. Most devices follow; "
-                            "a few older ones must be paired again.")
+            # Changing the Zigbee channel costs a lot: sleeping battery sensors miss the change and stay behind.
+            # So only suggest it when the channel is really bad and another is much better.
+            if best != zb_ch and zb_cost(zb_ch) >= 60 and zb_cost(zb_ch) - zb_cost(best) >= 40:
+                tips.append(f"Zigbee: channel {best} is much quieter than {zb_ch}. Changing the Zigbee channel is a last "
+                            "resort: battery sensors are often asleep when the change is sent, stay on the old channel "
+                            "and must be woken (press their button or reinsert the battery) or paired again. "
+                            "Try moving your Wi-Fi first.")
         for (ssid, band, ch), n in seen.items():
             if band == 2:
                 def cost(c):
