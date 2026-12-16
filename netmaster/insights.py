@@ -109,6 +109,11 @@ class PortScanner:
     def __init__(self, cfg, db, events, inventory):
         self.cfg, self.db, self.events, self.inventory = cfg, db, events, inventory
         self.open: dict[str, list[int]] = json.loads(db.get_meta("open_ports") or "{}")
+        # Ports already told about, per device: each open port gives one alert per device, ever, even when it
+        # closes for a while (a sleeping device, a slow answer) and opens again. Starts with what is open now.
+        alerted = json.loads(db.get_meta("ports_alerted") or "null")
+        self.alerted: dict[str, set[int]] = ({m: set(p) for m, p in alerted.items()} if alerted is not None
+                                             else {m: set(p) for m, p in self.open.items()})
         self.last_scan: float | None = None
         self.running = False
 
@@ -135,20 +140,22 @@ class PortScanner:
             risky_first = []
             for mac in targets:
                 found = sorted(p for p in PORTS if results[(mac, p)])
-                before = self.open.get(mac)
+                told = self.alerted.get(mac)
                 name = _name(self.inventory, mac)
-                if before is None:
+                if told is None:  # a device scanned for the first time: one summary of its risky ports
                     risky_first += [f"{name}: {p} ({PORTS[p]})" for p in found if p in RISKY]
                 else:
-                    for p in set(found) - set(before):
+                    for p in sorted(set(found) - told):
                         self.events.emit("security", "warning" if p in RISKY else "notice",
                                          f"New open port on {name}: {p} ({PORTS[p]})",
                                          f"{targets[mac]} now accepts connections on port {p}.", mac, kind="new_open_port")
                 self.open[mac] = found
+                self.alerted[mac] = (told or set()) | set(found)
             if risky_first:
                 self.events.emit("security", "notice", "Risky services found in the network",
                                  "\n".join(risky_first), "netmaster", kind="risky_services")
             self.db.set_meta("open_ports", json.dumps(self.open))
+            self.db.set_meta("ports_alerted", json.dumps({m: sorted(p) for m, p in self.alerted.items()}))
             self.last_scan = time.time()
         finally:
             self.running = False
@@ -199,8 +206,13 @@ class Exposure:
             return
         self.error = None
         old = self.result or {}
-        new_ports = set(res["ports"]) - set(old.get("ports", [])) - set(self.cfg.expected_public_ports)
-        new_vulns = set(res["vulns"]) - set(old.get("vulns", []))
+        # Each public port and vulnerability is told about once, also when it disappears for a while and comes back.
+        told_ports = set(old.get("told_ports", old.get("ports", [])))
+        told_vulns = set(old.get("told_vulns", old.get("vulns", [])))
+        new_ports = set(res["ports"]) - told_ports - set(self.cfg.expected_public_ports)
+        new_vulns = set(res["vulns"]) - told_vulns
+        res["told_ports"] = sorted(told_ports | set(res["ports"]))
+        res["told_vulns"] = sorted(told_vulns | set(res["vulns"]))
         if old and new_ports:
             self.events.emit("security", "warning", "New port visible from the internet",
                              f"{ip}: {', '.join(map(str, sorted(new_ports)))}", "netmaster", kind="internet_exposed_port")

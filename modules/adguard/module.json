@@ -1,7 +1,7 @@
 {
   "id": "adguard",
   "name": "AdGuard Home",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "NetMaster",
   "description": "Shows which sites each device looks up and what was blocked, alerts about malware sites, mining pools and random-looking domains, and lets you block or allow sites per device or for everyone. Works with AdGuard Home and its Home Assistant add-on.",
   "provides": ["dns"],

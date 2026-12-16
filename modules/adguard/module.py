@@ -28,6 +28,13 @@ CREATE TABLE IF NOT EXISTS dnsq(
     blocked INTEGER NOT NULL,
     PRIMARY KEY(hour, ip, domain)
 );
+CREATE TABLE IF NOT EXISTS dns_alerted(
+    dev TEXT NOT NULL,
+    domain TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    ts REAL NOT NULL,
+    PRIMARY KEY(dev, domain, kind)
+);
 """
 
 
@@ -77,7 +84,7 @@ class Module(ModuleBase):
     def __init__(self, ctx, settings, meta):
         super().__init__(ctx, settings, meta)
         self.db = ctx.db
-        self._alerted: dict[tuple, float] = {}
+        self._alerted: set[tuple] | None = None  # (device MAC, site, kind) already told about, kept in the database
         self._known: dict[str, set[str]] | None = None
         self.url = (settings.get("url") or "").strip().rstrip("/")
         self._last_ts = float(self.db.get_meta("adguard_last_ts") or 0)
@@ -173,10 +180,16 @@ class Module(ModuleBase):
             await self.ctx.sleep(max(15.0, float(self.settings.get("interval_s") or 60)))
 
     # ---------- alerts ----------
-    def _once(self, key: tuple, every_s: float) -> bool:
-        if time.time() - self._alerted.get(key, 0) < every_s:
+    def _once(self, ip: str, base: str, kind: str) -> bool:
+        """True the first time a device does this with a site; never again for that device, also after restarts
+        and when it gets another IP address."""
+        if self._alerted is None:
+            self._alerted = {(r["dev"], r["domain"], r["kind"]) for r in self.db.query("SELECT dev, domain, kind FROM dns_alerted")}
+        key = (self._dev(ip)[0], base, kind)
+        if key in self._alerted:
             return False
-        self._alerted[key] = time.time()
+        self._alerted.add(key)
+        self.db.execute("INSERT OR IGNORE INTO dns_alerted(dev, domain, kind, ts) VALUES (?,?,?,?)", [key + (time.time(),)])
         return True
 
     def _dev(self, ip: str) -> tuple[str, str]:
@@ -205,26 +218,26 @@ class Module(ModuleBase):
         for ts, ip, name, blocked, reason in sorted(rows):
             base = base_domain(name)
             _, dev = self._dev(ip)
-            if reason in ("FilteredSafeBrowsing", "FilteredParental") and self._once((ip, base, "sb"), 86400):
+            if reason in ("FilteredSafeBrowsing", "FilteredParental") and self._once(ip, base, "sb"):
                 self._alert(ip, "warning", f"{dev} tried to reach a dangerous site",
                             f"{name} is on AdGuard's list of malware/phishing sites and was blocked. "
                             "If nobody clicked a strange link, the device may be infected.")
             for rx, sev, what, why in PATTERNS:
-                if rx.search(name) and self._once((ip, base, what), 7 * 86400):
+                if rx.search(name) and self._once(ip, base, what):
                     self._alert(ip, sev, f"{dev} contacted {what}", f"{name}. {why}")
             tld = base.rsplit(".", 1)[-1]
-            if not blocked and tld in SHADY_TLD and self._once((ip, base, "tld"), 7 * 86400):
+            if not blocked and tld in SHADY_TLD and self._once(ip, base, "tld"):
                 self._alert(ip, "notice", f"{dev} contacted a site on a suspicious domain ending",
                             f"{name} (.{tld} is cheap and often used for spam and malware). Usually harmless, worth a look "
                             "if the device shouldn't browse.")
-            if not blocked and looks_random(base) and self._once((ip, base, "dga"), 7 * 86400):
+            if not blocked and looks_random(base) and self._once(ip, base, "dga"):
                 self._alert(ip, "warning", f"{dev} looked up a random-looking site",
                             f"{name}. Malware generates names like this to find its control server. Worth checking "
                             "the device with Investigate and an antivirus scan.")
             known = self._known.setdefault(ip, set())
             if base not in known:
                 known.add(base)
-                if not blocked and self._quiet(ip) and self._once((ip, base, "new"), 30 * 86400):
+                if not blocked and self._quiet(ip) and self._once(ip, base, "new"):
                     self._alert(ip, "notice", f"{dev} contacted a new site: {base}",
                                 f"{name}. This device normally only talks to a few sites, and has never contacted this one "
                                 "before. Often a firmware update or new feature; suspicious if the site looks unrelated.")
