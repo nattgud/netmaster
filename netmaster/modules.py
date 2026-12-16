@@ -173,6 +173,10 @@ class ModuleManager:
     # ---------- running ----------
     def _load_class(self, mid: str):
         path = INSTALLED / mid / "module.py"
+        # forget the module and its own helper files (netmaster_module_<id>_*) from an earlier load, so an
+        # update while NetMaster runs never mixes new and old files
+        for name in [n for n in sys.modules if n == f"netmaster_module_{mid}" or n.startswith(f"netmaster_module_{mid}_")]:
+            del sys.modules[name]
         spec = importlib.util.spec_from_file_location(f"netmaster_module_{mid}", path)
         mod = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = mod

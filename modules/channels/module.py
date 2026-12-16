@@ -523,8 +523,14 @@ class Module(ModuleBase):
                                       "actions": [{"id": "scan", "label": "Scan now"}]}
         # "panels" (NetMaster 0.2.18+): the channels and the Zigbee tools as separate boxes on the Tools tab, the
         # Zigbee devices under Devices. Older versions only read the top level and show the channels on the Overview.
-        z = zha_panels(self.z) if self.z else []
-        stick = [stick_panel(self.z, self.zb, self.busy)] if self.z and self.z.state == "ready" else []
+        try:
+            z = zha_panels(self.z) if self.z else []
+            stick = [stick_panel(self.z, self.zb, self.busy)] if self.z and self.z.state == "ready" else []
+        except Exception as e:  # never let the Zigbee boxes vanish without a word
+            row = [{"label": "Error", "value": f"{type(e).__name__}: {e}"[:300], "state": "down"}]
+            z, stick = [{"id": "zigbee", "tab": "tools", "title": "Zigbee (ZHA)", "rows": row,
+                         "note": "Something went wrong when drawing this box. Restarting NetMaster usually helps."},
+                        {"id": "zigbee-devices", "tab": "devices", "title": "Zigbee devices", "rows": row}], []
         return p | {"panels": z[:2] + stick + z[2:] + [p]}
 
     def _channels_panel(self) -> dict:
@@ -547,17 +553,22 @@ class Module(ModuleBase):
 
 
 # ---------- the ZHA tools in the panel ----------
+_ZL = None
+
+
 def _zhalink():
-    import importlib.util
-    from pathlib import Path
-    mod = sys.modules.get("netmaster_module_channels_zhalink")
-    if mod:
-        return mod
-    spec = importlib.util.spec_from_file_location("netmaster_module_channels_zhalink", Path(__file__).with_name("zhalink.py"))
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod
-    spec.loader.exec_module(mod)
-    return mod
+    """zhalink.py beside this file, loaded once per load of this file. Never an older copy from sys.modules:
+    after an update while NetMaster runs, the new module.py must not use the old zhalink.py."""
+    global _ZL
+    if _ZL is None:
+        import importlib.util
+        from pathlib import Path
+        spec = importlib.util.spec_from_file_location("netmaster_module_channels_zhalink", Path(__file__).with_name("zhalink.py"))
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        _ZL = mod
+    return _ZL
 
 
 def _t(ts: float | None, secs: bool = False) -> str:
