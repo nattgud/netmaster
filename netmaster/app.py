@@ -790,8 +790,10 @@ async def module_panel(request: Request, mid: str):
         p = await asyncio.to_thread(inst.panel) or {}
     except Exception as e:
         raise HTTPException(500, f"The module could not draw its panel: {e}"[:300])
-    keys = ("title", "subtitle", "svg", "rows", "note", "actions", "sections", "countdown")
-    return {k: p.get(k) for k in keys} | {"rev": getattr(inst, "panel_rev", 0)}
+    keys = ("id", "tab", "title", "subtitle", "svg", "rows", "note", "actions", "sections", "countdown", "filter", "link", "progress")
+    panels = p.get("panels") if isinstance(p.get("panels"), list) else [p] if p else []
+    return {"panels": [{k: q.get(k) for k in keys} for q in panels if isinstance(q, dict)],
+            "rev": getattr(inst, "panel_rev", 0)}
 
 
 @app.get("/api/modules/jobs")

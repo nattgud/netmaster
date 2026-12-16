@@ -71,6 +71,7 @@ function showTab(name) {
   if (name === 'watch') { renderWatch(); loadMods(); }
   if (name === 'settings') renderSettings();
   if (name === 'security') { renderSecurity(); renderAdgRules(); }
+  if (name === 'tools') { if (!state.devices?.size) loadDevices().then(fillWakeDevices).catch(() => {}); else fillWakeDevices(); }
   try { localStorage.setItem('nm-tab', name); } catch {}
 }
 $$('.tabs button').forEach((b) => b.addEventListener('click', () => { showTab(b.dataset.tab); window.scrollTo({ top: 0 }); }));
@@ -410,11 +411,9 @@ function renderSpeed() {
     <div class="muted small">${st?.error ? `Last test failed: ${esc(st.error)}`
       : last ? `Quick test every ${st?.interval_min} min · last ${fmtAgo(last.ts)} ago · graph: 24 h` : 'First test runs shortly.'}</div>`;
 }
-$('#speed-now').addEventListener('click', async (e) => {
-  const b = e.currentTarget; b.disabled = true; b.textContent = 'Testing…';
-  try { await api('/api/speedtest', 'POST'); await loadSpeed(); } catch (err) { alert(err.message); }
-  b.disabled = false; b.textContent = 'Test now';
-});
+$('#speed-now').addEventListener('click', (e) => buttonProgress(e.currentTarget, TOOL_STEPS.speed,
+  async () => { const r = await api('/api/speedtest', 'POST'); await loadSpeed(); return r; },
+  (r) => (r.last ? [`${r.last.down_mbps} Mbit/s down`, `${r.last.up_mbps} Mbit/s up`].map((t) => `<span>${t}</span>`).join(' · ') : '')));
 
 // ---------- overview: choose and order panels (saved in the browser) ----------
 const OV_KEY = 'netmaster.overview';
@@ -898,7 +897,7 @@ async function setName(mac, name) {
     const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
     x0 = null;
     if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-    const o = $$('.tabs button').map((b) => b.dataset.tab);
+    const o = $$('.tabs button').filter((b) => !b.hidden).map((b) => b.dataset.tab);
     const cur = $('.tabs button[aria-selected="true"]')?.dataset.tab;
     const next = o[o.indexOf(cur) + (dx < 0 ? 1 : -1)];
     if (next) {
@@ -1520,11 +1519,9 @@ $$('#dev-filter button').forEach((b) => b.addEventListener('click', () => {
   renderDevices();
 }));
 $('#dev-search').addEventListener('input', renderDevices);
-$('#dev-scan').addEventListener('click', async (e) => {
-  const b = e.currentTarget; b.disabled = true; b.textContent = 'Scanning…';
-  try { await api('/api/devices/scan', 'POST'); await loadDevices(); } catch (err) { alert(err.message); }
-  b.disabled = false; b.textContent = 'Scan now';
-});
+$('#dev-scan').addEventListener('click', (e) => buttonProgress(e.currentTarget, TOOL_STEPS.scan,
+  async () => { await api('/api/devices/scan', 'POST'); await loadDevices(); },
+  () => `<span>${state.devices.size} devices</span>`));
 $('#dev-trust-all').addEventListener('click', async () => {
   if (!confirm('Approve all devices that are not approved?')) return;
   await api('/api/devices/trust-all', 'POST');
@@ -1948,7 +1945,7 @@ document.addEventListener('click', async (e) => {
   if (!b || !$('#mod-panel').contains(b)) return;
   const box = b.closest('.mod-act'), msg = box.querySelector('[data-act-msg]');
   b.disabled = true;
-  msg.className = 'small muted'; msg.textContent = 'Working…';
+  msg.className = 'small muted'; msg.innerHTML = '<span class="spinner"></span> <span>Working…</span>';
   try {
     const r = await api(`/api/modules/${box.dataset.modAct}/action/${box.dataset.actId}`, 'POST', { value: box.querySelector('select')?.value ?? null });
     msg.className = 'small ok-text'; msg.textContent = r.message;
@@ -2304,16 +2301,8 @@ $('#tab-security').addEventListener('click', async (e) => {
   } catch (err) { alert(err.message); b.disabled = false; }
   renderSecurity();
 });
-$('#scan-ports').addEventListener('click', async (e) => {
-  const b = e.currentTarget; b.disabled = true; b.textContent = 'Scanning…';
-  try { await api('/api/portscan', 'POST'); } catch (err) { alert(err.message); }
-  b.disabled = false; b.textContent = 'Scan ports now';
-});
-$('#sec-check').addEventListener('click', async (e) => {
-  const b = e.currentTarget; b.disabled = true; b.textContent = 'Checking…';
-  try { await api('/api/security/check', 'POST'); } catch (err) { alert(err.message); }
-  b.disabled = false; b.textContent = 'Check now';
-});
+$('#scan-ports').addEventListener('click', (e) => buttonProgress(e.currentTarget, TOOL_STEPS.ports, () => api('/api/portscan', 'POST')));
+$('#sec-check').addEventListener('click', (e) => buttonProgress(e.currentTarget, TOOL_STEPS.security, () => api('/api/security/check', 'POST')));
 
 // ---------- notiser (Web Push) ----------
 const notifyBtn = $('#notify-btn');
@@ -2881,16 +2870,23 @@ document.addEventListener('click', (e) => {
   setFold(p, p.classList.contains('folded'));
 });
 
-// ---------- Panels from modules (Overview) ----------
-// A module with panel() gets its own box here. The status only carries a number that changes with the
-// content; the panel itself is fetched when that number changes, so the live status stays small.
+// ---------- Panels from modules (Overview, Devices) ----------
+// A module with panel() gets one or more boxes: on the Overview, or under Devices ("tab": "devices").
+// The status only carries a number that changes with the content; the panels are fetched when that
+// number changes, so the live status stays small.
+const MP_BOX = { overview: '#mod-panels', devices: '#mod-panels-devices', tools: '#mod-panels-tools' };
 const modPanelRev = {};
+const mpActMsg = {};  // "module/action" → {html, cls, t}: a button's answer, kept a while when the panel is drawn again
 const mpOpen = {};    // "module/section" or "module/row key" → open, kept while the panel updates
 const mpFilter = {};  // "module/section" → {q, bad}
 function mpActs(mid, acts) {
   return `<span class="mp-acts">${(acts || []).map((a) => `<span class="mp-act" data-mp-act="${esc(mid)}" data-act-id="${esc(a.id)}" data-act-val="${esc(a.value ?? '')}">
     ${a.options?.length ? `<select aria-label="${esc(a.label)}">${a.options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</select>` : ''}
-    <button type="button" class="${a.style === 'primary' ? 'primary' : 'ghost'} small${a.style === 'danger' ? ' danger-text' : ''}">${esc(a.label)}</button><span class="small" data-act-msg></span></span>`).join('')}</span>`;
+    <button type="button" class="${a.style === 'primary' ? 'primary' : 'ghost'} small${a.style === 'danger' ? ' danger-text' : ''}">${esc(a.label)}</button>${mpMsgHtml(mid, a.id)}</span>`).join('')}</span>`;
+}
+function mpMsgHtml(mid, id) {
+  const m = mpActMsg[`${mid}/${id}`];
+  return m && Date.now() - m.t < 10000 ? `<span class="${m.cls}" data-act-msg>${m.html}</span>` : '<span class="small" data-act-msg></span>';
 }
 function mpRows(mid, rows) {
   return `<ul class="mod-rows mp-rows">${rows.map((r) => {
@@ -2921,7 +2917,7 @@ function mpApplyFilter(el) {
   }
 }
 function mpTick() {
-  for (const c of $$('#mod-panels [data-until]')) {
+  for (const c of $$('.mod-panel [data-until]')) {
     const s = Math.max(0, Math.round((+c.dataset.until - Date.now()) / 1000));
     c.querySelector('b').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
@@ -2939,41 +2935,186 @@ document.addEventListener('input', (e) => {
   mpApplyFilter(fb.closest('.mod-panel'));
 });
 document.addEventListener('click', async (e) => {
-  const b = e.target.closest('#mod-panels .mp-act button');
+  const b = e.target.closest('.mod-panel .mp-act button');
   if (!b) return;
   const box = b.closest('.mp-act'), msg = box.querySelector('[data-act-msg]'), mid = box.dataset.mpAct;
   b.disabled = true;
-  msg.className = 'small muted'; msg.textContent = 'Working…';
+  msg.className = 'small muted'; msg.innerHTML = '<span class="spinner"></span> <span>Working…</span>';
   try {
     const r = await api(`/api/modules/${encodeURIComponent(mid)}/action/${box.dataset.actId}`, 'POST',
       { value: box.querySelector('select')?.value ?? (box.dataset.actVal || null) });
-    msg.className = 'small ok-text'; msg.textContent = r.message;
-    setTimeout(() => refreshModPanel(mid), 600);
+    msg.className = 'small ok-text'; msg.innerHTML = `✓ <span>${esc(r.message)}</span>`;
+    mpActMsg[`${mid}/${box.dataset.actId}`] = { html: msg.innerHTML, cls: msg.className, t: Date.now() };
+    b.disabled = false;
+    refreshModPanel(mid);  // at once, so the panel shows what started (and its progress)
   } catch (err) { msg.className = 'small danger-text'; msg.textContent = err.message; b.disabled = false; }
 });
+function mpShowBoxes() {
+  for (const sel of Object.values(MP_BOX)) { const b = $(sel); if (b) b.hidden = !b.querySelector('[data-mp]'); }
+}
+
+// ---------- progress: a bar, the step going on and the time, for everything the user starts ----------
+// Steps are [label, estimated seconds]. The bar follows the clock and never reaches the end before the answer.
+const progPct = (e, total) => (e < total ? (e / total) * 90 : 90 + 9 * (1 - Math.exp(-(e - total) / Math.max(total, 1))));
+const progStepHtml = (label, step, of) => `${of > 1 ? `<span>Step ${step} of ${of}</span> · ` : ''}<span>${esc(label)}</span>`;
+function progHtml(p) {  // p: {label, step, of, started (ms), seconds (0: no estimate, a moving stripe)}
+  return `<div class="prog${p.seconds ? '' : ' prog-open'}" role="status" data-prog-t0="${p.started}" data-prog-total="${p.seconds || 0}">
+    <div class="prog-bar"><i></i></div>
+    <div class="prog-txt small muted"><span class="spinner"></span> <span class="prog-step">${progStepHtml(p.label, p.step, p.of)}</span> · <span class="prog-secs">0 s</span></div></div>`;
+}
+function progTick(el) {
+  const e = Math.max(0, (Date.now() - +el.dataset.progT0) / 1000), total = +el.dataset.progTotal;
+  if (total) el.querySelector('.prog-bar i').style.width = `${progPct(e, total).toFixed(1)}%`;
+  el.querySelector('.prog-secs').textContent = `${Math.round(e)} s`;
+}
+setInterval(() => $$('.prog[data-prog-t0]').forEach(progTick), 500);
+// Shows a progress bar in out while fn runs, walking through the steps; gives back what fn gave.
+async function withProgress(out, steps, fn) {
+  const t0 = Date.now(), total = steps.reduce((a, s) => a + s[1], 0);
+  out.hidden = false;
+  out.className = 'tool-out small';
+  out.innerHTML = progHtml({ label: steps[0][0], step: 1, of: steps.length, started: t0, seconds: total });
+  const el = out.querySelector('.prog');
+  progTick(el);
+  let shown = 0;
+  const iv = setInterval(() => {
+    const e = (Date.now() - t0) / 1000;
+    let acc = 0, i = 0;
+    while (i < steps.length - 1 && e >= acc + steps[i][1]) acc += steps[i++][1];
+    if (i !== shown) { shown = i; el.querySelector('.prog-step').innerHTML = progStepHtml(steps[i][0], i + 1, steps.length); }
+  }, 250);
+  try { return await fn(); } finally { clearInterval(iv); }
+}
+const doneIn = (t0) => `<span class="ok-text">✓</span> <span>Done in ${Math.max(1, Math.round((Date.now() - t0) / 1000))} s</span>`;
+// For a button that starts something: progress right under the row it sits in, then the result for a while.
+async function buttonProgress(b, steps, fn, result) {
+  let out = b.parentElement.nextElementSibling;
+  if (!out?.classList.contains('btn-prog')) { out = document.createElement('div'); out.className = 'btn-prog'; b.parentElement.after(out); }
+  clearTimeout(out._hide);
+  b.disabled = true;
+  const t0 = Date.now();
+  try {
+    const r = await withProgress(out, steps, fn);
+    out.className = 'tool-out small btn-prog';
+    out.innerHTML = `${doneIn(t0)}${result ? ` · ${result(r)}` : ''}`;
+    out._hide = setTimeout(() => out.remove(), 8000);
+  } catch (err) {
+    out.className = 'tool-out small btn-prog danger-text';
+    out.textContent = err.message;
+  }
+  b.disabled = false;
+}
+
+// ---------- Network tools (Tools tab): the app's own tools in one place, with the result right there ----------
+function fillWakeDevices() {
+  const sel = $('#tool-wake-dev'), cur = sel.value;
+  const devs = [...(state.devices?.values() || [])].map((d) => [d.mac, devName(d.mac)]).sort((a, b) => a[1].localeCompare(b[1]));
+  sel.innerHTML = devs.map(([mac, n]) => `<option value="${esc(mac)}">${esc(n)}</option>`).join('');
+  if (cur) sel.value = cur;
+}
+const toolLink = (tab, label) => ` <button type="button" class="link small" data-goto-tab="${tab}">${label}</button>`;
+const TOOL_STEPS = {
+  speed: [['Measuring response time', 0.5], ['Measuring download', 1.5], ['Measuring upload', 1], ['Saving the result', 0.4]],
+  scan: [['Asking the router for its devices', 1.5], ['Looking for devices on the network', 1.5], ['Reading the device list', 0.5]],
+  ports: [['Trying the common ports on every device', 6], ['Comparing with the last scan', 0.5]],
+  security: [['Checking that names lead to the right place (DNS)', 3], ['Looking for other DHCP servers', 3.5]],
+  trace: [['Sending packets one step further at a time', 15], ['Looking up where each step is', 2]],
+  wake: [['Sending the wake-up packet', 0.3]],
+};
+const TOOLS = {
+  async speed() {
+    const r = (await api('/api/speedtest', 'POST')).last;
+    loadSpeed?.();
+    return r ? [`${r.down_mbps} Mbit/s down`, `${r.up_mbps} Mbit/s up`, `${r.ping_ms} ms ping`].map((t) => `<span>${t}</span>`).join(' · ') : 'No result';
+  },
+  async scan() {
+    await api('/api/devices/scan', 'POST');
+    await loadDevices();
+    return `<span>Done</span> · <span>${state.devices.size} devices</span>` + toolLink('devices', 'Show devices');
+  },
+  async ports() {
+    const r = await api('/api/portscan', 'POST'), n = Object.values(r.open || {}).filter((p) => p.length).length;
+    return `<span>${n === 1 ? '1 device accepts connections' : `${n} devices accept connections`}</span>` + toolLink('security', 'Show in Security');
+  },
+  async security() {
+    await api('/api/security/check', 'POST');
+    return toolLink('security', 'Show in Security').trim();
+  },
+  async trace() {
+    const ip = $('#tool-trace-ip').value.trim();
+    if (!ip) throw new Error('Write an IP address first');
+    const hops = await api(`/api/trace/${encodeURIComponent(ip)}`, 'POST');
+    return `<ol class="tool-hops">${hops.map((h) => `<li><span class="mono">${esc(h.ip)}</span>${h.ms != null ? ` · ${h.ms} ms` : ''}${h.geo ? ` · ${esc(geoText(h.geo))}` : ' · <span class="muted">private / unknown</span>'}</li>`).join('')}</ol>`;
+  },
+  async wake() {
+    const mac = $('#tool-wake-dev').value;
+    if (!mac) throw new Error('Choose a device');
+    await api(`/api/devices/${mac}/wake`, 'POST');
+    return `<span>Sent to ${esc(devName(mac))}. A computer takes a minute or so to start.</span>`;
+  },
+};
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('#net-tools [data-tool]');
+  if (b) {
+    const t = b.dataset.tool, out = $(`#net-tools [data-out="${t}"]`), t0 = Date.now();
+    b.disabled = true;
+    try {
+      const html = await withProgress(out, TOOL_STEPS[t], TOOLS[t]);
+      out.className = 'tool-out small';
+      out.innerHTML = `${doneIn(t0)} · ${html}`;
+    } catch (err) { out.className = 'tool-out small danger-text'; out.textContent = err.message; }
+    b.disabled = false;
+    return;
+  }
+  const g = e.target.closest('#net-tools [data-goto-tab]');
+  if (g) { showTab(g.dataset.gotoTab); window.scrollTo({ top: 0 }); }
+});
+function mpPanelHtml(mid, name, p) {
+  const k = `${mid}/${p.id || 'main'}`, f = mpFilter[k] || {};
+  const rows = p.rows || [], main = rows.filter((r) => r.label !== 'Tip'), tips = rows.filter((r) => r.label === 'Tip');
+  return `<div class="panel-head"><h2>${esc(p.title || name)}</h2><span class="muted small">${String(p.subtitle || '').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span>
+      ${p.link ? `<button type="button" class="link small" data-goto-tab="${esc(p.link.tab)}" data-goto-panel="${esc(p.link.panel ? `${mid}/${p.link.panel}` : '')}">${esc(p.link.label)}</button>` : ''}</div>
+    ${p.svg ? `<div class="mp-img"><img alt="${esc(p.title || name)}" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.svg)}"></div>` : ''}
+    ${p.countdown || p.actions?.length ? `<div class="mp-top">${mpCount(p.countdown)}${p.actions?.length ? mpActs(mid, p.actions) : ''}</div>` : ''}
+    ${p.progress ? progHtml({ label: p.progress.label || '', step: p.progress.step || 1, of: p.progress.of || 1, started: (p.progress.started || Date.now() / 1000) * 1000, seconds: p.progress.seconds || 0 }) : ''}
+    ${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ''}
+    ${p.filter && main.length ? `<div class="mp-filter" data-mp-filter="${esc(k)}"><input type="search" placeholder="Filter" value="${esc(f.q || '')}">
+      <label class="small"><input type="checkbox"${f.bad ? ' checked' : ''}> Only problems</label></div>` : ''}
+    ${main.length ? mpRows(mid, main) : ''}
+    ${tips.length ? `<h3 class="sub-h">Suggestions</h3><ul class="mp-tips">${tips.map((t) => `<li>${esc(t.value)}</li>`).join('')}</ul>` : ''}
+    ${(p.sections || []).map((s) => mpSection(mid, s)).join('')}`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.mod-panel [data-goto-tab]');
+  if (!b) return;
+  showTab(b.dataset.gotoTab);
+  const to = b.dataset.gotoPanel && $(`.mod-panels > [data-mp-key="${CSS.escape(b.dataset.gotoPanel)}"]`);
+  // again after a moment: the tab's own lists (such as the device table) may still be growing
+  if (to) for (const ms of [80, 700]) setTimeout(() => to.scrollIntoView({ block: 'start' }), ms); else window.scrollTo({ top: 0 });
+});
 function renderModPanels(mods) {
-  const box = $('#mod-panels');
-  if (!box) return;
+  if (!$('#mod-panels')) return;
   const live = (mods || []).filter((m) => m.enabled && m.panel);
-  for (const el of $$('#mod-panels > [data-mp]')) {
+  for (const el of $$('.mod-panels > [data-mp]')) {
     if (!live.some((m) => m.id === el.dataset.mp)) { delete modPanelRev[el.dataset.mp]; el.replaceWith(); }
   }
-  box.hidden = !live.length;
+  mpShowBoxes();
   for (const m of live) {
     if (modPanelRev[m.id] === m.panel) continue;
     modPanelRev[m.id] = m.panel;
-    api(`/api/modules/${encodeURIComponent(m.id)}/panel`).then((p) => {
-      let el = box.querySelector(`[data-mp="${CSS.escape(m.id)}"]`);
-      if (!el) { el = document.createElement('div'); el.className = 'panel mod-panel'; el.dataset.mp = m.id; box.append(el); }
-      const rows = p.rows || [], main = rows.filter((r) => r.label !== 'Tip'), tips = rows.filter((r) => r.label === 'Tip');
-      el.innerHTML = `<div class="panel-head"><h2>${esc(p.title || m.name)}</h2><span class="muted small">${String(p.subtitle || '').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span></div>
-        ${p.svg ? `<div class="mp-img"><img alt="${esc(p.title || m.name)}" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.svg)}"></div>` : ''}
-        ${main.length ? modRowsHtml(main) : ''}
-        ${tips.length ? `<h3 class="sub-h">Suggestions</h3><ul class="mp-tips">${tips.map((t) => `<li>${esc(t.value)}</li>`).join('')}</ul>` : ''}
-        ${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ''}
-        ${p.countdown || p.actions?.length ? `<div class="mp-top">${mpCount(p.countdown)}${p.actions?.length ? mpActs(m.id, p.actions) : ''}</div>` : ''}
-        ${(p.sections || []).map((s) => mpSection(m.id, s)).join('')}`;
-      mpApplyFilter(el);
+    api(`/api/modules/${encodeURIComponent(m.id)}/panel`).then((data) => {
+      const keep = new Set();
+      for (const p of data.panels || []) {
+        const key = `${m.id}/${p.id || 'main'}`, box = $(MP_BOX[p.tab] || MP_BOX.overview);
+        keep.add(key);
+        let el = $(`.mod-panels > [data-mp-key="${CSS.escape(key)}"]`);
+        if (el && el.parentElement !== box) { el.remove(); el = null; }
+        if (!el) { el = document.createElement('div'); el.className = 'panel mod-panel'; el.dataset.mp = m.id; el.dataset.mpKey = key; box.append(el); }
+        el.innerHTML = mpPanelHtml(m.id, m.name, p);
+        mpApplyFilter(el);
+      }
+      for (const el of $$(`.mod-panels > [data-mp="${CSS.escape(m.id)}"]`)) if (!keep.has(el.dataset.mpKey)) el.remove();
+      mpShowBoxes();
       mpTick();
     }).catch(() => { delete modPanelRev[m.id]; });
   }

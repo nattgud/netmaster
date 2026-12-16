@@ -66,6 +66,9 @@ it out of the Settings card), and action(id, value) gets the value or the chosen
 "sections": [{"id", "title", "badge", "open", "note", "actions", "rows", "filter", "countdown"}] are
 folds under the picture that stay open or closed while the panel updates; "filter": true adds a search
 box and a problems-only choice. "countdown": {"seconds", "label"} ticks down on the page by itself.
+NetMaster 0.2.18+: {"panels": [panel, ...]} shows several boxes. Each has an "id" and a "tab": "overview"
+(default), "devices" or "tools", and may add "filter": true, "link": {"tab", "label", "panel"} and
+"progress": {"label", "step", "of", "started", "seconds"} (a progress bar while the module works; seconds 0: no estimate).
 
 Raise Busy when the device refuses because someone else is logged in. NetMaster then waits and
 never forces its way in (it must never log the user out of their router's web page).

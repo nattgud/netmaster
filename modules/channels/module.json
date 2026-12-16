@@ -1,7 +1,7 @@
 {
   "id": "channels",
   "name": "Wi-Fi and Zigbee",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "NetMaster",
   "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. With ZHA in Home Assistant: add Zigbee devices step by step and check that they really work, see every device's signal, battery and last contact, and ZHA's warnings in plain words. Never changes a channel.",
   "provides": [],
@@ -77,7 +77,7 @@
     },
     {
       "id": "pair",
-      "label": "Start pairing",
+      "label": "Add a Zigbee device",
       "panel_only": true
     },
     {

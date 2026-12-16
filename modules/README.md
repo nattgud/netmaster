@@ -107,6 +107,8 @@ Any module can also list what it watches in its card under Settings → Modules,
 - `countdown`: `{"seconds", "label"}`, counted down in the browser every second.
 - In `rows`: `"detail"` (raw text behind a Details click), `"actions"` (buttons on the row) and `"sub": true` (indented under the row above).
 
+**Several boxes, on other tabs (NetMaster 0.2.18+).** Return `{"panels": [panel, ...]}` to show more than one box. Each panel has an `"id"` and a `"tab"`: `"overview"` (default), `"devices"` (under the device list) or `"tools"` (the Tools tab, shown only when a module puts something there). A panel can also have `"filter": true` (search and "Only problems" over its rows) and `"link": {"tab", "label", "panel"}` (a link in its header that opens a tab and scrolls to another of the module's panels). `"progress": {"label", "step", "of", "started", "seconds"}` shows a progress bar with the step going on while the module works (`started` in Unix seconds; `seconds` is an estimate of the whole, 0 for a moving stripe). Bump `panel_rev` when a step changes. Older versions only read the top level, so keep one panel's fields there too.
+
 
 Any module can also define `protect() -> {ip: reason}` for devices that must never be paused.
 

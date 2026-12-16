@@ -560,7 +560,9 @@ body.sheet-open { overflow: hidden; }
   .events .meta, .events .detail { grid-column: 2; }
   .events .meta { order: 3; }
 }
-.mod-panels { display: grid; gap: 12px; }
+.mod-panels { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); align-items: start; }
+#mod-panels-devices { margin-top: 12px; }
+.mod-panel .panel-head .link { margin-left: auto; }
 .mod-panels[hidden] { display: none; }
 .mp-img { overflow-x: auto; margin: 4px 0 8px; }
 .mp-img img { display: block; width: 100%; min-width: 560px; height: auto; }
@@ -579,3 +581,24 @@ body.sheet-open { overflow: hidden; }
 .mp-raw { flex-basis: 100%; }
 .mp-raw pre { margin: 4px 0; padding: 6px 8px; max-height: 240px; overflow: auto; font-size: 11px; background: var(--panel-2); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .mp-rows li.mp-sub { padding-left: 18px; }
+.tabs button[hidden] { display: none; }
+.mod-panel { scroll-margin-top: 64px; }
+#net-tools { margin-bottom: 12px; }
+.tools-list { list-style: none; margin: 0; padding: 0; }
+.tools-list > li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+.tools-list > li:first-child { border-top: 0; }
+.tool-txt { display: flex; flex-direction: column; gap: 2px; }
+.tool-in { display: flex; gap: 6px; align-items: center; }
+.tool-in input, .tool-in select { width: 210px; max-width: 100%; }
+.tool-out { grid-column: 1 / -1; }
+.tool-out:empty { display: none; }
+.tool-hops { margin: 4px 0 0; padding-left: 22px; }
+@media (max-width: 640px) { .tools-list > li { grid-template-columns: 1fr; } .tool-in { flex-wrap: wrap; } .tool-in input, .tool-in select { width: auto; flex: 1 1 160px; } }
+.prog { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.prog-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; position: relative; }
+.prog-bar i { display: block; height: 100%; width: 2%; background: var(--accent); border-radius: 3px; transition: width .5s linear; }
+.prog-open .prog-bar i { width: 30%; position: absolute; animation: prog-slide 1.4s ease-in-out infinite; }
+@keyframes prog-slide { from { left: -30%; } to { left: 100%; } }
+.btn-prog { padding: 0 2px 8px; }
+.mod-panel > .prog { margin: 8px 0; }
+@media (prefers-reduced-motion: reduce) { .prog-open .prog-bar i { animation: none; width: 100%; opacity: .5; } }

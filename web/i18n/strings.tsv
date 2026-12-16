@@ -1007,3 +1007,46 @@ Suggestions	Förslag	建议	सुझाव	Sugerencias	اقتراحات	Suggest
 Panels from modules	Paneler från moduler	来自模块的面板	मॉड्यूल के पैनल	Paneles de módulos	لوحات من الوحدات	Panneaux des modules
 Filter	Filtrera	筛选	फ़िल्टर	Filtrar	تصفية	Filtrer
 Only problems	Bara problem	仅问题	केवल समस्याएँ	Solo problemas	المشكلات فقط	Problèmes seulement
+Tools	Verktyg	工具	टूल	Herramientas	الأدوات	Outils
+Network tools	Nätverksverktyg	网络工具	नेटवर्क टूल	Herramientas de red	أدوات الشبكة	Outils réseau
+Run	Kör	运行	चलाएँ	Ejecutar	تشغيل	Lancer
+Speed test	Hastighetstest	速度测试	स्पीड टेस्ट	Prueba de velocidad	اختبار السرعة	Test de débit
+Measures the internet connection now, in a few seconds.	Mäter internetanslutningen nu, på några sekunder.	立即测量互联网连接，只需几秒钟。	कुछ सेकंड में अभी इंटरनेट कनेक्शन मापता है।	Mide la conexión a internet ahora, en unos segundos.	يقيس اتصال الإنترنت الآن، خلال ثوانٍ.	Mesure la connexion Internet maintenant, en quelques secondes.
+Find devices	Hitta enheter	查找设备	डिवाइस खोजें	Buscar dispositivos	البحث عن الأجهزة	Trouver les appareils
+Looks for every device in the home network.	Letar efter alla enheter i hemnätverket.	查找家庭网络中的所有设备。	होम नेटवर्क में हर डिवाइस खोजता है।	Busca todos los dispositivos de la red doméstica.	يبحث عن كل جهاز في الشبكة المنزلية.	Cherche tous les appareils du réseau domestique.
+Port scan	Portskanning	端口扫描	पोर्ट स्कैन	Escaneo de puertos	فحص المنافذ	Scan des ports
+Checks which devices accept connections, and on which ports.	Kollar vilka enheter som tar emot anslutningar, och på vilka portar.	检查哪些设备接受连接，以及在哪些端口上。	जाँचता है कि कौन से डिवाइस किन पोर्ट पर कनेक्शन स्वीकार करते हैं।	Comprueba qué dispositivos aceptan conexiones y en qué puertos.	يتحقق من الأجهزة التي تقبل الاتصالات وعلى أي منافذ.	Vérifie quels appareils acceptent des connexions, et sur quels ports.
+Security check	Säkerhetskoll	安全检查	सुरक्षा जाँच	Comprobación de seguridad	فحص الأمان	Contrôle de sécurité
+Checks that the router is the real one, that only it hands out addresses, and that sites lead to the right place.	Kollar att routern är den äkta, att bara den delar ut adresser och att sajter leder rätt.	检查路由器是否为真、是否只有它分配地址，以及网站是否指向正确的位置。	जाँचता है कि राउटर असली है, केवल वही पते देता है, और साइटें सही जगह ले जाती हैं।	Comprueba que el router es el real, que solo él reparte direcciones y que los sitios llevan al lugar correcto.	يتحقق من أن الموجّه هو الحقيقي، وأنه وحده يوزّع العناوين، وأن المواقع تقود إلى المكان الصحيح.	Vérifie que le routeur est le vrai, que lui seul distribue les adresses et que les sites mènent au bon endroit.
+Trace route	Spåra vägen	路由跟踪	रूट ट्रेस करें	Trazar ruta	تتبّع المسار	Tracer la route
+Shows the way to an address on the internet, step by step (up to 30 s).	Visar vägen till en adress på internet, steg för steg (upp till 30 s).	逐步显示到互联网上某个地址的路径（最多 30 秒）。	इंटरनेट पर किसी पते तक का रास्ता कदम-दर-कदम दिखाता है (30 s तक)।	Muestra el camino hasta una dirección de internet, paso a paso (hasta 30 s).	يعرض الطريق إلى عنوان على الإنترنت خطوة بخطوة (حتى 30 ث).	Montre le chemin vers une adresse sur Internet, étape par étape (jusqu'à 30 s).
+IP address, e.g. 1.1.1.1	IP-adress, t.ex. 1.1.1.1	IP 地址，例如 1.1.1.1	IP पता, जैसे 1.1.1.1	Dirección IP, p. ej. 1.1.1.1	عنوان IP، مثل 1.1.1.1	Adresse IP, ex. 1.1.1.1
+Wake a device	Väck en enhet	唤醒设备	डिवाइस जगाएँ	Despertar un dispositivo	إيقاظ جهاز	Réveiller un appareil
+Sends Wake-on-LAN to a computer that is switched off or asleep. It must have Wake-on-LAN turned on.	Skickar Wake-on-LAN till en dator som är avstängd eller sover. Den måste ha Wake-on-LAN påslaget.	向已关机或休眠的电脑发送网络唤醒。该电脑必须已开启网络唤醒。	बंद या स्लीप में पड़े कंप्यूटर को Wake-on-LAN भेजता है। उसमें Wake-on-LAN चालू होना चाहिए।	Envía Wake-on-LAN a un ordenador apagado o en reposo. Debe tener Wake-on-LAN activado.	يرسل Wake-on-LAN إلى حاسوب مطفأ أو في وضع السكون. يجب أن يكون Wake-on-LAN مفعّلاً فيه.	Envoie Wake-on-LAN à un ordinateur éteint ou en veille. Il doit avoir Wake-on-LAN activé.
+Wake	Väck	唤醒	जगाएँ	Despertar	إيقاظ	Réveiller
+ms ping	ms ping	ms 延迟	ms पिंग	ms de ping	ms بينغ	ms de ping
+No result	Inget resultat	无结果	कोई परिणाम नहीं	Sin resultado	لا توجد نتيجة	Aucun résultat
+{0} devices	{0} enheter	{0} 台设备	{0} डिवाइस	{0} dispositivos	{0} أجهزة	{0} appareils
+Show devices	Visa enheter	显示设备	डिवाइस दिखाएँ	Mostrar dispositivos	عرض الأجهزة	Afficher les appareils
+1 device accepts connections	1 enhet tar emot anslutningar	1 台设备接受连接	1 डिवाइस कनेक्शन स्वीकार करता है	1 dispositivo acepta conexiones	جهاز واحد يقبل الاتصالات	1 appareil accepte des connexions
+{0} devices accept connections	{0} enheter tar emot anslutningar	{0} 台设备接受连接	{0} डिवाइस कनेक्शन स्वीकार करते हैं	{0} dispositivos aceptan conexiones	{0} أجهزة تقبل الاتصالات	{0} appareils acceptent des connexions
+Show in Security	Visa under Säkerhet	在“安全”中显示	सुरक्षा में दिखाएँ	Mostrar en Seguridad	عرض في الأمان	Afficher dans Sécurité
+Write an IP address first	Skriv en IP-adress först	请先输入 IP 地址	पहले एक IP पता लिखें	Escribe primero una dirección IP	اكتب عنوان IP أولاً	Saisissez d'abord une adresse IP
+Choose a device	Välj en enhet	选择设备	डिवाइस चुनें	Elige un dispositivo	اختر جهازاً	Choisissez un appareil
+Sent to {0}. A computer takes a minute or so to start.	Skickat till {0}. En dator tar ungefär en minut att starta.	已发送到 {0}。电脑大约需要一分钟启动。	{0} को भेजा गया। कंप्यूटर को शुरू होने में लगभग एक मिनट लगता है।	Enviado a {0}. Un ordenador tarda un minuto o así en arrancar.	أُرسل إلى {0}. يحتاج الحاسوب إلى دقيقة تقريباً ليبدأ.	Envoyé à {0}. Un ordinateur met environ une minute à démarrer.
+Step {0} of {1}	Steg {0} av {1}	第 {0} 步，共 {1} 步	चरण {0} / {1}	Paso {0} de {1}	الخطوة {0} من {1}	Étape {0} sur {1}
+Done in {0} s	Klart på {0} s	{0} 秒内完成	{0} s में पूरा	Hecho en {0} s	اكتمل خلال {0} ث	Terminé en {0} s
+Measuring response time	Mäter svarstid	正在测量响应时间	प्रतिक्रिया समय माप रहा है	Midiendo el tiempo de respuesta	جارٍ قياس زمن الاستجابة	Mesure du temps de réponse
+Measuring download	Mäter nedladdning	正在测量下载	डाउनलोड माप रहा है	Midiendo la descarga	جارٍ قياس التنزيل	Mesure du téléchargement
+Measuring upload	Mäter uppladdning	正在测量上传	अपलोड माप रहा है	Midiendo la subida	جارٍ قياس الرفع	Mesure de l'envoi
+Saving the result	Sparar resultatet	正在保存结果	परिणाम सहेज रहा है	Guardando el resultado	جارٍ حفظ النتيجة	Enregistrement du résultat
+Asking the router for its devices	Frågar routern om dess enheter	正在向路由器询问其设备	राउटर से उसके डिवाइस पूछ रहा है	Preguntando al router por sus dispositivos	جارٍ سؤال الموجّه عن أجهزته	Interrogation du routeur sur ses appareils
+Looking for devices on the network	Letar efter enheter i nätverket	正在网络中查找设备	नेटवर्क पर डिवाइस खोज रहा है	Buscando dispositivos en la red	جارٍ البحث عن أجهزة على الشبكة	Recherche d'appareils sur le réseau
+Reading the device list	Läser enhetslistan	正在读取设备列表	डिवाइस सूची पढ़ रहा है	Leyendo la lista de dispositivos	جارٍ قراءة قائمة الأجهزة	Lecture de la liste des appareils
+Trying the common ports on every device	Provar de vanliga portarna på varje enhet	正在尝试每台设备的常用端口	हर डिवाइस पर आम पोर्ट आज़मा रहा है	Probando los puertos habituales en cada dispositivo	جارٍ تجربة المنافذ الشائعة على كل جهاز	Essai des ports courants sur chaque appareil
+Comparing with the last scan	Jämför med förra skanningen	正在与上次扫描比较	पिछले स्कैन से तुलना कर रहा है	Comparando con el último escaneo	جارٍ المقارنة مع الفحص السابق	Comparaison avec le dernier scan
+Checking that names lead to the right place (DNS)	Kollar att namn leder rätt (DNS)	正在检查域名是否指向正确位置（DNS）	जाँच रहा है कि नाम सही जगह ले जाते हैं (DNS)	Comprobando que los nombres llevan al lugar correcto (DNS)	جارٍ التحقق من أن الأسماء تقود إلى المكان الصحيح (DNS)	Vérification que les noms mènent au bon endroit (DNS)
+Looking for other DHCP servers	Letar efter andra DHCP-servrar	正在查找其他 DHCP 服务器	अन्य DHCP सर्वर खोज रहा है	Buscando otros servidores DHCP	جارٍ البحث عن خوادم DHCP أخرى	Recherche d'autres serveurs DHCP
+Sending packets one step further at a time	Skickar paket ett steg längre i taget	正在逐跳发送数据包	एक-एक कदम आगे पैकेट भेज रहा है	Enviando paquetes un paso más lejos cada vez	جارٍ إرسال الحزم خطوة أبعد في كل مرة	Envoi de paquets un saut plus loin à chaque fois
+Looking up where each step is	Slår upp var varje steg finns	正在查找每一跳的位置	हर कदम कहाँ है यह खोज रहा है	Buscando dónde está cada paso	جارٍ البحث عن موقع كل خطوة	Recherche de l'emplacement de chaque saut
+Sending the wake-up packet	Skickar väckningspaketet	正在发送唤醒数据包	जगाने वाला पैकेट भेज रहा है	Enviando el paquete de activación	جارٍ إرسال حزمة الإيقاظ	Envoi du paquet de réveil

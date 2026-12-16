@@ -535,6 +535,7 @@ class Zha:
             except Exception:
                 pass
             await self.link.unsubscribe(p.get("sub"))
+            self._refresh_soon(1)
         if not quiet:
             self.changed()
 
@@ -562,6 +563,8 @@ class Zha:
         if info.get("power_source"):
             j["battery"] = "Mains" not in str(info["power_source"])
         if t == MSG_JOINED:
+            if "found" not in j["steps"]:
+                self._refresh_soon()  # ZHA lists a device as soon as it has joined
             j["steps"].setdefault("found", now)
         elif t == MSG_RAW_INIT:
             j["steps"].setdefault("found", now)
@@ -579,13 +582,18 @@ class Zha:
             asyncio.ensure_future(self._after_join(ieee))
         self.changed()
 
-    async def _after_join(self, ieee):
+    async def _after_join(self, ieee=None, delay=3):
         try:
-            await asyncio.sleep(3)
+            await asyncio.sleep(delay)
             await self.refresh_devices()
         except Exception:
             pass
         self.changed()
+
+    def _refresh_soon(self, delay=3):
+        """Reload the device list shortly, so the Zigbee devices box shows what just happened."""
+        if self.link.up:
+            asyncio.ensure_future(self._after_join(delay=delay))
 
     def step_limit(self, j) -> float:
         base = max(20.0, float(self.settings.get("pair_step_s") or 60))
@@ -646,4 +654,5 @@ class Zha:
         elif t == "zha_channel_cfg_done":
             r["done"], r["running"] = True, False
             asyncio.ensure_future(self.link.unsubscribe(r.get("sub")))
+            self._refresh_soon(1)
         self.changed()

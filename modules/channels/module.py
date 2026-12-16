@@ -187,6 +187,7 @@ class Module(ModuleBase):
         self.zb: dict = st.get("zb") or {}  # {"channel", "energy": {ch: %}, "ts", "found"}
         self.zb_error: str | None = None
         self.scan_now = False
+        self.busy: dict | None = None  # the scan going on, shown as a progress bar in the panel
         self.z = None        # the ZHA tools (zhalink.Zha) while running
         self.z_task = None
 
@@ -298,7 +299,13 @@ class Module(ModuleBase):
         while True:
             now, scanned = time.time(), False
             zb_every = float(self.settings.get("zigbee_every_h") or 0) * 3600
-            if self.scan_now or now >= next_wifi:
+            do_wifi = self.scan_now or now >= next_wifi
+            do_zb = bool(self._ha() and (self.scan_now or (zb_every and now - (self.zb.get("ts") or 0) >= zb_every)))
+            steps = ([("Scanning Wi-Fi networks", 6)] if do_wifi else []) + ([("Asking ZHA for its noise scan", 15)] if do_zb else [])
+            if steps:
+                self.busy = {"label": steps[0][0], "step": 1, "of": len(steps), "started": now, "seconds": sum(x[1] for x in steps)}
+                self._changed()
+            if do_wifi:
                 try:
                     self.wifi = await self.ctx.to_thread(scan_wifi, (self.settings.get("interface") or "").strip())
                     self.wifi_ts, self.wifi_error = time.time(), None
@@ -307,7 +314,10 @@ class Module(ModuleBase):
                 next_wifi = time.time() + max(5.0, float(self.settings.get("wifi_every_min") or 30)) * 60
                 self.panel_rev += 1
                 scanned = True
-            if self._ha() and (self.scan_now or (zb_every and now - (self.zb.get("ts") or 0) >= zb_every)):
+            if do_zb:
+                if self.busy and do_wifi:
+                    self.busy |= {"label": steps[1][0], "step": 2}
+                    self.panel_rev += 1
                 try:
                     self.zb = await self.ctx.to_thread(self.scan_zigbee)
                     self.zb_error = None
@@ -316,6 +326,9 @@ class Module(ModuleBase):
                     self.zb["ts"] = time.time()  # try again at the next interval, not at once
                 self.panel_rev += 1
                 scanned = True
+            if self.busy:
+                self.busy = None
+                self.panel_rev += 1
             if scanned:
                 self._save()  # kept over restarts, so a restart never starts another Zigbee scan
             self.scan_now = False
@@ -323,15 +336,18 @@ class Module(ModuleBase):
                 self.error(self.wifi_error)
             else:
                 self.ok()
-            for _ in range(60):  # wake up early for "Scan now"
+            for _ in range(300):  # wake up within a second for "Scan now"
                 if self.scan_now:
                     break
-                await self.ctx.sleep(5)
+                await self.ctx.sleep(1)
 
     async def action(self, action_id: str, value: str | None = None) -> str:
         if action_id == "scan":
             self.scan_now = True
-            return "Scanning Wi-Fi and Zigbee now. The panel on the Overview updates in a minute."
+            if not self.busy:  # shows at once; the scan fills in its steps when it starts
+                self.busy = {"label": "Starting the scan", "step": 1, "of": 1, "started": time.time(), "seconds": 0}
+                self._changed()
+            return "Scan started"
         if not self.z:
             raise ValueError("The Zigbee tools need Home Assistant: turn them on in the module settings")
         if action_id == "pair":
@@ -484,14 +500,15 @@ class Module(ModuleBase):
         return {"rows": rows}
 
     def panel(self) -> dict | None:
-        p = self._channels_panel()
-        if self.z:
-            p["sections"] = zha_sections(self.z)
-        return p
+        p = self._channels_panel() | {"id": "channels", "tab": "tools",
+                                      "actions": [{"id": "scan", "label": "Scan now"}]}
+        # "panels" (NetMaster 0.2.18+): the channels and the Zigbee tools as separate boxes on the Tools tab, the
+        # Zigbee devices under Devices. Older versions only read the top level and show the channels on the Overview.
+        return p | {"panels": (zha_panels(self.z) if self.z else []) + [p]}
 
     def _channels_panel(self) -> dict:
         if not self.wifi and not self.zb and not self.wifi_error and not self.zb_error:
-            return {"title": "Wi-Fi and Zigbee", "note": "Scanning…"}
+            return {"title": "Wi-Fi and Zigbee channels", "note": "The first scan runs shortly.", "progress": self.busy}
         a = self.analyse()
         rows = [{"label": label, "value": " · ".join(parts), "state": st} for st, label, parts in a["findings"]]
         if self.wifi_error:
@@ -501,8 +518,8 @@ class Module(ModuleBase):
         rows += [{"label": "Tip", "value": t, "state": ""} for t in a["tips"]]
         when = [f"Wi-Fi scanned {time.strftime('%H:%M', time.localtime(self.wifi_ts))}" if self.wifi_ts else "",
                 f"Zigbee scanned {time.strftime('%Y-%m-%d %H:%M', time.localtime(self.zb['ts']))}" if self.zb.get("found") and self.zb.get("ts") else ""]
-        return {"title": "Wi-Fi and Zigbee", "subtitle": " · ".join(w for w in when if w),
-                "svg": draw(a), "rows": rows,
+        return {"title": "Wi-Fi and Zigbee channels", "subtitle": " · ".join(w for w in when if w),
+                "svg": draw(a), "rows": rows, "progress": self.busy,
                 "note": "Measured where NetMaster's computer stands. Teal: your Wi-Fi. Grey: neighbours. Orange: Zigbee "
                         "(bars show the noise ZHA measured per channel). Blue ticks: Bluetooth advertising channels. "
                         "Red: overlaps with yours."}
@@ -735,40 +752,73 @@ def log_rows(z) -> tuple[list[dict], int, int]:
     return rows, warn, err
 
 
-def zha_sections(z) -> list[dict]:
+def _count(n: int, one: str, many: str) -> str:
+    return one if n == 1 else many.format(n)
+
+
+def zha_panels(z) -> list[dict]:
+    """Two boxes: the Zigbee tools on the Tools tab (pairing and the log), and the device list under Devices."""
+    rows, bad = device_rows(z)
+    devs = " · ".join([_count(len(rows), "1 device", "{} devices")] +
+                      ([_count(bad, "1 needs attention", "{} need attention")] if bad else []))
     if z.state != "ready":
         text = {"connecting": "Connecting to Home Assistant…"}.get(z.state, z.error or "ZHA is not available")
-        return [{"id": "zha", "title": "Zigbee (ZHA)", "open": True,
-                 "rows": [{"label": "ZHA", "value": text, "state": "" if z.state == "connecting" else "down"}]}]
-    secs = []
+        row = [{"label": "ZHA", "value": text, "state": "" if z.state == "connecting" else "down"}]
+        return ([status_panel(rows, bad, text)] if z.state != "connecting" else []) + [
+                {"id": "zigbee", "tab": "tools", "title": "Zigbee (ZHA)", "rows": row},
+                {"id": "zigbee-devices", "tab": "devices", "title": "Zigbee devices", "rows": row}]
     p = z.pair
     open_now = bool(p and p.get("open"))
     joins = [r for j in reversed(list(z.joins.values())) for r in join_rows(z, j)]
     acts = [{"id": "stop_pair", "label": "Stop", "style": "danger"}] if open_now else \
-        [{"id": "pair", "label": "Start pairing", "style": "primary"}] + \
+        [{"id": "pair", "label": "Add a Zigbee device", "style": "primary"}] + \
         ([{"id": "clear_pair", "label": "Clear the list"}] if z.joins else [])
     note = ("Open for new devices. Reset the device now (see its manual). Keep a battery device awake by pressing "
             "its button every few seconds until it says Configured.") if open_now else \
-        ("Reset the device (see its manual), then press Start pairing. Each step is shown here as it happens, "
+        ("Reset the device (see its manual), then press Add a Zigbee device. Each step is shown here as it happens, "
          "and the device is checked afterwards.")
     if p and not open_now and p.get("ended") in ("lost", "zha"):
         note = "Pairing ended early: " + ("the connection to Home Assistant closed." if p["ended"] == "lost" else "ZHA restarted.")
-    secs.append({"id": "pair", "title": "Add a Zigbee device", "open": True, "actions": acts, "note": note,
-                 "badge": "open for new devices" if open_now else "",
-                 "countdown": {"seconds": max(0, round(p["until"] - time.time())), "label": "Closes in"} if open_now else None,
-                 "rows": joins})
-    rows, bad = device_rows(z)
-    secs.append({"id": "devices", "title": "Zigbee devices", "filter": True, "open": bad > 0,
-                 "badge": " · ".join(["1 device" if len(rows) == 1 else f"{len(rows)} devices"] +
-                                     ([("1 needs attention" if bad == 1 else f"{bad} need attention")] if bad else [])), "rows": rows})
     lrows, warn, err = log_rows(z)
-    secs.append({"id": "log", "title": "Zigbee log", "filter": True, "open": False, "rows": lrows,
-                 "badge": " · ".join(x for x in [("1 error" if err == 1 else f"{err} errors") if err else "",
-                                                 ("1 warning" if warn == 1 else f"{warn} warnings") if warn else ""] if x)
-                 or "nothing in the last 24 hours",
-                 "note": "ZHA's warnings and errors in plain words, repeats counted together. Messages NetMaster does "
-                         "not recognise are shown as Unknown message: open Details for the original text."})
-    return secs
+    log = {"id": "log", "title": "Zigbee log", "filter": True, "open": False, "rows": lrows,
+           "badge": " · ".join(x for x in [_count(err, "1 error", "{} errors") if err else "",
+                                           _count(warn, "1 warning", "{} warnings") if warn else ""] if x)
+           or "nothing in the last 24 hours",
+           "note": "ZHA's warnings and errors in plain words, repeats counted together. Messages NetMaster does "
+                   "not recognise are shown as Unknown message: open Details for the original text."}
+    tools = {"id": "zigbee", "tab": "tools", "title": "Zigbee (ZHA)",
+             "subtitle": " · ".join(x for x in ["open for new devices" if open_now else "", devs] if x),
+             "link": {"tab": "devices", "label": "Show Zigbee devices", "panel": "zigbee-devices"},
+             "actions": acts, "note": note, "rows": joins, "sections": [log],
+             "countdown": {"seconds": max(0, round(p["until"] - time.time())), "label": "Closes in"} if open_now else None}
+    devices = {"id": "zigbee-devices", "tab": "devices", "title": "Zigbee devices", "subtitle": devs, "filter": True,
+               "rows": rows, "link": {"tab": "tools", "label": "Add a Zigbee device", "panel": "zigbee"},
+               "progress": check_progress(z)}
+    return [status_panel(rows, bad), tools, devices]
+
+
+def check_progress(z) -> dict | None:
+    """The device check going on, as a progress bar with its step."""
+    r = z.reconf
+    if not r or not r.get("running"):
+        return None
+    name = (z.devices.get(r["ieee"]) or {}).get("name") or r["ieee"]
+    answered = bool(r["binds"] or r["reports"])
+    return {"label": f"{name}: binding and setting up reporting" if answered else f"{name}: waiting for the device to answer",
+            "step": 2 if answered else 1, "of": 2, "started": r["start"], "seconds": 0}
+
+
+def status_panel(rows, bad, problem: str = "") -> dict:
+    """A small box on the Overview: only the Zigbee devices with a problem."""
+    if problem:
+        show = [{"label": "ZHA", "value": problem, "state": "down"}]
+    elif bad:
+        show = [{k: r[k] for k in ("label", "value", "state")} for r in rows if r["state"] in ("down", "degraded")]
+    else:
+        show = [{"label": "Zigbee", "value": _count(len(rows), "the device works", "all {} devices work"), "state": "up"}]
+    return {"id": "zigbee-status", "tab": "overview", "title": "Zigbee devices",
+            "subtitle": _count(bad, "1 needs attention", "{} need attention") if bad else "",
+            "link": {"tab": "devices", "label": "Show all", "panel": "zigbee-devices"}, "rows": show}
 
 
 # ---------- drawing ----------

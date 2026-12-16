@@ -42,7 +42,7 @@
     {
       "id": "channels",
       "name": "Wi-Fi and Zigbee",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "author": "NetMaster",
       "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. With ZHA in Home Assistant: add Zigbee devices step by step and check that they really work, see every device's signal, battery and last contact, and ZHA's warnings in plain words. Never changes a channel.",
       "provides": [],
@@ -56,10 +56,10 @@
         "fr": "Montre quels réseaux Wi-Fi autour de vous partagent des canaux avec les vôtres, et où Wi-Fi, Zigbee (ZHA) et Bluetooth se chevauchent. Avec ZHA dans Home Assistant : ajoutez des appareils Zigbee pas à pas et vérifiez qu'ils fonctionnent vraiment, voyez le signal, la batterie et le dernier contact de chaque appareil, et les avertissements de ZHA en termes simples. Ne change jamais de canal."
       },
       "sha256": {
-        "module.json": "2652b86257f209732763ea4f356864f509a47433807a9a72c2010ad8af2d18c1",
-        "module.py": "d480a6eacbec550b938327e089149e6aaec266b72c92fb336b9ea8c108cea27a",
-        "zhalink.py": "5a5d483a502fa176fdf04bc3f2288ae5ee172b7139e51e8535f885f2ad52f83c",
-        "strings.tsv": "5f2ecde781427df67d9d482bc865213b084cbfb9297e91d115162cf7cc9039aa"
+        "module.json": "6784ee89aca1b66866ea358fdeb050e5b5cb3b5b0e9d072d28e8f6f476e5edd9",
+        "module.py": "4cb4ab29542d92ab83f7c475ae1e4bc2d1e1319bb84bbbbd480ff8a7ea0a704c",
+        "zhalink.py": "5d2089d9ce7adfbf2dfdd63a0f83372db2b46b9c0fea42cb79a0215f9cdbb897",
+        "strings.tsv": "9bba6f332d1eced1763018c82ba0b6759886f38fe14464e01eebc90486da6384"
       }
     },
     {
