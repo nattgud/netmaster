@@ -2879,9 +2879,10 @@ const modPanelRev = {};
 const mpActMsg = {};  // "module/action" → {html, cls, t}: a button's answer, kept a while when the panel is drawn again
 const mpOpen = {};    // "module/section" or "module/row key" → open, kept while the panel updates
 const mpFilter = {};  // "module/section" → {q, bad}
+const mpChoice = {};  // "module/action" → the value picked in its list, kept while the panel updates
 function mpActs(mid, acts) {
   return `<span class="mp-acts">${(acts || []).map((a) => `<span class="mp-act" data-mp-act="${esc(mid)}" data-act-id="${esc(a.id)}" data-act-val="${esc(a.value ?? '')}">
-    ${a.options?.length ? `<select aria-label="${esc(a.label)}">${a.options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</select>` : ''}
+    ${a.options?.length ? `<select aria-label="${esc(a.label)}">${a.options.map((o) => `<option value="${esc(o.value)}"${mpChoice[`${mid}/${a.id}`] === String(o.value) ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>` : ''}
     <button type="button" class="${a.style === 'primary' ? 'primary' : 'ghost'} small${a.style === 'danger' ? ' danger-text' : ''}">${esc(a.label)}</button>${mpMsgHtml(mid, a.id)}</span>`).join('')}</span>`;
 }
 function mpMsgHtml(mid, id) {
@@ -2928,6 +2929,10 @@ document.addEventListener('toggle', (e) => {
   const d = e.target.closest?.('[data-mp-open]');
   if (d && e.target === d) mpOpen[d.dataset.mpOpen] = d.open;
 }, true);
+document.addEventListener('change', (e) => {
+  const box = e.target.closest?.('.mod-panel .mp-act');
+  if (box && e.target.tagName === 'SELECT') mpChoice[`${box.dataset.mpAct}/${box.dataset.actId}`] = e.target.value;
+});
 document.addEventListener('input', (e) => {
   const fb = e.target.closest('[data-mp-filter]');
   if (!fb) return;

@@ -240,7 +240,9 @@ class Module(ModuleBase):
                 for x in o:
                     walk(x)
         walk(diag.get("data", diag))
-        return {"found": True, "channel": channel, "energy": energy, "ts": time.time()}
+        app = (diag.get("data", diag) or {}).get("application_state") or {}
+        return {"found": True, "channel": channel, "energy": energy, "ts": time.time(),
+                "counters": parse_counters(app.get("counters")), "fw": ((app.get("node_info") or {}).get("version") or "")}
 
     # ---------- own networks ----------
     def own_ssids(self) -> set[str]:
@@ -319,7 +321,10 @@ class Module(ModuleBase):
                     self.busy |= {"label": steps[1][0], "step": 2}
                     self.panel_rev += 1
                 try:
+                    before = self.zb
                     self.zb = await self.ctx.to_thread(self.scan_zigbee)
+                    if before.get("counters"):
+                        self.zb["prev"] = {"ts": before.get("ts"), "counters": before["counters"]}
                     self.zb_error = None
                 except Exception as e:
                     self.zb_error = str(e)[:300]
@@ -359,6 +364,18 @@ class Module(ModuleBase):
         if action_id == "reconfigure":
             await self.z.reconfigure(str(value or "").lower())
             return "Checking. Wake a battery device now by pressing its button."
+        if action_id == "ping":
+            r = await self.z.ping(str(value or "").lower())
+            return f"{r['name']} answered in {r['ms']} ms" if r["ok"] else f"{r['name']} did not answer ({r['why']})"
+        if action_id == "neighbours":
+            await self.z.scan_neighbours()
+            return "Neighbour scan started. It takes a few minutes."
+        if action_id == "counters":
+            self.scan_now = True
+            if not self.busy:
+                self.busy = {"label": "Starting the scan", "step": 1, "of": 1, "started": time.time(), "seconds": 0}
+                self._changed()
+            return "Reading the stick's counters. Takes about half a minute."
         if action_id == "clear_pair":
             self.z.joins.clear()
             self._changed()
@@ -366,6 +383,8 @@ class Module(ModuleBase):
         raise ValueError("This module has no such action")
 
     def action_options(self, action_id: str):
+        if action_id == "ping" and self.z:
+            return ping_options(self.z)
         if action_id == "reconfigure" and self.z:
             return [{"value": d["ieee"], "label": d["name"]} for d in
                     sorted(list(self.z.devices.values()), key=lambda d: d["name"].lower()) if not d["coordinator"]]
@@ -504,7 +523,9 @@ class Module(ModuleBase):
                                       "actions": [{"id": "scan", "label": "Scan now"}]}
         # "panels" (NetMaster 0.2.18+): the channels and the Zigbee tools as separate boxes on the Tools tab, the
         # Zigbee devices under Devices. Older versions only read the top level and show the channels on the Overview.
-        return p | {"panels": (zha_panels(self.z) if self.z else []) + [p]}
+        z = zha_panels(self.z) if self.z else []
+        stick = [stick_panel(self.z, self.zb, self.busy)] if self.z and self.z.state == "ready" else []
+        return p | {"panels": z[:2] + stick + z[2:] + [p]}
 
     def _channels_panel(self) -> dict:
         if not self.wifi and not self.zb and not self.wifi_error and not self.zb_error:
@@ -697,11 +718,23 @@ def stuck_rows(z, j) -> list[dict]:
 def device_rows(z) -> tuple[list[dict], int]:
     rows, bad = [], 0
     now = time.time()
+    change = z.last_change()
+    lost = {d["ieee"] for d in z.lost_since_change()}
     for d in list(z.devices.values()):
         if d["coordinator"]:
             continue
         batt_dev = "Mains" not in d["power"] if d["power"] else False
+        if z.gone(d):
+            days = round((now - d["seen"]) / 86400) if d["seen"] else None
+            rows.append({"label": d["name"], "state": "", "key": f"dev-{d['ieee']}", "detail": _raw(d),
+                         "value": " · ".join([f"not heard for {days} days" if days else "never heard",
+                                              "probably no longer in use", ROLE.get(d["type"], "device")]),
+                         "_o": (3, d["name"].lower())})
+            continue
         problems, state = [], "up"
+        if d["ieee"] in lost:
+            problems.append("not heard since the new stick" if change["kind"] == "stick" else "not heard since the channel change")
+            state = "degraded"
         if not d["available"]:
             problems.append("not responding")
             state = "down"
@@ -724,6 +757,12 @@ def device_rows(z) -> tuple[list[dict], int]:
             parts.append(signal_text(d))
         if b is not None and not (b < 20):
             parts.append(f"battery {b} %")
+        via = via_text(z, d)
+        if via:
+            parts.append(via)
+        left = unavailable_in(z, d, batt_dev, now)
+        if left is not None:
+            parts.append(f"ZHA marks it unavailable in {left} min unless it is heard")
         rows.append({"label": d["name"], "value": " · ".join(parts), "state": state, "key": f"dev-{d['ieee']}",
                      "detail": _raw(d), "actions": [{"id": "reconfigure", "label": "Check configuration", "value": d["ieee"]}],
                      "_o": ({"down": 0, "degraded": 1}.get(state, 2), d["name"].lower())})
@@ -893,3 +932,228 @@ def draw(a: dict) -> str:
         band("5 GHz", 5160, 5850, [(c, wifi_freq(c)) for c in chans], n5)
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {y0}" width="{W}" height="{y0}" ' \
            f'font-family="system-ui,Segoe UI,Arial,sans-serif">{"".join(out)}</svg>'
+
+
+# ---------- the Zigbee stick ----------
+# Silicon Labs counter names (bellows), in plain words; True: a rise is a problem.
+COUNTERS = {
+    "MAC_TX_UNICAST_FAILED": ("Sends that failed after every retry", True),
+    "APS_DATA_TX_UNICAST_FAILED": ("Messages that never reached the device", True),
+    "MAC_TX_UNICAST_RETRY": ("Sends that needed a retry", False),
+    "PHY_CCA_FAIL_COUNT": ("Times the channel was too busy to send (interference)", True),
+    "NEIGHBOR_STALE": ("Neighbours that went quiet", True),
+    "NEIGHBOR_REMOVED": ("Neighbours removed", False),
+    "NEIGHBOR_ADDED": ("Neighbours added", False),
+    "CHILD_REMOVED": ("Devices that stopped using the stick as parent", False),
+    "JOIN_INDICATION": ("Devices that joined or rejoined", False),
+    "ROUTE_DISCOVERY_INITIATED": ("Route searches", False),
+    "ADDRESS_CONFLICT_SENT": ("Address conflicts", True),
+    "ASH_FRAMING_ERROR": ("Errors on the USB link to the stick", True),
+    "ASH_OVERFLOW_ERROR": ("Errors on the USB link to the stick", True),
+    "ASH_OVERRUN_ERROR": ("Errors on the USB link to the stick", True),
+    "NWK_DECRYPTION_FAILURE": ("Messages that could not be decrypted", True),
+    "APS_DECRYPTION_FAILURE": ("Messages that could not be decrypted", True),
+    "NWK_FRAME_COUNTER_FAILURE": ("Messages rejected as repeats (frame counter)", True),
+    "APS_FRAME_COUNTER_FAILURE": ("Messages rejected as repeats (frame counter)", True),
+    "ALLOCATE_PACKET_BUFFER_FAILURE": ("Times the stick ran out of packet memory", True),
+    "PHY_TO_MAC_QUEUE_LIMIT_REACHED": ("Times the stick's send queue was full", True),
+    "BROADCAST_TABLE_FULL": ("Times the broadcast table was full", True),
+}
+
+
+def parse_counters(o) -> dict:
+    """{group: {NAME: value}} from zigpy's counters in ZHA's diagnostics (a counter may be a number or an object)."""
+    out = {}
+    for group, cs in (o or {}).items() if isinstance(o, dict) else []:
+        if not isinstance(cs, dict):
+            continue
+        g = {}
+        for name, v in cs.items():
+            if isinstance(v, dict):
+                v = v.get("value", (v.get("_raw_value") or 0) + (v.get("_last_reset_value") or 0))
+            if isinstance(v, (int, float)):
+                g[str(name).split(".")[-1].upper().removeprefix("COUNTER_")] = int(v)
+        if g:
+            out[str(group)] = g
+    return out
+
+
+def ping_options(z) -> list[dict]:
+    """Routers and plugs first: they are awake. Battery devices sleep and seldom answer."""
+    devs = [d for d in z.devices.values() if not d["coordinator"] and not z.gone(d) and d["ep"]]
+    awake = sorted((d for d in devs if "Mains" in (d["power"] or "")), key=lambda d: d["name"].lower())
+    sleepy = sorted((d for d in devs if "Mains" not in (d["power"] or "")), key=lambda d: d["name"].lower())
+    return [{"value": d["ieee"], "label": d["name"]} for d in awake] + \
+        [{"value": d["ieee"], "label": f"{d['name']} (battery, may sleep)"} for d in sleepy]
+
+
+def via_text(z, d) -> str:
+    par = z.devices.get(d.get("parent") or "")
+    if not par:
+        return ""
+    return "directly on the stick" if par["coordinator"] else f"via {par['name']}"
+
+
+def unavailable_in(z, d, batt_dev: bool, now: float) -> int | None:
+    """Minutes until ZHA marks an unheard device unavailable, when that is near (the last quarter, at most an hour)."""
+    if not d["available"] or not d["seen"]:
+        return None
+    limit = z.unavail["battery" if batt_dev else "mains"]
+    left = limit - (now - d["seen"])
+    return max(1, round(left / 60)) if 0 < left <= min(3600, limit / 4) else None
+
+
+def _radio(r: str) -> str:
+    return _zhalink().RADIO.get(r, r or "unknown radio")
+
+
+def change_text(c) -> str:
+    if c["kind"] == "stick":
+        return f"new stick: {_radio(c['old'])} → {_radio(c['new'])}, channel {c['ch_new']}"
+    return f"channel {c['old']} → {c['new']}"
+
+
+def counter_rows(zb) -> tuple[list[dict], str]:
+    cur = zb.get("counters") or {}
+    if not cur:
+        return [], ""
+    prev = (zb.get("prev") or {}).get("counters") or {}
+    since = _t((zb.get("prev") or {}).get("ts")) if prev else ""
+    rows, seen, raw = [], set(), []
+    for group, cs in cur.items():
+        for name, v in sorted(cs.items()):
+            raw.append(f"{group}.{name}: {v}")
+            text, bad = COUNTERS.get(name, (None, False))
+            if not text or text in seen:
+                continue
+            seen.add(text)
+            same = [n for n, (t, _) in COUNTERS.items() if t == text]
+            total = sum(cs.get(n, 0) for n in same)
+            old = sum(prev.get(group, {}).get(n, 0) for n in same) if prev else None
+            delta = total - old if old is not None and total >= old else None
+            parts = ([f"{delta} since {since}"] if delta is not None else []) + [f"{total} since the stick started"]
+            state = ("degraded" if bad and (delta if delta is not None else total) > 0 else "up") if bad else ""
+            rows.append({"label": text, "value": " · ".join(parts), "state": state, "key": f"cnt-{name}"})
+    ok, fail = 0, 0
+    for cs in cur.values():
+        ok, fail = ok + cs.get("MAC_TX_UNICAST_SUCCESS", 0), fail + cs.get("MAC_TX_UNICAST_FAILED", 0)
+    if ok + fail:
+        pct = round(100 * fail / (ok + fail), 1)
+        rows.insert(0, {"label": "Failed sends", "value": f"{pct} % of {ok + fail}", "key": "cnt-share",
+                        "state": "down" if pct >= 5 else "degraded" if pct >= 1 else "up"})
+    rows[-1:] and rows.append({"label": "All counters", "value": f"{len(raw)} values", "state": "", "key": "cnt-raw",
+                               "detail": "\n".join(raw)})
+    return rows, f"read {_t(zb.get('ts'))}"
+
+
+def stick_panel(z, zb, busy) -> dict:
+    """The stick itself: what it is, whether it answers, what changed, and what did not follow a change."""
+    st, now = z.stick, time.time()
+    rows = []
+    if st.get("error"):
+        rows.append({"label": "Stick", "value": st["error"], "state": "degraded"})
+    else:
+        fw = st.get("fw") or "unknown"
+        rows.append({"label": "Stick", "state": "up", "key": "stick",
+                     "value": " · ".join(x for x in [_radio(st.get("radio")), f"firmware {fw}",
+                                                     (st.get("path") or "").rsplit("/", 1)[-1],
+                                                     f"{st['baud']} baud" if st.get("baud") else ""] if x),
+                     "detail": "\n".join(f"{k}: {st.get(k)}" for k in ("radio", "path", "baud", "flow", "fw", "ieee",
+                                                                        "channel", "pan", "update_id", "lib")
+                                         if st.get(k) not in (None, ""))})
+        if st.get("radio") == "ezsp" and fw[:1].isdigit() and int(fw.split(".")[0]) < 7:
+            rows.append({"label": "Firmware", "state": "degraded", "key": "stick-fw",
+                         "value": "old firmware: version 7 and later fix many stability problems on Silicon Labs sticks"})
+    # does it answer?
+    devs = [d for d in z.devices.values() if not d["coordinator"] and not z.gone(d)]
+    routers = [d for d in devs if d["type"] == "Router" and d["available"]]
+    heard_6h = sum(1 for d in devs if d["seen"] and now - d["seen"] < 6 * 3600)
+    silent = now - z.heard_ts if z.heard_ts else None
+    hung = bool(z.hang["told"])
+    rows.append({"label": "Answers", "key": "stick-alive", "state": "down" if hung else "up" if silent is not None and silent < 900 else "degraded",
+                 "value": " · ".join(x for x in [
+                     z.hang["result"] if z.hang["result"] else "",
+                     f"last message {_ago(silent)} ago" if silent is not None else "no message yet",
+                     f"{heard_6h} of {len(devs)} devices heard in the last 6 hours",
+                     _count(len(routers), "1 router working", "{} routers working")] if x)})
+    direct = [d for d in devs if (z.devices.get(d.get("parent") or "") or {}).get("coordinator")]
+    rows.append({"label": "Parents", "key": "stick-parents", "state": "",
+                 "value": f"{len(direct)} directly on the stick · {sum(1 for d in devs if d.get('parent') and d not in direct)} via routers"
+                          " · from ZHA's last neighbour scan"})
+    # what changed, and what did not follow
+    for c in z.changes[-3:]:
+        rows.append({"label": "Network change", "key": f"chg-{c['ts']}", "state": "",
+                     "value": f"{_t(c['ts'])} · {change_text(c)}"})
+    c = z.last_change()
+    lost = sorted(z.lost_since_change(), key=lambda d: d["seen"] or 0)
+    if c:
+        what = "the new stick" if c["kind"] == "stick" else "the channel change"
+        rows.append({"label": "Since " + what, "key": "lost", "state": "degraded" if lost else "up",
+                     "value": (_count(len(lost), "1 device not heard", "{} devices not heard") if lost else "every device has been heard")})
+        for d in lost:
+            left = unavailable_in(z, d, "Mains" not in (d["power"] or ""), now)
+            rows.append({"label": d["name"], "sub": True, "state": "down" if not d["available"] else "degraded",
+                         "key": f"lost-{d['ieee']}",
+                         "value": " · ".join(x for x in [f"last heard {_t(d['seen'])}", f"{d['manuf']} {d['model']}",
+                                                         "unavailable" if not d["available"] else
+                                                         (f"ZHA marks it unavailable in {left} min" if left else "")] if x)})
+        if lost:
+            rows.append({"label": "Next step", "sub": True, "key": "lost-next", "state": "",
+                         "value": "Devices that slept through the change may still be on the old network. Wake each by "
+                                  "pressing its button. If it is not heard within a minute, pair it again with Add a "
+                                  "Zigbee device, without removing it first: it keeps its name and history."})
+    u = z.unavail
+    rows.append({"label": "ZHA's rule", "key": "rule", "state": "",
+                 "value": f"a battery device counts as unavailable after {round(u['battery'] / 3600)} h without a message, "
+                          f"a mains device after {round(u['mains'] / 3600)} h. Buttons that are seldom pressed often look "
+                          "unavailable for that reason alone."})
+    for r in reversed(list(z.pings.values())):
+        rows.append({"label": "Ping", "key": f"ping-{r['ieee']}", "state": "" if r["running"] else "up" if r["ok"] else "down",
+                     "value": f"{r['name']} · " + ("waiting for an answer…" if r["running"] else
+                                                    f"answered in {r['ms']} ms" if r["ok"] else r["why"])})
+    sections = []
+    crow, cbadge = counter_rows(zb or {})
+    sections.append({"id": "counters", "title": "The stick's counters", "open": False, "rows": crow,
+                     "badge": cbadge or "not read yet",
+                     "note": "Counted by the stick since it last started. Read with the daily Zigbee scan, or now: "
+                             "that also measures channel noise, which keeps the radio busy for about 4 seconds."})
+    gone = [d for d in z.devices.values() if not d["coordinator"] and z.gone(d)]
+    if gone:
+        sections.append({"id": "gone", "title": "Probably no longer in use", "open": False, "filter": True,
+                         "badge": _count(len(gone), "1 device", "{} devices"),
+                         "note": f"Not heard for over {_zhalink().GONE_DAYS} days. Remove them in ZHA if they are gone, "
+                                 "or pair them again. NetMaster never removes devices.",
+                         "rows": [{"label": d["name"], "state": "", "key": f"gone-{d['ieee']}",
+                                   "value": f"last heard {_t(d['seen'])} · {d['manuf']} {d['model']}"}
+                                  for d in sorted(gone, key=lambda d: d["seen"] or 0)]})
+    progress = None
+    running = [r for r in z.pings.values() if r["running"]]
+    if running:
+        progress = {"label": f"Pinging {running[-1]['name']}", "started": running[-1]["start"], "seconds": 0}
+    elif busy:
+        progress = busy
+    elif z.topo:
+        progress = {"label": "Scanning neighbours: ZHA asks each router which devices it has", "started": z.topo["start"],
+                    "seconds": 240}
+    elif z.hang["checking"]:
+        progress = {"label": "Testing the stick: pinging routers", "started": z.hang.get("started") or now, "seconds": 0}
+    bad = sum(1 for r in rows if r.get("state") in ("down", "degraded") and not r.get("sub"))
+    return {"id": "zigbee-stick", "tab": "tools", "title": "Zigbee stick",
+            "subtitle": " · ".join(x for x in [_radio(st.get("radio")) if st.get("radio") else "",
+                                               f"channel {st['channel']}" if st.get("channel") else "",
+                                               _count(bad, "1 thing to look at", "{} things to look at") if bad else "works"] if x),
+            "actions": [{"id": "ping", "label": "Ping", "options": ping_options(z)},
+                        {"id": "neighbours", "label": "Scan neighbours"},
+                        {"id": "counters", "label": "Read counters"}],
+            "rows": rows, "sections": sections, "progress": progress}
+
+
+def _ago(secs: float) -> str:
+    if secs < 90:
+        return f"{max(1, round(secs))} s"
+    if secs < 5400:
+        return f"{round(secs / 60)} min"
+    if secs < 172800:
+        return f"{round(secs / 3600)} h"
+    return f"{round(secs / 86400)} days"
+

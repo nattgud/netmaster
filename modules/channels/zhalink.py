@@ -11,6 +11,13 @@ is needed for the zha/* commands). Checked against Home Assistant's ZHA code of 
                              zha_channel_configure_reporting and zha_channel_cfg_done (without the device's
                              address, so only one runs at a time).
     system_log_event         warnings and errors, filtered to ZHA's and zigpy's loggers.
+    zha/network/settings     the stick: radio type, serial port, firmware (node_info.version), channel. The
+                             answer also holds the network key: only the fields named in _load_stick are kept.
+    zha/network/backups/list ZHA's network backups with their time: shows when the stick or channel changed.
+    zha/configuration        ZHA's options, among them consider_unavailable_battery/_mains (seconds).
+    zha/topology/update      starts a neighbour scan in the background (no answer when it is done).
+    zha/devices/clusters/attributes/value   reads one attribute from the device itself (allow_cache=False),
+                             used as a ping; the answer is the value as text, "None" when it did not answer.
 Never stored or shown: ZHA's debug log lines (they can hold keys) and anything that looks like a key.
 """
 from __future__ import annotations
@@ -45,6 +52,13 @@ SECRET_RX = re.compile(r"(?i)((?:network|link|tc|install)[_ ]?(?:key|code)\w*['\
 ZHA_DOWN_AFTER = 300   # s ZHA may be away (a Home Assistant restart) before it is an alert
 BATTERY_LOW, BATTERY_OK = 15, 30   # % alert at or below, and forget the alert at or above (a new battery)
 MANY = 3               # this many devices stopping at once is one alert, not one each
+HANG_AFTER = 900       # s without a message from any Zigbee device before the stick itself is tested
+GONE_DAYS = 30         # a device not heard for this long is counted as no longer in use
+LOST_DAYS = 3          # heard this close before a stick or channel change, and not since: it did not follow
+RADIO = {"ezsp": "Silicon Labs (EZSP)", "znp": "Texas Instruments (ZNP)", "deconz": "deCONZ (ConBee/RaspBee)",
+         "zigate": "ZiGate", "xbee": "Digi XBee"}
+LIB_RADIO = {"bellows": "ezsp", "zigpy-znp": "znp", "zigpy_znp": "znp", "zigpy-deconz": "deconz",
+             "zigpy_deconz": "deconz", "zigpy-zigate": "zigate", "zigpy-xbee": "xbee"}
 
 # what a ZHA or zigpy message means, in plain words (first match wins). (pattern, kind, text)
 KNOWN = [
@@ -218,6 +232,15 @@ class Zha:
         self.joins: collections.OrderedDict[str, dict] = collections.OrderedDict()  # devices seen while pairing
         self.reconf: dict | None = None         # the running or last check of one device
         self.devices_ts = 0.0
+        self.stick: dict = {}        # radio, port, firmware, channel (never the keys)
+        self.changes: list[dict] = []  # stick and channel changes from ZHA's backups: {"ts", "what", ...}
+        self.unavail = {"battery": 21600, "mains": 7200}  # ZHA's consider_unavailable_* (s)
+        self.stick_ts = 0.0
+        self.heard_ts = 0.0          # newest message from any Zigbee device
+        self.hang = {"checking": False, "checked": 0.0, "told": bool(told.get("hang")), "result": ""}
+        self.change_told = float(told.get("change") or 0)  # the network change we already alerted about
+        self.pings: collections.OrderedDict[str, dict] = collections.OrderedDict()
+        self.topo: dict | None = None  # a neighbour scan going on
         self.stop = False
 
     # ---------- connection ----------
@@ -238,7 +261,8 @@ class Zha:
 
     # ---------- alerts ----------
     def _keep(self):
-        self.save({"offline": sorted(self.offline_told), "battery": sorted(self.batt_told), "zha": self.zha_told})
+        self.save({"offline": sorted(self.offline_told), "battery": sorted(self.batt_told), "zha": self.zha_told,
+                   "hang": self.hang["told"], "change": self.change_told})
 
     def _health(self):
         """Alerts that depend on time: ZHA not working for a while, low batteries. Cheap: runs every few seconds."""
@@ -275,6 +299,165 @@ class Zha:
                 changed = True
         if changed:
             self._keep()
+        self._hang_watch(now)
+        self._change_watch(now)
+
+    def _hang_watch(self, now):
+        """No message from any device for a while: test the stick by pinging a few routers."""
+        if self.hang["checking"] or not self.heard_ts:
+            return
+        silent = now - self.heard_ts
+        if silent < HANG_AFTER:
+            if self.hang["told"]:
+                self.hang["told"], self.hang["result"] = False, ""
+                self._keep()
+                self.emit("notice", "The Zigbee stick answers again", "Zigbee devices are heard again.", "zigbee_zha")
+                self.changed()
+            return
+        if now - self.hang["checked"] >= HANG_AFTER:
+            self.hang["checking"], self.hang["started"] = True, now
+            asyncio.ensure_future(self._hang_check())
+
+    async def _hang_check(self):
+        try:
+            try:
+                await self.refresh_devices()
+            except Exception:
+                pass
+            if time.time() - self.heard_ts < HANG_AFTER:
+                return
+            routers = sorted((d for d in self.devices.values() if d["type"] == "Router" and d["available"] and d["ep"]),
+                             key=lambda d: -(d["seen"] or 0))[:3]
+            mins = round((time.time() - self.heard_ts) / 60)
+            answered = 0
+            for d in routers:
+                if (await self.ping(d["ieee"], quiet=True)).get("ok"):
+                    answered += 1
+                    break
+            if routers and not answered:
+                self.hang["result"] = _n(len(routers), f"no message for {mins} min, and 1 router did not answer a ping",
+                                         f"no message for {mins} min, and {{}} routers did not answer a ping")
+                if not self.hang["told"]:
+                    self.hang["told"] = True
+                    self._keep()
+                    self.emit("critical", "The Zigbee stick is not answering",
+                              f"No Zigbee device has been heard for {mins} minutes, and the routers NetMaster tried did "
+                              "not answer. The stick may have hung: restart ZHA (Settings → Devices & services → "
+                              "Zigbee → Reload), or pull the stick out and put it back.", "zigbee_zha")
+            elif routers:
+                self.hang["result"] = f"quiet for {mins} min, but a router answered: the stick works"
+            else:
+                self.hang["result"] = f"quiet for {mins} min; there is no router to test the stick with"
+        finally:
+            self.hang["checking"], self.hang["checked"] = False, time.time()
+            self.changed()
+
+    def last_change(self) -> dict | None:
+        """The newest stick or channel change in the last GONE_DAYS days."""
+        c = self.changes[-1] if self.changes else None
+        return c if c and time.time() - c["ts"] < GONE_DAYS * 86400 else None
+
+    def lost_since_change(self) -> list[dict]:
+        """Devices heard in the days just before the last change but not since: they did not follow it."""
+        c = self.last_change()
+        if not c:
+            return []
+        return [d for d in self.devices.values() if not d["coordinator"] and d["seen"] and d["seen"] < c["ts"]
+                and c["ts"] - d["seen"] < LOST_DAYS * 86400]
+
+    def gone(self, d) -> bool:
+        return bool(not d["available"] and (not d["seen"] or time.time() - d["seen"] > GONE_DAYS * 86400))
+
+    def _change_watch(self, now):
+        c = self.last_change()
+        if not c or c["ts"] <= self.change_told or now - c["ts"] < 3600 or not self.devices:
+            return
+        self.change_told = c["ts"]
+        self._keep()
+        lost = self.lost_since_change()
+        if lost:
+            what = "the new stick" if c["kind"] == "stick" else "the channel change"
+            self.emit("warning", _n(len(lost), "1 Zigbee device not heard since " + what, "{} Zigbee devices not heard since " + what),
+                      ", ".join(d["name"] for d in lost) + ". Devices that slept through the change may still be on "
+                      "the old network. Wake each by pressing its button; if it is not heard within a minute, pair "
+                      "it again without removing it first.", "zigbee_change")
+
+    # ---------- the stick ----------
+    async def _load_stick(self):
+        """Radio, port, firmware and channel; when the stick or channel changed; ZHA's unavailable limits."""
+        self.stick_ts = time.time()
+        try:
+            r = await self.link.call({"type": "zha/network/settings"}, timeout=30) or {}
+            dev = r.get("device") or {}
+            st = r.get("settings") or {}
+            node, net = st.get("node_info") or {}, st.get("network_info") or {}
+            self.stick = {"radio": str(r.get("radio_type") or "").lower(), "path": str(dev.get("path") or ""),
+                          "baud": dev.get("baudrate"), "flow": dev.get("flow_control"), "fw": node.get("version") or "",
+                          "model": node.get("model") or "", "manuf": node.get("manufacturer") or "",
+                          "ieee": str(node.get("ieee") or ""), "channel": net.get("channel"),
+                          "pan": net.get("pan_id"), "update_id": net.get("nwk_update_id"), "lib": net.get("source") or ""}
+        except Exception as e:
+            self.stick = {"error": str(e)[:200]}
+        try:
+            cfg = ((await self.link.call({"type": "zha/configuration"}, timeout=30) or {}).get("data") or {}).get("zha_options") or {}
+            self.unavail = {"battery": int(cfg.get("consider_unavailable_battery") or 21600),
+                            "mains": int(cfg.get("consider_unavailable_mains") or 7200)}
+        except Exception:
+            pass
+        try:
+            self.changes = network_changes(await self.link.call({"type": "zha/network/backups/list"}, timeout=30) or [])
+        except Exception:
+            pass
+        self.changed()
+
+    async def ping(self, ieee: str, quiet=False) -> dict:
+        """Reads the device's manufacturer name from the device itself, and times the answer."""
+        d = self.devices.get(ieee)
+        if not d:
+            raise RuntimeError("ZHA does not know that device")
+        if not d["ep"]:
+            raise RuntimeError("That device has no basic cluster to read from")
+        r = {"ieee": ieee, "name": d["name"], "start": time.time(), "running": True, "ok": False, "ms": None, "why": ""}
+        if not quiet:
+            self.pings[ieee] = r
+            self.pings.move_to_end(ieee)
+            while len(self.pings) > 6:
+                self.pings.popitem(last=False)
+            self.changed()
+        try:
+            ans = await self.link.call({"type": "zha/devices/clusters/attributes/value", "ieee": ieee, "endpoint_id": d["ep"],
+                                        "cluster_id": 0, "cluster_type": "in", "attribute": 4}, timeout=30)
+            r["ok"] = ans not in (None, "None", "")
+            r["why"] = "" if r["ok"] else "no answer"
+        except asyncio.TimeoutError:
+            r["why"] = "no answer within 30 s"
+        except Exception as e:
+            r["why"] = str(e)[:160] or "no answer"
+        r["ms"], r["running"] = round((time.time() - r["start"]) * 1000), False
+        if r["ok"]:
+            self.heard_ts = max(self.heard_ts, time.time())
+        if not quiet:
+            self.changed()
+        return r
+
+    async def scan_neighbours(self):
+        if self.topo and time.time() - self.topo["start"] < 300:
+            raise RuntimeError("A neighbour scan is already running")
+        await self.link.call({"type": "zha/topology/update"}, timeout=30)
+        self.topo = {"start": time.time()}
+        self.changed()
+        asyncio.ensure_future(self._after_topology())
+
+    async def _after_topology(self):
+        for wait in (90, 150):  # ZHA scans the routers one by one in the background, and says nothing when done
+            await asyncio.sleep(wait)
+            try:
+                await self.refresh_devices()
+            except Exception:
+                pass
+            self.changed()
+        self.topo = None
+        self.changed()
 
     async def run(self, sleep):
         delay = 15
@@ -323,6 +506,7 @@ class Zha:
         else:
             await self.refresh_devices()  # first, so the log can name the devices
             self.state, self.error = "ready", ""
+            await self._load_stick()
         await self.link.call({"type": "subscribe_events", "event_type": "system_log_event"}, on_event=self._log_event)
         await self.link.call({"type": "config_entries/subscribe", "type_filter": ["device", "hub", "service"]},
                              on_event=self._entry_event)
@@ -357,6 +541,7 @@ class Zha:
         try:
             await self.refresh_devices()
             self.state, self.error = "ready", ""
+            await self._load_stick()
         except Exception as e:
             self.error = str(e)[:300]
         self.changed()
@@ -367,6 +552,11 @@ class Zha:
         old = self.devices
         self.devices = {}
         ent_dev = {}
+        parent = {}
+        for d in devs or []:  # a router's (or the stick's) neighbour table names its children
+            for n in d.get("neighbors") or []:
+                if str(n.get("relationship") or "").split(".")[-1].lower() == "child" and n.get("ieee"):
+                    parent[str(n["ieee"])] = str(d.get("ieee"))
         for d in devs or []:
             ieee = str(d.get("ieee"))
             ents = [e.get("entity_id") for e in d.get("entities") or [] if e.get("entity_id")]
@@ -378,8 +568,10 @@ class Zha:
                 "power": d.get("power_source") or "", "type": d.get("device_type") or "", "lqi": d.get("lqi"),
                 "rssi": d.get("rssi"), "seen": parse_time(d.get("last_seen")), "available": d.get("available", True),
                 "coordinator": bool(d.get("active_coordinator")), "entities": ents,
-                "neighbors": len(d.get("neighbors") or []),
+                "neighbors": len(d.get("neighbors") or []), "parent": parent.get(ieee, ""), "ep": basic_endpoint(d),
             }
+            if not self.devices[ieee]["coordinator"] and self.devices[ieee]["seen"]:
+                self.heard_ts = max(self.heard_ts, min(self.devices[ieee]["seen"], time.time()))
         self.ent_dev = ent_dev
         self.devices_ts = time.time()
         self._availability(old)
@@ -431,6 +623,8 @@ class Zha:
                                                on_event=self._entity_event)
 
     def _entity_event(self, ev):
+        if ev.get("c"):
+            self.heard_ts = time.time()  # a Zigbee entity changed: a device was heard
         for eid, v in (ev.get("a") or {}).items():
             self.ent_state[eid] = {"s": v.get("s"), "a": v.get("a") or {}, "t": time.time()}
         for eid, v in (ev.get("c") or {}).items():
@@ -617,6 +811,8 @@ class Zha:
             self.reconf["running"] = False
             await self.link.unsubscribe(self.reconf.get("sub"))
             self.changed()
+        if self.state == "ready" and now - self.stick_ts > 6 * 3600:  # a channel change or new firmware
+            await self._load_stick()
         if self.state == "ready" and now - self.devices_ts > 300:
             before = {k: v["available"] for k, v in self.devices.items()}
             try:
@@ -656,3 +852,47 @@ class Zha:
             asyncio.ensure_future(self.link.unsubscribe(r.get("sub")))
             self._refresh_soon(1)
         self.changed()
+
+
+def _n(n: int, one: str, many: str) -> str:
+    return one if n == 1 else many.format(n)
+
+
+def basic_endpoint(d: dict) -> int | None:
+    """The first endpoint with the Basic cluster (0x0000), from ZHA's device signature."""
+    eps = ((d.get("signature") or {}).get("endpoints")) or {}
+    for k in sorted(eps, key=lambda x: int(x) if str(x).isdigit() else 999):
+        cl = (eps[k] or {}).get("input_clusters") or []
+        if any((int(c, 16) if isinstance(c, str) else int(c)) == 0 for c in cl):
+            return int(k)
+    return None
+
+
+def radio_of(lib: str) -> str:
+    return LIB_RADIO.get(str(lib).split("@")[0], "")
+
+
+def network_changes(backups: list) -> list[dict]:
+    """A new stick (other radio library or coordinator) or another channel, between ZHA's backups, oldest first."""
+    rows = []
+    for b in backups or []:
+        net, node = b.get("network_info") or {}, b.get("node_info") or {}
+        try:
+            ts = datetime.fromisoformat(str(b.get("backup_time"))).timestamp()
+        except ValueError:
+            continue
+        rows.append({"ts": ts, "radio": radio_of(net.get("source") or ""), "channel": net.get("channel"),
+                     "pan": net.get("pan_id"), "coord": str(node.get("ieee") or "")})
+    rows.sort(key=lambda r: r["ts"])
+    out, last = [], {}
+    for b in rows:  # each backup against the one before it of the same network (PAN ID); others are other networks
+        a, last[b["pan"]] = last.get(b["pan"]), b
+        if not a:
+            continue
+        if b["radio"] != a["radio"] and a["radio"] and b["radio"]:
+            out.append({"ts": b["ts"], "kind": "stick", "old": a["radio"], "new": b["radio"],
+                        "ch_old": a["channel"], "ch_new": b["channel"]})
+        elif b["channel"] != a["channel"]:
+            out.append({"ts": b["ts"], "kind": "channel", "old": a["channel"], "new": b["channel"]})
+    return out
+

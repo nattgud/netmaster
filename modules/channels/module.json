@@ -1,9 +1,9 @@
 {
   "id": "channels",
   "name": "Wi-Fi and Zigbee",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": "NetMaster",
-  "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. With ZHA in Home Assistant: add Zigbee devices step by step and check that they really work, see every device's signal, battery and last contact, and ZHA's warnings in plain words. Never changes a channel.",
+  "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. With ZHA in Home Assistant: add Zigbee devices step by step and check that they really work, see every device's signal, battery and last contact, and ZHA's warnings in plain words. Watches the Zigbee stick: whether it answers, what changed, which devices did not follow a stick or channel change, and its own error counters. Never changes a channel.",
   "provides": [],
   "requires": [],
   "files": [
@@ -94,6 +94,21 @@
       "id": "reconfigure",
       "label": "Check configuration",
       "help": "Interviews and configures the chosen Zigbee device again, and shows whether every binding and report worked. Wake a battery device by pressing its button right after."
+    },
+    {
+      "id": "ping",
+      "label": "Ping a Zigbee device",
+      "panel_only": true
+    },
+    {
+      "id": "neighbours",
+      "label": "Scan neighbours",
+      "panel_only": true
+    },
+    {
+      "id": "counters",
+      "label": "Read the stick's counters",
+      "panel_only": true
     }
   ],
   "notifications": [
@@ -115,8 +130,15 @@
       "id": "zigbee_zha",
       "group": "Zigbee",
       "label": "ZHA or the Zigbee stick has a problem",
-      "desc": "ZHA has not worked for 5 minutes, works again, or reports trouble with the Zigbee stick.",
-      "match": "^Zigbee \\(ZHA\\) (?:is not working|works again)$|^Problem with the Zigbee stick$"
+      "desc": "ZHA has not worked for 5 minutes, works again, reports trouble with the Zigbee stick, or no Zigbee device is heard and routers do not answer (the stick may have hung).",
+      "match": "^Zigbee \\(ZHA\\) (?:is not working|works again)$|^Problem with the Zigbee stick$|^The Zigbee stick (?:is not answering|answers again)$"
+    },
+    {
+      "id": "zigbee_change",
+      "group": "Zigbee",
+      "label": "Zigbee devices lost in a channel or stick change",
+      "desc": "An hour after a new stick or channel, the devices that have not been heard since.",
+      "match": "^\\d+ Zigbee devices? not heard since (?:the new stick|the channel change)$"
     }
   ]
 }

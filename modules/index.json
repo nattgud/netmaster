@@ -42,24 +42,24 @@
     {
       "id": "channels",
       "name": "Wi-Fi and Zigbee",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "author": "NetMaster",
-      "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. With ZHA in Home Assistant: add Zigbee devices step by step and check that they really work, see every device's signal, battery and last contact, and ZHA's warnings in plain words. Never changes a channel.",
+      "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. With ZHA in Home Assistant: add Zigbee devices step by step and check that they really work, see every device's signal, battery and last contact, and ZHA's warnings in plain words. Watches the Zigbee stick: whether it answers, what changed, which devices did not follow a stick or channel change, and its own error counters. Never changes a channel.",
       "provides": [],
       "requires": [],
       "description_i18n": {
-        "sv": "Visar vilka Wi-Fi-nät runt dig som delar kanaler med dina, och var Wi-Fi, Zigbee (ZHA) och Bluetooth överlappar. Med ZHA i Home Assistant: lägg till Zigbee-enheter steg för steg och kontrollera att de verkligen fungerar, se varje enhets signal, batteri och senaste kontakt, och ZHA:s varningar i klartext. Byter aldrig kanal.",
-        "zh": "显示周围哪些 Wi-Fi 网络与你的网络共用信道，以及 Wi-Fi、Zigbee (ZHA) 和蓝牙在哪里重叠。配合 Home Assistant 中的 ZHA：逐步添加 Zigbee 设备并检查它们是否真正可用，查看每个设备的信号、电量和最后联系时间，并以通俗语言显示 ZHA 的警告。从不更改信道。",
-        "hi": "दिखाता है कि आपके आसपास कौन से Wi-Fi नेटवर्क आपके चैनल साझा करते हैं, और Wi-Fi, Zigbee (ZHA) और Bluetooth कहाँ ओवरलैप होते हैं। Home Assistant में ZHA के साथ: Zigbee डिवाइस चरण दर चरण जोड़ें और जाँचें कि वे सच में काम करते हैं, हर डिवाइस का सिग्नल, बैटरी और आख़िरी संपर्क देखें, और ZHA की चेतावनियाँ सरल शब्दों में। कभी चैनल नहीं बदलता।",
-        "es": "Muestra qué redes Wi-Fi a tu alrededor comparten canales con las tuyas y dónde se solapan Wi-Fi, Zigbee (ZHA) y Bluetooth. Con ZHA en Home Assistant: añade dispositivos Zigbee paso a paso y comprueba que funcionan de verdad, mira la señal, la batería y el último contacto de cada dispositivo, y los avisos de ZHA en palabras claras. Nunca cambia un canal.",
-        "ar": "يعرض شبكات Wi-Fi المحيطة التي تشارك قنواتك، وأين تتداخل Wi-Fi و Zigbee (ZHA) و Bluetooth. مع ZHA في Home Assistant: أضف أجهزة Zigbee خطوة بخطوة وتحقق من أنها تعمل فعلًا، واطّلع على إشارة كل جهاز وبطاريته وآخر اتصال له، وتحذيرات ZHA بكلمات بسيطة. لا يغيّر أي قناة أبدًا.",
-        "fr": "Montre quels réseaux Wi-Fi autour de vous partagent des canaux avec les vôtres, et où Wi-Fi, Zigbee (ZHA) et Bluetooth se chevauchent. Avec ZHA dans Home Assistant : ajoutez des appareils Zigbee pas à pas et vérifiez qu'ils fonctionnent vraiment, voyez le signal, la batterie et le dernier contact de chaque appareil, et les avertissements de ZHA en termes simples. Ne change jamais de canal."
+        "sv": "Visar vilka Wi-Fi-nät runt dig som delar kanaler med dina, och var Wi-Fi, Zigbee (ZHA) och Bluetooth överlappar. Med ZHA i Home Assistant: lägg till Zigbee-enheter steg för steg och kontrollera att de verkligen fungerar, se varje enhets signal, batteri och senaste kontakt, och ZHA:s varningar i klartext. Bevakar Zigbee-stickan: om den svarar, vad som ändrats, vilka enheter som inte följde med ett stick- eller kanalbyte, och dess egna felräknare. Byter aldrig kanal.",
+        "zh": "显示周围哪些 Wi-Fi 网络与你的网络共用信道，以及 Wi-Fi、Zigbee (ZHA) 和蓝牙在哪里重叠。配合 Home Assistant 中的 ZHA：逐步添加 Zigbee 设备并检查它们是否真正可用，查看每个设备的信号、电量和最后联系时间，并以通俗语言显示 ZHA 的警告。监视 Zigbee 适配器：是否响应、发生了哪些变更、哪些设备没有跟随适配器或信道的更换，以及它自己的错误计数器。从不更改信道。",
+        "hi": "दिखाता है कि आपके आसपास कौन से Wi-Fi नेटवर्क आपके चैनल साझा करते हैं, और Wi-Fi, Zigbee (ZHA) और Bluetooth कहाँ ओवरलैप होते हैं। Home Assistant में ZHA के साथ: Zigbee डिवाइस चरण दर चरण जोड़ें और जाँचें कि वे सच में काम करते हैं, हर डिवाइस का सिग्नल, बैटरी और आख़िरी संपर्क देखें, और ZHA की चेतावनियाँ सरल शब्दों में। Zigbee स्टिक पर नज़र रखता है: वह जवाब देती है या नहीं, क्या बदला, कौन से डिवाइस स्टिक या चैनल बदलने के बाद साथ नहीं आए, और उसके अपने त्रुटि काउंटर। कभी चैनल नहीं बदलता।",
+        "es": "Muestra qué redes Wi-Fi a tu alrededor comparten canales con las tuyas y dónde se solapan Wi-Fi, Zigbee (ZHA) y Bluetooth. Con ZHA en Home Assistant: añade dispositivos Zigbee paso a paso y comprueba que funcionan de verdad, mira la señal, la batería y el último contacto de cada dispositivo, y los avisos de ZHA en palabras claras. Vigila el adaptador Zigbee: si responde, qué cambió, qué dispositivos no siguieron un cambio de adaptador o de canal, y sus propios contadores de errores. Nunca cambia un canal.",
+        "ar": "يعرض شبكات Wi-Fi المحيطة التي تشارك قنواتك، وأين تتداخل Wi-Fi و Zigbee (ZHA) و Bluetooth. مع ZHA في Home Assistant: أضف أجهزة Zigbee خطوة بخطوة وتحقق من أنها تعمل فعلًا، واطّلع على إشارة كل جهاز وبطاريته وآخر اتصال له، وتحذيرات ZHA بكلمات بسيطة. يراقب محول Zigbee: هل يستجيب، وما الذي تغيّر، وأي الأجهزة لم تتبع تغيير المحول أو القناة، وعدادات الأخطاء الخاصة به. لا يغيّر أي قناة أبدًا.",
+        "fr": "Montre quels réseaux Wi-Fi autour de vous partagent des canaux avec les vôtres, et où Wi-Fi, Zigbee (ZHA) et Bluetooth se chevauchent. Avec ZHA dans Home Assistant : ajoutez des appareils Zigbee pas à pas et vérifiez qu'ils fonctionnent vraiment, voyez le signal, la batterie et le dernier contact de chaque appareil, et les avertissements de ZHA en termes simples. Surveille la clé Zigbee : si elle répond, ce qui a changé, quels appareils n'ont pas suivi un changement de clé ou de canal, et ses propres compteurs d'erreurs. Ne change jamais de canal."
       },
       "sha256": {
-        "module.json": "6784ee89aca1b66866ea358fdeb050e5b5cb3b5b0e9d072d28e8f6f476e5edd9",
-        "module.py": "4cb4ab29542d92ab83f7c475ae1e4bc2d1e1319bb84bbbbd480ff8a7ea0a704c",
-        "zhalink.py": "5d2089d9ce7adfbf2dfdd63a0f83372db2b46b9c0fea42cb79a0215f9cdbb897",
-        "strings.tsv": "9bba6f332d1eced1763018c82ba0b6759886f38fe14464e01eebc90486da6384"
+        "module.json": "190ee609edfb0db836675f5d2ecca68ebaaa4a21943373efbcf6d25293f3df04",
+        "module.py": "bd66d61bec0c378a25a4845fd812e0fd66d52240829d2608852b3511eb76ff05",
+        "zhalink.py": "df7c77480b56e8a56b7e61741d098bad3eee975447f2d5c181080723c109a991",
+        "strings.tsv": "6cac164026eda5d76134d8e0f6dc35e8e9b3baf39e2653da1343d809727441cc"
       }
     },
     {
