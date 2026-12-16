@@ -185,6 +185,12 @@ class Module(ModuleBase):
         self.wifi_ts: float | None = st.get("wifi_ts")
         self.wifi_error: str | None = None
         self.zb: dict = st.get("zb") or {}  # {"channel", "energy": {ch: %}, "ts", "found"}
+        # earlier Zigbee noise scans {"ts", "channel", "energy"}: one scan is a 4-second snapshot, far too little to
+        # base a channel change on
+        self.zb_hist: list[dict] = st.get("zb_hist") or []
+        if not self.zb_hist and self.zb.get("energy") and self.zb.get("channel") and self.zb.get("ts"):
+            self.zb_hist = [{"ts": self.zb["ts"], "channel": self.zb["channel"], "energy": self.zb["energy"]}]
+        self.zb_advice: dict = st.get("zb_advice") or {}  # the channel last suggested, kept unless clearly beaten
         self.zb_error: str | None = None
         self.scan_now = False
         self.busy: dict | None = None  # the scan going on, shown as a progress bar in the panel
@@ -254,7 +260,8 @@ class Module(ModuleBase):
         return own
 
     def _save(self) -> None:
-        self.ctx.db.set_meta(META, json.dumps({"wifi": self.wifi, "wifi_ts": self.wifi_ts, "zb": self.zb}))
+        self.ctx.db.set_meta(META, json.dumps({"wifi": self.wifi, "wifi_ts": self.wifi_ts, "zb": self.zb,
+                                               "zb_hist": self.zb_hist, "zb_advice": self.zb_advice}))
 
     def _zha_url(self) -> str | None:
         ha = self._ha()
@@ -325,6 +332,9 @@ class Module(ModuleBase):
                     self.zb = await self.ctx.to_thread(self.scan_zigbee)
                     if before.get("counters"):
                         self.zb["prev"] = {"ts": before.get("ts"), "counters": before["counters"]}
+                    if self.zb.get("energy") and self.zb.get("channel"):
+                        self.zb_hist = (self.zb_hist + [{"ts": self.zb["ts"], "channel": self.zb["channel"],
+                                                         "energy": self.zb["energy"]}])[-ZB_HIST:]
                     self.zb_error = None
                 except Exception as e:
                     self.zb_error = str(e)[:300]
@@ -402,6 +412,7 @@ class Module(ModuleBase):
                              "range": (n["center"] - n["width"] / 2, n["center"] + n["width"] / 2)})
         zb_ch = self.zb.get("channel") if self.zb.get("found") else None
         energy = {int(k): v for k, v in (self.zb.get("energy") or {}).items()}
+        typical, samples = zb_typical(self.zb_hist)
         findings = []  # (state, label, value parts)
 
         def wifi_on_zb(ch: int, only_own: bool = False):
@@ -415,8 +426,10 @@ class Module(ModuleBase):
             e = energy.get(zb_ch)
             ble = [c for c, f in BLE_ADV.items() if abs(f - zb_freq(zb_ch)) <= 2]
             worst = max([strength(n["signal"]) + (1 if n["own"] else 0) for n in hits] + [0])
-            state = "down" if (e or 0) >= 50 or worst >= 4 else "degraded" if (e or 0) >= 25 or worst >= 2 or ble else "up"
-            parts = [f"channel {zb_ch}"] + ([f"noise {e} %"] if e is not None else [])
+            # The noise measured on the network's own channel includes the network's own traffic, so it says
+            # little about interference: the state comes from the Wi-Fi seen on the channel.
+            state = "down" if worst >= 4 else "degraded" if worst >= 2 or ble else "up"
+            parts = [f"channel {zb_ch}"] + ([f"activity {e} %, your own Zigbee traffic included"] if e is not None else [])
             for ssid, ch in sorted({(n["ssid"], n["chan"]) for n in own_hits}):
                 parts.append(f"your Wi-Fi {ssid} on channel {ch} overlaps")
             others = len({n["bssid"] for n in hits if not n["own"]})
@@ -462,23 +475,33 @@ class Module(ModuleBase):
 
         # suggestions
         tips = []
+        advice = None
         if zb_ch:
             def zb_cost(ch):
-                # your own Wi-Fi is left out: moving it is far easier than moving Zigbee
-                cost = energy.get(ch, 0)
+                # Typical noise over many scans, never from scans made while the network was on that channel (its
+                # own traffic counts as noise there). Your own Wi-Fi is left out: moving it is far easier.
+                cost = typical.get(ch, 0)
                 for n in (x for x in wifi_on_zb(ch) if not x["own"]):
                     cost += (10, 20, 35)[strength(n["signal"]) - 1] if strength(n["signal"]) else 0
                 if any(abs(f - zb_freq(ch)) <= 2 for f in BLE_ADV.values()):
                     cost += 5
                 return cost + (3 if ch == 26 else 0)  # some Zigbee radios send weaker on 26
-            best = min(ZB_CHANNELS, key=lambda c: (zb_cost(c), c not in (15, 20, 25)))
-            # Changing the Zigbee channel costs a lot: sleeping battery sensors miss the change and stay behind.
-            # So only suggest it when the channel is really bad and another is much better.
-            if best != zb_ch and zb_cost(zb_ch) >= 60 and zb_cost(zb_ch) - zb_cost(best) >= 40:
-                tips.append(f"Zigbee: channel {best} is much quieter than {zb_ch}. Changing the Zigbee channel is a last "
-                            "resort: battery sensors are often asleep when the change is sent, stay on the old channel "
-                            "and must be woken (press their button or reinsert the battery) or paired again. "
-                            "Try moving your Wi-Fi first.")
+            known = [c for c in ZB_CHANNELS if c in typical]
+            enough = len(self.zb_hist) >= ZB_MIN_SCANS and \
+                self.zb_hist[-1]["ts"] - self.zb_hist[0]["ts"] >= ZB_MIN_DAYS * 86400
+            if known and enough:
+                best = min(known, key=lambda c: (zb_cost(c), c not in (15, 20, 25)))
+                prev = self.zb_advice.get("channel")
+                if prev in known and prev != zb_ch and zb_cost(prev) - zb_cost(best) < 15:
+                    best = prev  # keep the earlier advice unless another is clearly better
+                # Changing the Zigbee channel costs a lot: sleeping battery sensors miss the change and stay
+                # behind. So only when the channel is bad over many days and another is much better.
+                if best != zb_ch and zb_cost(zb_ch) >= 60 and zb_cost(zb_ch) - zb_cost(best) >= 40:
+                    advice = best
+                    tips.append(f"Zigbee: over {samples.get(best, 0)} scans, channel {best} has been much quieter than "
+                                f"{zb_ch}. Changing the Zigbee channel is a last resort: battery sensors are often "
+                                "asleep when the change is sent, stay on the old channel and must be woken (press "
+                                "their button or reinsert the battery) or paired again. Try moving your Wi-Fi first.")
         for (ssid, band, ch), n in seen.items():
             if band == 2:
                 def cost(c):
@@ -503,7 +526,20 @@ class Module(ModuleBase):
                 if mine_b and used(mine_b) - used(best) >= 20:
                     tips.append(f"{ssid}: channels {best[0]}–{best[1]} on 5 GHz are less used than {mine_b[0]}–{mine_b[1]}"
                                 + (" (radar channels: the router may wait a minute before it starts)" if best[0] in DFS else "") + ".")
-        return {"nets": nets, "zb": zb_ch, "energy": energy, "findings": findings, "tips": tips}
+        if advice != self.zb_advice.get("channel"):
+            self.zb_advice = {"channel": advice, "ts": time.time()} if advice else {}
+            try:
+                self._save()
+            except Exception:
+                pass
+        if zb_ch:
+            days = round((self.zb_hist[-1]["ts"] - self.zb_hist[0]["ts"]) / 86400) if self.zb_hist else 0
+            tips.append(f"Zigbee noise: {len(self.zb_hist)} scans over {days} days. NetMaster only suggests another "
+                        f"Zigbee channel after at least {ZB_MIN_SCANS} scans over {ZB_MIN_DAYS} days, compares the "
+                        "typical noise, and never uses the noise on the channel the network is on: there the network's "
+                        "own traffic counts as noise.")
+        return {"nets": nets, "zb": zb_ch, "energy": energy, "typical": typical, "advice": advice,
+                "findings": findings, "tips": tips}
 
     # ---------- what the page shows ----------
     def status(self) -> dict:
@@ -548,7 +584,7 @@ class Module(ModuleBase):
         return {"title": "Wi-Fi and Zigbee channels", "subtitle": " · ".join(w for w in when if w),
                 "svg": draw(a), "rows": rows, "progress": self.busy,
                 "note": "Measured where NetMaster's computer stands. Teal: your Wi-Fi. Grey: neighbours. Orange: Zigbee "
-                        "(bars show the noise ZHA measured per channel). Blue ticks: Bluetooth advertising channels. "
+                        "(bars show the typical noise ZHA measured per channel over many scans; your own channel has no bar, since its own traffic would count as noise). Blue ticks: Bluetooth advertising channels. "
                         "Red: overlaps with yours."}
 
 
@@ -920,11 +956,12 @@ def draw(a: dict) -> str:
             g.append(f'<text x="{PAD}" y="{zy + 44}" fill="{ORANGE}" font-size="10">Zigbee</text>')
             for ch in ZB_CHANNELS:
                 f = zb_freq(ch)
-                e = a["energy"].get(ch)
                 cur = ch == a["zb"]
+                # other channels: the typical noise; the own channel: no bar height from its own traffic
+                e = None if cur else a["typical"].get(ch, a["energy"].get(ch))
                 eh = 4 + (e or 0) / 100 * 26
                 g.append(f'<rect x="{x(f) - 5:.1f}" y="{zy + 30 - eh:.1f}" width="10" height="{eh:.1f}" fill="{ORANGE}" '
-                         f'fill-opacity="{0.95 if cur else 0.35}" stroke="{RED if cur and ((e or 0) >= 25 or any(overlap(n["range"], zr) > 0 for n in nets if n["own"])) else "none"}" stroke-width="2"/>'
+                         f'fill-opacity="{0.95 if cur else 0.35}" stroke="{RED if cur and any(overlap(n["range"], zr) > 0 for n in nets if n["own"]) else "none"}" stroke-width="2"/>'
                          f'<text x="{x(f):.1f}" y="{zy + 42}" fill="{ORANGE if cur else TXT}" font-size="{11 if cur else 9}" '
                          f'font-weight="{700 if cur else 400}" text-anchor="middle">{ch}</text>')
                 if cur:
@@ -1157,6 +1194,26 @@ def stick_panel(z, zb, busy) -> dict:
                         {"id": "neighbours", "label": "Scan neighbours"},
                         {"id": "counters", "label": "Read counters"}],
             "rows": rows, "sections": sections, "progress": progress}
+
+
+ZB_HIST = 30        # Zigbee noise scans kept
+ZB_MIN_SCANS = 5    # scans needed before another Zigbee channel is suggested
+ZB_MIN_DAYS = 3     # and over at least this many days
+
+
+def zb_typical(hist: list[dict]) -> tuple[dict, dict]:
+    """The median noise per channel over the scans, leaving out each scan's own channel. ({ch: %}, {ch: scans})"""
+    per: dict[int, list] = {}
+    for h in hist:
+        for c, v in (h.get("energy") or {}).items():
+            c = int(c)
+            if c != h.get("channel"):
+                per.setdefault(c, []).append(float(v))
+    med = {}
+    for c, vs in per.items():
+        vs = sorted(vs)
+        med[c] = round(vs[len(vs) // 2] if len(vs) % 2 else (vs[len(vs) // 2 - 1] + vs[len(vs) // 2]) / 2)
+    return med, {c: len(v) for c, v in per.items()}
 
 
 def _ago(secs: float) -> str:
