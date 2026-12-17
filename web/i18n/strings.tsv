@@ -1050,3 +1050,5 @@ Looking for other DHCP servers	Letar efter andra DHCP-servrar	正在查找其他
 Sending packets one step further at a time	Skickar paket ett steg längre i taget	正在逐跳发送数据包	एक-एक कदम आगे पैकेट भेज रहा है	Enviando paquetes un paso más lejos cada vez	جارٍ إرسال الحزم خطوة أبعد في كل مرة	Envoi de paquets un saut plus loin à chaque fois
 Looking up where each step is	Slår upp var varje steg finns	正在查找每一跳的位置	हर कदम कहाँ है यह खोज रहा है	Buscando dónde está cada paso	جارٍ البحث عن موقع كل خطوة	Recherche de l'emplacement de chaque saut
 Sending the wake-up packet	Skickar väckningspaketet	正在发送唤醒数据包	जगाने वाला पैकेट भेज रहा है	Enviando el paquete de activación	جارٍ إرسال حزمة الإيقاظ	Envoi du paquet de réveil
+All devices on the network	Alla enheter i nätverket	网络中的所有设备	नेटवर्क के सभी डिवाइस	Todos los dispositivos de la red	كل الأجهزة على الشبكة	Tous les appareils du réseau
+all approved	alla godkända	全部已批准	सभी स्वीकृत	todos aprobados	كلها معتمدة	tous approuvés

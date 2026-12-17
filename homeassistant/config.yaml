@@ -1,5 +1,5 @@
 name: NetMaster
-version: "0.2.21"
+version: "0.2.22"
 slug: netmaster
 description: Watches your home network for disruptions and intruders
 url: https://github.com/nattgud/netmaster

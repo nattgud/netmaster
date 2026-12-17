@@ -138,6 +138,8 @@ input[type="search"] { background: var(--panel-2); border: 1px solid var(--borde
 
 .muted { color: var(--muted); font-weight: 400; }
 .head-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.dev-tools { margin: 8px 0; }
+#dev-list { margin-bottom: 8px; }
 .panel-foot { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .ghost:disabled { opacity: .5; cursor: default; }
 .primary { border: 0; background: var(--accent); color: #fff; border-radius: 8px; padding: 6px 12px; font-weight: 600; }

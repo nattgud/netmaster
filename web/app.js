@@ -82,7 +82,7 @@ const devByIp = (ip) => [...state.devices.values()].find((d) => d.ip === ip);
 function go(to) {
   const i = to.indexOf(':'), kind = i < 0 ? to : to.slice(0, i), id = i < 0 ? '' : to.slice(i + 1);
   const scroll = (sel, block = 'start') => setTimeout(() => $(sel)?.scrollIntoView({ behavior: 'smooth', block }), 80);
-  if (kind === 'dev') { if (state.devices.has(id)) openDevice(id); else showTab('devices'); return; }
+  if (kind === 'dev') { if (state.devices.has(id)) openDevice(id); else { showTab('devices'); $('#dev-list').open = true; } return; }
   if (kind === 'ip') { const d = devByIp(id); if (d) openDevice(d.mac); else showTab('watch'); return; }
   if (kind === 'ov') {
     showTab('overview');
@@ -104,6 +104,7 @@ function go(to) {
   if (kind === 'sec') { showTab('security'); scroll(`#tab-security [data-sec="${id}"]`, 'center'); return; }
   if (kind === 'update') { gotoUpdate(); return; }
   showTab(kind);
+  if (kind === 'devices') $('#dev-list').open = true;  // sent to the devices: show the list, not just its summary
   window.scrollTo({ top: 0 });
 }
 document.addEventListener('click', (e) => {
@@ -1305,6 +1306,10 @@ function renderDevices() {
   const untrusted = all.filter((d) => !d.trusted).length;
   const online = all.filter((d) => now - d.last_seen < ONLINE_S).length;
   $('#dev-count').textContent = `${all.length} devices · ${online} online`;
+  // the folded list's summary, one span per part so each part is translated on its own
+  $('#dev-sum').innerHTML = [`${all.length} devices · ${online} online`,
+    untrusted ? (untrusted === 1 ? '1 device is not approved' : `${untrusted} devices are not approved`) : 'all approved']
+    .map((x) => `<span>${esc(x)}</span>`).join(' · ');
   $('#dev-trust-all').hidden = !untrusted;
 
   const inv = state.status?.security?.inventory;
@@ -3094,6 +3099,8 @@ document.addEventListener('click', (e) => {
   if (!b) return;
   showTab(b.dataset.gotoTab);
   const to = b.dataset.gotoPanel && $(`.mod-panels > [data-mp-key="${CSS.escape(b.dataset.gotoPanel)}"]`);
+  // a list that starts folded opens when you are sent to it
+  to?.querySelectorAll('details.mp-sec[data-mp-open$="/all"]').forEach((d) => { d.open = true; mpOpen[d.dataset.mpOpen] = true; });
   // again after a moment: the tab's own lists (such as the device table) may still be growing
   if (to) for (const ms of [80, 700]) setTimeout(() => to.scrollIntoView({ block: 'start' }), ms); else window.scrollTo({ top: 0 });
 });

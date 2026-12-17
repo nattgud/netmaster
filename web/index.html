@@ -138,7 +138,10 @@
       <div class="panel">
         <div class="panel-head">
           <h2>Devices <span id="dev-count" class="muted"></span></h2>
-          <div class="head-tools">
+        </div>
+        <!-- folded from the start: the summary says what matters, open it for the whole list -->
+        <details id="dev-list" class="mp-sec"><summary><b>All devices on the network</b> <span id="dev-sum" class="muted small"></span></summary>
+          <div class="head-tools dev-tools">
             <div class="seg" id="dev-filter">
               <button data-f="all" aria-pressed="true">All</button>
               <button data-f="new">Not approved</button>
@@ -148,7 +151,6 @@
             <input id="dev-search" type="search" placeholder="Search name, IP, MAC…" aria-label="Search devices">
             <button class="ghost" id="dev-cols-btn" aria-expanded="false">Columns</button>
           </div>
-        </div>
         <div id="dev-cols" class="dev-cols" hidden></div>
         <div id="dev-banner"></div>
         <div class="table-wrap">
@@ -158,6 +160,7 @@
           </table>
         </div>
         <div id="dev-extra"></div>
+        </details>
         <div class="panel-foot">
           <button class="ghost" id="dev-scan">Scan now</button>
           <button class="ghost" id="dev-trust-all" hidden>Approve all</button>
