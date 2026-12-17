@@ -661,6 +661,9 @@ def _t(ts: float | None, secs: bool = False) -> str:
 
 
 ROLE = {"Coordinator": "coordinator", "Router": "router", "EndDevice": "end device"}
+SIGNAL_WORD = {"up": "good", "degraded": "fair", "down": "weak"}
+DEVICE_COLUMNS = [{"id": "status", "label": "Status"}, {"id": "type", "label": "Type"}, {"id": "battery", "label": "Battery"},
+                  {"id": "signal", "label": "Signal"}, {"id": "heard", "label": "Last heard"}, {"id": "via", "label": "Connected via"}]
 
 
 _AAO = str.maketrans({"å": "{", "ä": "|", "æ": "|", "ö": "}", "ø": "}"})  # the three characters after z
@@ -839,6 +842,10 @@ def device_rows(z) -> tuple[list[dict], int]:
             days = round((now - d["seen"]) / 86400) if d["seen"] else None
             rows.append({"label": d["name"], "state": "", "key": f"dev-{d['ieee']}", "detail": _raw(d),
                          "actions": [rm_action(z, d["ieee"])],
+                         "cells": {"status": {"text": "probably no longer in use"}, "type": ROLE.get(d["type"], "device"),
+                                   "battery": "", "signal": "",
+                                   "heard": {"text": f"not heard for {days} days" if days else "never heard", "state": "down"},
+                                   "via": ""},
                          "value": " · ".join([f"not heard for {days} days" if days else "never heard",
                                               "probably no longer in use", ROLE.get(d["type"], "device")]),
                          "_o": (3, name_key(d["name"]))})
@@ -865,6 +872,7 @@ def device_rows(z) -> tuple[list[dict], int]:
         if state != "up":
             bad += 1
         parts = problems + [ROLE.get(d["type"], d["type"].lower() or "device"), f"heard {_t(d['seen'])}"]
+        notes = []  # what the table shows under the status: a countdown, the last check
         if signal_text(d):
             parts.append(signal_text(d))
         if b is not None and not (b < 20):
@@ -875,21 +883,33 @@ def device_rows(z) -> tuple[list[dict], int]:
         left = unavailable_in(z, d, batt_dev, now)
         if left is not None:
             parts.append(f"ZHA marks it unavailable in {left} min unless it is heard")
+            notes.append(parts[-1])
         r = z.reconf if z.reconf and z.reconf["ieee"] == d["ieee"] and now - z.reconf["start"] < 1800 else None
         c = reconf_row(r, batt_dev) if r and not r.get("lost") else None
         if c and not (c["state"] == "degraded" and d["seen"] and d["seen"] > r["start"] + 60):
             # what the last Check configuration found; one without answer is old news once the device is heard again
             if r["running"] and not r.get("failed"):
-                parts.append("checking its configuration… if it runs on battery, press its button now")
+                chk = ["checking its configuration… if it runs on battery, press its button now"]
             elif c["state"] == "degraded":
-                parts += ["Check configuration got no answer: ZHA kept the device as it was, nothing was lost",
-                          "press its button, then Check again within a few seconds" if batt_dev else
-                          "check that it has power and is within reach, then Check again"]
+                chk = ["Check configuration got no answer: ZHA kept the device as it was, nothing was lost",
+                       "press its button, then Check again within a few seconds" if batt_dev else
+                       "check that it has power and is within reach, then Check again"]
                 if state == "up":
                     state, bad = "degraded", bad + 1
             else:
-                parts += ["configuration checked"] + c["value"].split(" · ")
-        rows.append({"label": d["name"], "value": " · ".join(parts), "state": state, "key": f"dev-{d['ieee']}",
+                chk = ["configuration checked"] + c["value"].split(" · ")
+            parts += chk
+            notes += chk
+        par = z.devices.get(d.get("parent") or "")
+        cells = {"status": {"text": " · ".join(problems) or ("the check got no answer" if state != "up" else "works"), "state": state,
+                            "sub": " · ".join(notes)},
+                 "type": ROLE.get(d["type"], d["type"].lower() or "device"),
+                 "battery": {"text": f"{b} %", "state": "down" if b < 10 else "degraded" if b < 20 else ""} if b is not None
+                            else "mains power" if not batt_dev and d["power"] else "",
+                 "signal": {"text": SIGNAL_WORD.get(sig, ""), "state": sig if sig != "up" else "", "sub": signal_text(d)} if sig else "",
+                 "heard": {"text": _t(d["seen"]), "state": "degraded" if "quiet for a long time" in problems else ""},
+                 "via": ("the stick" if par["coordinator"] else par["name"]) if par else ""}
+        rows.append({"label": d["name"], "value": " · ".join(parts), "state": state, "key": f"dev-{d['ieee']}", "cells": cells,
                      "detail": _raw(d), "actions": [{"id": "reconfigure", "label": "Check configuration", "value": d["ieee"]},
                                                     rm_action(z, d["ieee"])],
                      "_o": ({"down": 0, "degraded": 1}.get(state, 2), name_key(d["name"]))})
@@ -914,7 +934,8 @@ def log_rows(z) -> tuple[list[dict], int, int]:
             parts.append(f"{g['count']} times in {mins} min")
         parts.append(LEVEL_WORD.get(g["level"], "unknown level"))
         rows.append({"label": g["who"], "value": " · ".join(parts), "state": LEVEL_STATE.get(g["level"], ""),
-                     "key": f"log-{key}", "detail": g["raw"] or None})
+                     "key": f"log-{key}", "detail": g["raw"] or None, "time": _t(g["last"], True),
+                     "text": " · ".join([g["text"]] + parts[2:])})
     return rows, warn, err
 
 
@@ -947,22 +968,20 @@ def zha_panels(z) -> list[dict]:
     if p and not open_now and p.get("ended") in ("lost", "zha"):
         note = "Pairing ended early: " + ("the connection to Home Assistant closed." if p["ended"] == "lost" else "ZHA restarted.")
     lrows, warn, err = log_rows(z)
-    log = {"id": "log", "title": "Zigbee log", "filter": True, "open": False, "rows": lrows,
+    log = {"id": "log", "title": "Zigbee log", "filter": True, "open": False, "rows": lrows, "timeline": True,
            "badge": " · ".join(x for x in [_count(err, "1 error", "{} errors") if err else "",
                                            _count(warn, "1 warning", "{} warnings") if warn else ""] if x)
            or "nothing in the last 24 hours",
-           "note": "ZHA's warnings and errors in plain words, repeats counted together. Messages NetMaster does "
-                   "not recognise are shown as Unknown message: open Details for the original text."}
+           "note": "ZHA's warnings and errors in plain words, newest first. Click a line for ZHA's original text."}
     since = time.time() - 1800
     lv = live_rows(z, since)
     active = open_now or bool(z.watch)
-    live = {"id": "live", "title": "What ZHA did", "open": active, "filter": True, "rows": lv or
+    live = {"id": "live", "title": "What ZHA did", "open": active, "filter": True, "timeline": True, "rows": lv or
             [{"label": "ZHA", "value": "nothing yet: the lines show here while a device is added, checked or pinged",
               "state": ""}],
             "badge": ("watching" + (" · " if lv else "")) if active else "" + (_count(len(lv), "1 line", "{} lines") if lv else ""),
-            "note": "ZHA's own detailed log, in plain words, while a device is added, checked or pinged. Home Assistant "
-                    "only sends these lines then; the rest of the time NetMaster reads every warning and error (below). "
-                    "Open a line for the original text."}
+            "note": "ZHA's detailed log in plain words, newest first, while a device is added, checked or pinged. "
+                    "Click a line for ZHA's original text."}
     if active and lv:
         live["badge"] = "watching · " + _count(len(lv), "1 line", "{} lines")
     tools = {"id": "zigbee", "tab": "tools", "title": "Zigbee (ZHA)",
@@ -984,7 +1003,7 @@ def zha_panels(z) -> list[dict]:
     devices = {"id": "zigbee-devices", "tab": "devices", "title": "Zigbee devices", "subtitle": devs,
                "rows": gone_now, "link": {"tab": "tools", "label": "Add a Zigbee device", "panel": "zigbee"},
                "sections": [{"id": "all", "title": "All Zigbee devices", "open": False, "filter": True,
-                             "badge": summary, "rows": rows,
+                             "badge": summary, "rows": rows, "columns": DEVICE_COLUMNS, "name_label": "Device",
                              "note": "Problems first, then alphabetical. Check configuration asks the device again; "
                                      "Remove takes it out of ZHA and Home Assistant."}],
                "progress": check_progress(z)}
@@ -1234,7 +1253,7 @@ def live_rows(z, since: float) -> list[dict]:
         d, j = z.devices.get(e["ieee"]) or {}, z.joins.get(e["ieee"]) or {}
         who = d.get("name") or j.get("name") or (f"{j.get('manuf') or ''} {j.get('model') or ''}".strip()) or e["who"]
         rows.append({"label": who, "value": f"{e['text']} · {_t(e['ts'], True)}", "state": LIVE_STATE.get(e["level"], ""),
-                     "key": f"live-{e['ts']}-{i}", "detail": e["raw"]})
+                     "key": f"live-{e['ts']}-{i}", "detail": e["raw"], "time": _t(e["ts"], True), "text": e["text"]})
     return rows
 
 

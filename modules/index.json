@@ -42,7 +42,7 @@
     {
       "id": "channels",
       "name": "Wi-Fi and Zigbee",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "author": "NetMaster",
       "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. With ZHA in Home Assistant: add Zigbee devices step by step and see what ZHA does with them, check that they really work, remove devices, see every device's signal, battery and last contact, and ZHA's warnings in plain words. Watches the Zigbee stick: whether it answers, what changed, which devices did not follow a stick or channel change, and its own error counters. Never changes a channel.",
       "provides": [],
@@ -56,10 +56,10 @@
         "fr": "Montre quels réseaux Wi-Fi autour de vous partagent des canaux avec les vôtres, et où Wi-Fi, Zigbee (ZHA) et Bluetooth se chevauchent. Avec ZHA dans Home Assistant : ajoutez des appareils Zigbee pas à pas et voyez ce que ZHA en fait, vérifiez qu'ils fonctionnent vraiment, supprimez des appareils, voyez le signal, la batterie et le dernier contact de chaque appareil, et les avertissements de ZHA en termes simples. Surveille la clé Zigbee : si elle répond, ce qui a changé, quels appareils n'ont pas suivi un changement de clé ou de canal, et ses propres compteurs d'erreurs. Ne change jamais de canal."
       },
       "sha256": {
-        "module.json": "1adf6f8a5ce9b30339b265e76720444f288e108a51378e2621df8c2164ab1196",
-        "module.py": "fd38e7938af22f84bb630680cdf90e2dff5ed913582fb2b292f027faf663462b",
+        "module.json": "b8083d305e30c84b7957b6f7b85a1e459223138243d92af2a98c4f245e16ce59",
+        "module.py": "214e98bee3317ece86c6cc5d5b73567020ed8665053855c38b25e982e94825b9",
         "zhalink.py": "2e1146c9f7d8dfd5a3d28b7343d2bf54496cce2c620ff8b884de166a9914b8e4",
-        "strings.tsv": "8a6d0fc8d2de16b6bdaf2e2e8a46a55194af18c55a63b9e7ce4caabab537749c"
+        "strings.tsv": "c487cb6011b6f238ccd202d69df7013b5a3c43deb4182d176197c1f1d8b5c80f"
       }
     },
     {

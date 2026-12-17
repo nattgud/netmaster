@@ -69,6 +69,9 @@ box and a problems-only choice. "countdown": {"seconds", "label"} ticks down on 
 NetMaster 0.2.18+: {"panels": [panel, ...]} shows several boxes. Each has an "id" and a "tab": "overview"
 (default), "devices" or "tools", and may add "filter": true, "link": {"tab", "label", "panel"} and
 "progress": {"label", "step", "of", "started", "seconds"} (a progress bar while the module works; seconds 0: no estimate).
+NetMaster 0.2.23+: a section with "columns": [{"id", "label"}] shows its rows as a table (a card per row on a
+phone). Each row then adds "cells": {column id: text or {"text", "state", "sub"}}; "name_label" heads the name
+column. Keep "value" too: older NetMaster versions and the filter use it.
 
 Raise Busy when the device refuses because someone else is logged in. NetMaster then waits and
 never forces its way in (it must never log the user out of their router's web page).

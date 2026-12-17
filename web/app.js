@@ -690,8 +690,8 @@ function devModsHtml(list) {
 }
 // rows from a module (status() rows, device_info): a coloured dot from state, value parts translated one by one
 function modRowsHtml(rows) {
-  return `<ul class="mod-rows">${rows.map((r) => `<li class="${esc(r.state || '')}">
-    <span class="dot"></span><span class="mono">${esc(r.label)}</span><span class="muted">${String(r.value || '').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span></li>`).join('')}</ul>`;
+  return `<table class="mp-table mp-list"><tbody>${rows.map((r) => `<tr class="${esc(r.state || '')}">
+    <td class="mp-name"><span class="dot"></span><b>${esc(r.label)}</b></td><td class="mp-val">${String(r.value || '').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</td></tr>`).join('')}</tbody></table>`;
 }
 function loadDevMods(mac, force = false) {
   const have = (state.devMods ||= {})[mac];
@@ -2894,14 +2894,44 @@ function mpMsgHtml(mid, id, val) {  // per button: the same action on two rows (
   const m = mpActMsg[`${mid}/${id}/${val ?? ''}`];
   return m && Date.now() - m.t < 10000 ? `<span class="${m.cls}" data-act-msg>${m.html}</span>` : '<span class="small" data-act-msg></span>';
 }
+// Rows as a table: the name with its coloured dot, the value (parts translated one by one), the buttons.
 function mpRows(mid, rows) {
-  return `<ul class="mod-rows mp-rows">${rows.map((r) => {
+  const acts = rows.some((r) => r.actions?.length);
+  return `<div class="table-wrap"><table class="mp-table mp-list"><tbody>${rows.map((r) => {
     const k = `${mid}/${r.key || r.label}`;
-    return `<li class="${esc(r.state || '')}${r.sub ? ' mp-sub' : ''}" data-q="${esc(`${r.label} ${r.value || ''}`.toLowerCase())}">
-    <span class="dot"></span><span class="mono">${esc(r.label)}</span><span class="muted">${String(r.value || '').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span>
-    ${r.actions?.length ? mpActs(mid, r.actions) : ''}
-    ${r.detail ? `<details class="mp-raw" data-mp-open="${esc(k)}"${mpOpen[k] ? ' open' : ''}><summary class="small">Details</summary><pre>${esc(r.detail)}</pre></details>` : ''}</li>`;
-  }).join('')}</ul>`;
+    return `<tr class="${esc(r.state || '')}${r.sub ? ' mp-sub' : ''}" data-q="${esc(`${r.label} ${r.value || ''}`.toLowerCase())}">
+    <td class="mp-name"><span class="dot"></span><b>${esc(r.label)}</b></td>
+    <td class="mp-val">${String(r.value || '').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}
+    ${r.detail ? `<details class="mp-raw" data-mp-open="${esc(k)}"${mpOpen[k] ? ' open' : ''}><summary class="small">Details</summary><pre>${esc(r.detail)}</pre></details>` : ''}</td>
+    ${acts ? `<td class="mp-tacts">${r.actions?.length ? mpActs(mid, r.actions) : ''}</td>` : ''}</tr>`;
+  }).join('')}</tbody></table></div>`;
+}
+// A section with "columns" shows its rows as a table: one column per row "cells" entry, a cell is text or
+// {text, state, sub}. On a phone each row becomes a small card with the column names in front.
+const mpCell = (c) => {
+  if (c == null || c === '') return '<span class="muted">–</span>';
+  const o = typeof c === 'object' ? c : { text: String(c) };
+  return `<span class="${o.state ? `st-${esc(o.state)}` : ''}">${String(o.text || '').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span>${o.sub ? `<span class="muted small mp-cell-sub">${String(o.sub).split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span>` : ''}`;
+};
+function mpTable(mid, s) {
+  const cols = s.columns;
+  return `<div class="table-wrap"><table class="mp-table mp-cols"><thead><tr><th>${esc(s.name_label || 'Name')}</th>${cols.map((c) => `<th>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${s.rows.map((r) => {
+    const k = `${mid}/${r.key || r.label}`;
+    return `<tr class="${esc(r.state || '')}" data-q="${esc(`${r.label} ${r.value || ''}`.toLowerCase())}">
+      <td class="mp-name"><span class="dot"></span><b>${esc(r.label)}</b>${r.actions?.length ? `<div class="mp-tacts">${mpActs(mid, r.actions)}</div>` : ''}${r.detail ? `<details class="mp-raw" data-mp-open="${esc(k)}"${mpOpen[k] ? ' open' : ''}><summary class="small">Details</summary><pre>${esc(r.detail)}</pre></details>` : ''}</td>
+      ${cols.map((c) => `<td class="mp-lcell${r.cells?.[c.id] == null || r.cells[c.id] === '' ? ' mp-empty' : ''}"><span class="mp-lbl">${esc(c.label)}</span><span>${mpCell(r.cells?.[c.id])}</span></td>`).join('')}</tr>`;
+  }).join('')}</tbody></table></div>`;
+}
+// A section with "timeline": a table with the time, who and what happened, newest first; a row with
+// "detail" opens on a click to show it (ZHA's original text).
+function mpTimeline(mid, rows) {
+  return `<div class="table-wrap"><table class="mp-table mp-tlt"><thead><tr><th>Time</th><th>Device</th><th>What happened</th></tr></thead><tbody>${rows.map((r) => {
+    const k = `${mid}/${r.key || r.label}`, txt = r.text ?? r.value ?? '';
+    const t = `<span class="${r.state === 'down' ? 'st-down' : ''}">${String(txt).split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span>`;
+    return `<tr class="${esc(r.state || '')}" data-q="${esc(`${r.label} ${txt}`.toLowerCase())}"><td class="tl-time">${esc(r.time || '')}</td>
+      <td class="mp-name"><span class="dot"></span><b>${esc(r.label)}</b></td>
+      <td class="mp-val"><span class="tl-who"><span class="dot"></span><b>${esc(r.label)}</b></span>${r.detail ? `<details class="tl-det" data-mp-open="${esc(k)}"${mpOpen[k] ? ' open' : ''}><summary>${t}<span class="tl-more" aria-hidden="true">›</span></summary><pre>${esc(r.detail)}</pre></details>` : t}</td></tr>`;
+  }).join('')}</tbody></table></div>`;
 }
 const mpCount = (c) => c ? `<span class="mp-count" data-until="${Date.now() + c.seconds * 1000}">${esc(c.label || '')} <b></b></span>` : '';
 function mpSection(mid, s) {
@@ -2912,12 +2942,12 @@ function mpSection(mid, s) {
     ${s.note ? `<div class="muted small">${esc(s.note)}</div>` : ''}
     ${s.filter && s.rows?.length ? `<div class="mp-filter" data-mp-filter="${esc(k)}"><input type="search" placeholder="Filter" value="${esc(f.q || '')}">
       <label class="small"><input type="checkbox"${f.bad ? ' checked' : ''}> Only problems</label></div>` : ''}
-    ${s.rows?.length ? mpRows(mid, s.rows) : ''}</div></details>`;
+    ${s.rows?.length ? (s.columns?.length ? mpTable(mid, s) : s.timeline ? mpTimeline(mid, s.rows) : mpRows(mid, s.rows)) : ''}</div></details>`;
 }
 function mpApplyFilter(el) {
   for (const fb of el.querySelectorAll('[data-mp-filter]')) {
     const f = mpFilter[fb.dataset.mpFilter] || {};
-    for (const li of fb.parentElement.querySelectorAll('.mp-rows > li')) {
+    for (const li of fb.parentElement.querySelectorAll('.mp-table tbody > tr')) {
       li.hidden = (f.q && !li.dataset.q.includes(f.q.toLowerCase())) || (f.bad && !/down|degraded/.test(li.className));
     }
   }

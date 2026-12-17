@@ -419,6 +419,63 @@ a.btn { display: inline-block; text-decoration: none; }
 .mod-rows li.degraded .dot { background: var(--warn); }
 .mod-rows li.down .dot { background: var(--bad); }
 .mod-rows .mono { overflow-wrap: anywhere; }
+/* module lists as tables: name, value, buttons; the timelines (what ZHA did, the Zigbee log) too */
+.mp-list td.mp-name { width: 30%; min-width: 110px; }
+.mp-list td.mp-val { color: var(--muted); }
+.mp-list tr.mp-sub td.mp-name { padding-left: 26px; }
+.mp-table td.mp-tacts { width: 1%; }
+.mp-table td.mp-tacts .mp-acts { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.mp-table tr[hidden] { display: none; }
+.mp-tlt td.tl-time { width: 1%; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mp-tlt td.mp-name { width: 1%; white-space: nowrap; }
+.mp-tlt .tl-det summary { cursor: pointer; list-style: none; }
+.mp-tlt .tl-det summary::-webkit-details-marker { display: none; }
+.mp-tlt .tl-det summary:hover { text-decoration: underline dotted var(--muted); }
+.mp-tlt .tl-more { color: var(--muted); margin-left: 6px; display: inline-block; transition: transform .15s; }
+.mp-tlt .tl-det[open] .tl-more { transform: rotate(90deg); }
+.mp-table pre { margin: 4px 0 2px; font-size: 11px; white-space: pre-wrap; color: var(--muted); background: var(--panel-2); border-radius: 6px; padding: 6px 8px; }
+/* a module section shown as a table (Zigbee devices) */
+.mp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mp-table th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 4px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.mp-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; white-space: normal; }
+.mp-table tbody tr:hover td { background: var(--panel-2); }
+.mp-table tr.down td:first-child { box-shadow: inset 3px 0 var(--bad); }
+.mp-table tr.degraded td:first-child { box-shadow: inset 3px 0 var(--warn); }
+.mp-table .mp-name .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 6px; }
+.mp-table tr.up .dot { background: var(--ok); }
+.mp-table tr.degraded .dot { background: var(--warn); }
+.mp-table tr.down .dot { background: var(--bad); }
+.mp-table .mp-raw summary { color: var(--muted); }
+.mp-table .mp-cell-sub { display: block; }
+.mp-table .mp-lbl { display: none; }  /* the column name, shown in front of the value on a phone (a text, so it is translated) */
+.mp-cols .mp-name { min-width: 230px; }
+.mp-table .mp-tacts { margin: 4px 0 2px 14px; }
+.mp-table .mp-tacts .mp-acts { display: flex; flex-wrap: wrap; gap: 4px; }
+.mp-table .mp-tacts button { padding: 2px 8px; font-size: 12px; }
+.mp-table .mp-raw { margin-left: 14px; }
+.mp-table td.mp-lcell:nth-child(2) > span:last-child { display: block; max-width: 300px; min-width: 160px; }
+.st-up { color: var(--ok); }
+.st-degraded { color: var(--warn); }
+.st-down { color: var(--bad); font-weight: 600; }
+@media (max-width: 700px) {
+  .mp-cols thead { display: none; }
+  .mp-cols, .mp-cols tbody, .mp-cols tr, .mp-cols td { display: block; }
+  .mp-cols tr { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; padding: 4px 0; }
+  .mp-cols td { border: 0; padding: 2px 10px; }
+  .mp-cols td.mp-lcell { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
+  .mp-cols td.mp-empty { display: none; }  /* a card shows only what it knows */
+  .mp-cols .mp-lbl { display: block; color: var(--muted); font-size: 12px; }
+  .mp-cols td.mp-lcell:nth-child(2) > span:last-child { max-width: none; min-width: 0; }
+}
+.mp-tlt .tl-who { display: none; }
+.mp-tlt .tl-who .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 6px; }
+.mp-tlt tr.degraded .tl-who .dot { background: var(--warn); }
+.mp-tlt tr.down .tl-who .dot { background: var(--bad); }
+.mp-tlt tr.up .tl-who .dot { background: var(--ok); }
+@media (max-width: 600px) {  /* a phone: the device's name above what happened, so the text gets the width */
+  .mp-tlt th:nth-child(2), .mp-tlt td.mp-name { display: none; }
+  .mp-tlt .tl-who { display: block; }
+}
 /* uptime checks per device */
 .badge.chk { border: 1px solid var(--border); white-space: nowrap; }
 .badge.chk.ok { color: var(--ok); border-color: var(--ok); background: transparent; }
