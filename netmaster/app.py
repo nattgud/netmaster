@@ -790,10 +790,20 @@ async def module_panel(request: Request, mid: str):
         p = await asyncio.to_thread(inst.panel) or {}
     except Exception as e:
         raise HTTPException(500, f"The module could not draw its panel: {e}"[:300])
-    keys = ("id", "tab", "title", "subtitle", "svg", "rows", "note", "actions", "sections", "countdown", "filter", "link", "progress")
+    # passed on as the module wrote it: what it means is up to NetMaster's views and the module's own (web.js)
     panels = p.get("panels") if isinstance(p.get("panels"), list) else [p] if p else []
-    return {"panels": [{k: q.get(k) for k in keys} for q in panels if isinstance(q, dict)],
-            "rev": getattr(inst, "panel_rev", 0)}
+    return {"panels": [q for q in panels if isinstance(q, dict)], "rev": getattr(inst, "panel_rev", 0)}
+
+
+@app.get("/api/modules/{mid}/web/{name}")
+def module_web(request: Request, mid: str, name: str):
+    """The module's own view files (web.js, web.css): only those its module.json lists under "web"."""
+    from fastapi.responses import FileResponse
+    path = request.app.state.modules.web_file(mid, name)
+    if not path:
+        raise HTTPException(404, "No such file")
+    kind = "text/javascript" if name.endswith(".js") else "text/css"
+    return FileResponse(path, media_type=f"{kind}; charset=utf-8", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/modules/jobs")

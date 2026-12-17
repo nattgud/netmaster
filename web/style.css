@@ -426,15 +426,8 @@ a.btn { display: inline-block; text-decoration: none; }
 .mp-table td.mp-tacts { width: 1%; }
 .mp-table td.mp-tacts .mp-acts { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
 .mp-table tr[hidden] { display: none; }
-.mp-tlt td.tl-time { width: 1%; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
-.mp-tlt td.mp-name { width: 1%; white-space: nowrap; }
-.mp-tlt .tl-det summary { cursor: pointer; list-style: none; }
-.mp-tlt .tl-det summary::-webkit-details-marker { display: none; }
-.mp-tlt .tl-det summary:hover { text-decoration: underline dotted var(--muted); }
-.mp-tlt .tl-more { color: var(--muted); margin-left: 6px; display: inline-block; transition: transform .15s; }
-.mp-tlt .tl-det[open] .tl-more { transform: rotate(90deg); }
 .mp-table pre { margin: 4px 0 2px; font-size: 11px; white-space: pre-wrap; color: var(--muted); background: var(--panel-2); border-radius: 6px; padding: 6px 8px; }
-/* a module section shown as a table (Zigbee devices) */
+/* a module's rows as a table */
 .mp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .mp-table th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 4px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .mp-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; white-space: normal; }
@@ -446,8 +439,6 @@ a.btn { display: inline-block; text-decoration: none; }
 .mp-table tr.degraded .dot { background: var(--warn); }
 .mp-table tr.down .dot { background: var(--bad); }
 .mp-table .mp-raw summary { color: var(--muted); }
-.mp-table .mp-cell-sub { display: block; }
-.mp-table .mp-lbl { display: none; }  /* the column name, shown in front of the value on a phone (a text, so it is translated) */
 .mp-table .mp-tacts { margin: 4px 0 2px 14px; }
 .mp-table .mp-tacts .mp-acts { display: flex; flex-wrap: wrap; gap: 4px; }
 .mp-table .mp-tacts button { padding: 2px 8px; font-size: 12px; }
@@ -455,40 +446,14 @@ a.btn { display: inline-block; text-decoration: none; }
 .st-up { color: var(--ok); }
 .st-degraded { color: var(--warn); }
 .st-down { color: var(--bad); font-weight: 600; }
-/* A table with columns: every row is one line. Long text ends in "…" (all of it is in the details), the
-   buttons are icons in the last column. On a phone a row keeps the name, the status dot and the buttons. */
-.mp-cols td { white-space: nowrap; vertical-align: middle; }
-.mp-cols td.mp-name b { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
-.mp-cols td.mp-lcell > span:last-child:not(:has(.mp-tip)) { display: inline-block; max-width: 180px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
-.mp-cols td.mp-c-model > span:last-child { max-width: 150px !important; }
-.mp-cols .mp-tipped > span:not(.mp-tip):not(.dot) { white-space: nowrap; }
-.mp-cols .mp-cell-sub { display: none; }
-.mp-cols td.mp-rowacts { width: 1%; text-align: right; padding-top: 3px; padding-bottom: 3px;
-  position: sticky; right: 0; background: var(--panel); box-shadow: -8px 0 8px -6px rgb(0 0 0 / 35%); }  /* always in sight, also when the table scrolls */
-.mp-cols tr:hover td.mp-rowacts { background: var(--panel-2); }
-.mp-rowacts .mp-acts { display: inline-flex; gap: 4px; flex-wrap: nowrap; }
-.mp-rowacts .mp-act { position: relative; }
-/* a button's answer would break the row: it shows as a note at the bottom of the screen instead */
-.mp-rowacts [data-act-msg]:not(:empty) { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+/* A module's buttons in compact form (nm.acts(…, {compact: true})): an icon, the label on hover. A button's answer
+   would break a one-line row, so it shows as a note at the bottom of the screen. */
+.mp-act-ico { position: relative; }
+.mp-act-ico [data-act-msg]:not(:empty) { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   z-index: 40; width: max-content; max-width: min(520px, 92vw); white-space: normal; text-align: left; background: var(--panel);
   border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px; font-size: 13px; box-shadow: 0 8px 24px rgb(0 0 0 / 35%); }
 .mp-ibtn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; padding: 0 !important; min-width: 0; }
 .mp-ibtn.danger-text { color: var(--bad); border-color: var(--bad); }
-@media (max-width: 700px) {
-  .mp-cols td.mp-lcell:not(.mp-c-status) { display: none; }
-  .mp-cols th:not(:first-child) { font-size: 0; }
-  .mp-cols td.mp-c-status .mp-tipped > span:not(.mp-tip):not(.dot) { display: none; }  /* the dot; its word is on hover and in the details */
-  .mp-cols td.mp-name b { max-width: 52vw; }
-}
-.mp-tlt .tl-who { display: none; }
-.mp-tlt .tl-who .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 6px; }
-.mp-tlt tr.degraded .tl-who .dot { background: var(--warn); }
-.mp-tlt tr.down .tl-who .dot { background: var(--bad); }
-.mp-tlt tr.up .tl-who .dot { background: var(--ok); }
-@media (max-width: 600px) {  /* a phone: the device's name above what happened, so the text gets the width */
-  .mp-tlt th:nth-child(2), .mp-tlt td.mp-name { display: none; }
-  .mp-tlt .tl-who { display: block; }
-}
 /* uptime checks per device */
 .badge.chk { border: 1px solid var(--border); white-space: nowrap; }
 .badge.chk.ok { color: var(--ok); border-color: var(--ok); background: transparent; }
@@ -675,25 +640,6 @@ body.sheet-open { overflow: hidden; }
 .mod-panel > .prog { margin: 8px 0; }
 @media (prefers-reduced-motion: reduce) { .prog-open .prog-bar i { animation: none; width: 100%; opacity: .5; } }
 
-/* Module tables: a click on a row opens its details sheet, like a network device. Status as a dot with the story on hover. */
-.mp-table tr.mp-click { cursor: pointer; }
-.mp-table tr.mp-click:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.mp-filter [data-mp-colbtn] { margin-left: auto; }
-.mp-colpanel { margin: 6px 0 10px; }
-.mp-lcell .dot, .mp-facts .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--muted); }
-.mp-lcell .dot.up, .mp-facts .dot.up { background: var(--ok); }
-.mp-lcell .dot.degraded, .mp-facts .dot.degraded { background: var(--warn); }
-.mp-lcell .dot.down, .mp-facts .dot.down { background: var(--bad); }
-.mp-tipped { position: relative; display: inline-flex; align-items: center; gap: 6px; cursor: help; }
-.mp-tip { display: none; position: absolute; z-index: 20; left: 0; top: calc(100% + 4px); width: max-content; max-width: 300px; padding: 7px 9px;
-  background: var(--panel); border: 1px solid var(--border); border-radius: 7px; box-shadow: 0 6px 18px rgb(0 0 0 / 30%);
-  color: var(--text); font-size: 12px; white-space: normal; line-height: 1.4; }
-.mp-tipped:hover .mp-tip, .mp-tipped:focus .mp-tip { display: block; }
+/* the details sheet of a module (its content is the module's own) */
 .mp-sdot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 8px; vertical-align: middle; background: var(--muted); }
 .mp-sdot.up { background: var(--ok); } .mp-sdot.degraded { background: var(--warn); } .mp-sdot.down { background: var(--bad); }
-.mp-sheet-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
-.mp-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 16px; margin: 6px 0 14px; font-size: 14px; }
-.mp-facts dt { color: var(--muted); }
-.mp-facts dd { margin: 0; overflow-wrap: anywhere; }
-.mp-facts .dot { margin-right: 6px; }
-.mp-sheet-raw { white-space: pre-wrap; font-size: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; overflow-wrap: anywhere; }

@@ -42,7 +42,7 @@
     {
       "id": "channels",
       "name": "Wi-Fi and Zigbee",
-      "version": "1.6.0",
+      "version": "1.7.0",
       "author": "NetMaster",
       "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. With ZHA in Home Assistant: add Zigbee devices step by step and see what ZHA does with them, check that they really work, remove devices, see every device's signal, battery and last contact, and ZHA's warnings in plain words. Watches the Zigbee stick: whether it answers, what changed, which devices did not follow a stick or channel change, and its own error counters. Never changes a channel.",
       "provides": [],
@@ -56,10 +56,12 @@
         "fr": "Montre quels réseaux Wi-Fi autour de vous partagent des canaux avec les vôtres, et où Wi-Fi, Zigbee (ZHA) et Bluetooth se chevauchent. Avec ZHA dans Home Assistant : ajoutez des appareils Zigbee pas à pas et voyez ce que ZHA en fait, vérifiez qu'ils fonctionnent vraiment, supprimez des appareils, voyez le signal, la batterie et le dernier contact de chaque appareil, et les avertissements de ZHA en termes simples. Surveille la clé Zigbee : si elle répond, ce qui a changé, quels appareils n'ont pas suivi un changement de clé ou de canal, et ses propres compteurs d'erreurs. Ne change jamais de canal."
       },
       "sha256": {
-        "module.json": "c96a5d150a0bda2744c6d6eac8dea394b9e3ee34507ec3310bd094b13de0dc0d",
-        "module.py": "f90857249cfc4428abce288f147d1627e83c50a1af97826629a36b26a1a69404",
+        "module.json": "dd83ec0e4850694a1a143abfd64a433ba8658f28c5d1c60bcaea43d1b2f5496c",
+        "module.py": "53ff8c0106c9f813b5b9df0bfe8c57cddd73862e43ce8c06f775d807b3f6a6ea",
         "zhalink.py": "2e1146c9f7d8dfd5a3d28b7343d2bf54496cce2c620ff8b884de166a9914b8e4",
-        "strings.tsv": "44a4b0a66657899831b7c0f338e980d5c7068efbd4117c9c6911645985e68ac8"
+        "strings.tsv": "1752a81582662649effbf90de2562a408c46047a4a09a03730d70c2e9223bb47",
+        "web.js": "99a291362cb3b1f0a0f6ecbe26e1ef64cf92e7ab32386e2d47020de2a75bfd4c",
+        "web.css": "f0963229806982e32fa1f75f4b36389832fabdf11ec5a7389b4ccf7e9b2668c5"
       }
     },
     {

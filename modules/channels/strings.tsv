@@ -429,3 +429,12 @@ Network address	Nätverksadress	网络地址	नेटवर्क पता	Dir
 Quirk	Quirk	Quirk	Quirk	Quirk	Quirk	Quirk
 not responding, so no signal	svarar inte, så ingen signal	没有响应，因此没有信号	जवाब नहीं दे रहा, इसलिए कोई सिग्नल नहीं	no responde, así que no hay señal	لا يستجيب، لذا لا توجد إشارة	ne répond pas, donc pas de signal
 battery	batteri	电池	बैटरी	batería	بطارية	batterie
+Columns	Kolumner	列	कॉलम	Columnas	الأعمدة	Colonnes
+Choose which columns to show, and their order.	Välj vilka kolumner som visas och i vilken ordning.	选择要显示的列及其顺序。	चुनें कि कौन-से कॉलम और किस क्रम में दिखें।	Elige qué columnas mostrar y su orden.	اختر الأعمدة المعروضة وترتيبها.	Choisissez les colonnes affichées et leur ordre.
+Reset to default	Återställ standard	恢复默认	डिफ़ॉल्ट पर रीसेट करें	Restablecer valor predeterminado	استعادة الافتراضي	Rétablir la valeur par défaut
+Move up	Flytta upp	上移	ऊपर ले जाएँ	Subir	نقل لأعلى	Monter
+Move down	Flytta ned	下移	नीचे ले जाएँ	Bajar	نقل لأسفل	Descendre
+Time	Tid	时间	समय	Hora	الوقت	Heure
+Device	Enhet	设备	डिवाइस	Dispositivo	الجهاز	Appareil
+Details	Detaljer	详情	विवरण	Detalles	التفاصيل	Détails
+Name	Namn	名称	नाम	Nombre	الاسم	Nom

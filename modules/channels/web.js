@@ -1,0 +1,109 @@
+// Wi-Fi and Zigbee: how this module's sections look in NetMaster (0.2.25+). NetMaster gives the helpers (nm) and
+// draws the frame; everything here is this module's own, so a new look needs only a module update.
+// Text is written in English and translated by NetMaster with this module's strings.tsv.
+
+const ICONS = {
+  check: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
+  remove: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>',
+};
+
+export default function setup(nm) {
+  const { esc, parts } = nm;
+  const bySec = {};  // section id → {row key → {cols, row}}: what the details sheet shows (new at every redraw)
+
+  // A cell is text or {text, state, dot, tip}: "dot" draws a coloured dot, "tip" is the longer story (on hover).
+  const cell = (c) => {
+    if (c == null || c === '') return '<span class="muted">–</span>';
+    const o = typeof c === 'object' ? c : { text: String(c) };
+    const main = `${o.dot != null ? `<span class="zb-dot ${esc(o.dot)}"></span>` : ''}<span class="zb-txt${o.state ? ` st-${esc(o.state)}` : ''}">${parts(o.text)}</span>`;
+    return o.tip ? `<span class="zb-tipped" tabindex="0">${main}<span class="zb-tip" role="tooltip">${parts(o.tip)}</span></span>` : main;
+  };
+  const empty = (v) => v == null || v === '';
+
+  // The columns the user picked, in their order (kept in this browser); new columns land where they belong.
+  const colState = (s) => {
+    const saved = nm.load(`cols/${s.id}`, []), byId = new Map(s.columns.map((c) => [c.id, c]));
+    const cols = (Array.isArray(saved) ? saved : []).filter((x) => byId.has(x.id)).map((x) => ({ ...byId.get(x.id), on: !!x.on }));
+    s.columns.forEach((c, i) => { if (!cols.some((x) => x.id === c.id)) cols.splice(Math.min(i, cols.length), 0, { ...c, on: c.default !== false }); });
+    return cols;
+  };
+  const saveCols = (sid, cols) => nm.save(`cols/${sid}`, cols.map((c) => ({ id: c.id, on: c.on })));
+  const sections = {};  // section id → its columns, for the Columns panel
+
+  // A table, one line per device; a click on a row opens the details. Columns picks and orders the columns.
+  function table(s) {
+    sections[s.id] = s.columns;
+    const all = colState(s), cols = all.filter((c) => c.on), acts = s.rows.some((r) => r.actions?.length);
+    const open = nm.isOpen(`cols/${s.id}`), rows = bySec[s.id] = {};
+    return `<div class="zb-bar"><button type="button" class="ghost small" data-zb-colbtn="${esc(s.id)}" aria-expanded="${open}">Columns</button></div>
+    <div class="dev-cols zb-colpanel" data-zb-cols="${esc(s.id)}"${open ? '' : ' hidden'}><div class="small muted">Choose which columns to show, and their order.</div>
+      <ul>${all.map((c, i) => `<li data-col="${esc(c.id)}"><label><input type="checkbox" ${c.on ? 'checked' : ''}> ${esc(c.label)}</label>
+        <span><button type="button" class="ghost small" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button><button type="button" class="ghost small" data-move="1" ${i === all.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button></span></li>`).join('')}</ul>
+      <button type="button" class="link small" data-reset>Reset to default</button></div>
+    <div class="table-wrap"><table class="mp-table zb-table"><thead><tr><th>${esc(s.name_label || 'Name')}</th>${cols.map((c) => `<th class="zb-c-${esc(c.id)}">${esc(c.label)}</th>`).join('')}${acts ? '<th></th>' : ''}</tr></thead>
+    <tbody>${s.rows.map((r) => {
+      const k = r.key || r.label;
+      rows[k] = { cols: s.columns, row: r };
+      return `<tr class="${esc(r.state || '')}" data-zb-row="${esc(k)}" tabindex="0" data-q="${esc(`${r.label} ${r.value || ''}`.toLowerCase())}">
+        <td class="zb-name"><b title="${esc(r.label)}">${esc(r.label)}</b></td>
+        ${cols.map((c) => `<td class="zb-c-${esc(c.id)}">${cell(r.cells?.[c.id])}</td>`).join('')}
+        ${acts ? `<td class="zb-acts">${r.actions?.length ? nm.acts(r.actions, { compact: true, icons: ICONS }) : ''}</td>` : ''}</tr>`;
+    }).join('')}</tbody></table></div>`;
+  }
+
+  // The details sheet: every column (the word and its story), the buttons and ZHA's own facts.
+  function details(k) {
+    const x = Object.values(bySec).find((m) => m[k])?.[k];  // gone when the device is
+    if (!x) return null;
+    const r = x.row, both = (v) => (typeof v === 'object' && v.tip ? { ...v, text: `${v.text} · ${v.tip}`, tip: null } : v);
+    const facts = x.cols.map((c) => [c.label, r.cells?.[c.id]]).filter(([, v]) => !empty(v));
+    return {
+      title: r.label, state: r.state,
+      html: `${r.actions?.length ? `<div class="zb-sheet-acts">${nm.acts(r.actions, { icons: ICONS })}</div>` : ''}
+        <dl class="zb-facts">${facts.map(([l, v]) => `<dt>${esc(l)}</dt><dd>${cell(both(v))}</dd>`).join('')}</dl>
+        ${r.detail ? `<h3 class="sub-h">Details</h3><pre class="zb-raw">${esc(r.detail)}</pre>` : ''}`,
+    };
+  }
+  const openRow = (tr) => { const k = tr.dataset.zbRow; nm.sheet(() => details(k)); };
+  nm.on('click', 'tr[data-zb-row]', (e, tr) => { if (!e.target.closest('button, a, input, select, .mp-act')) openRow(tr); });
+  nm.on('keydown', 'tr[data-zb-row]', (e, tr) => {
+    if (e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openRow(tr); }
+  });
+  nm.on('click', '[data-zb-colbtn]', (e, b) => {
+    const sid = b.dataset.zbColbtn, open = !nm.isOpen(`cols/${sid}`);
+    nm.setOpen(`cols/${sid}`, open);
+    b.setAttribute('aria-expanded', String(open));
+    const p = b.closest('.mp-sec-body')?.querySelector(`[data-zb-cols="${CSS.escape(sid)}"]`);
+    if (p) p.hidden = !open;
+  });
+  nm.on('click', '[data-zb-cols] [data-reset], [data-zb-cols] [data-move]', (e, b) => {
+    const sid = b.closest('[data-zb-cols]').dataset.zbCols;
+    if (b.matches('[data-reset]')) nm.save(`cols/${sid}`, null); else {
+      const cols = colState({ id: sid, columns: sections[sid] }), id = b.closest('[data-col]').dataset.col;
+      const i = cols.findIndex((c) => c.id === id), j = i + Number(b.dataset.move);
+      [cols[i], cols[j]] = [cols[j], cols[i]];
+      saveCols(sid, cols);
+    }
+    nm.redraw();
+  });
+  nm.on('change', '[data-zb-cols] input[type=checkbox]', (e, cb) => {
+    const sid = cb.closest('[data-zb-cols]').dataset.zbCols, cols = colState({ id: sid, columns: sections[sid] });
+    cols.find((c) => c.id === cb.closest('[data-col]').dataset.col).on = cb.checked;
+    saveCols(sid, cols);
+    nm.redraw();
+  });
+
+  // What ZHA did and its log: time, device, what happened, newest first; a click shows ZHA's original text.
+  function timeline(s) {
+    return `<div class="table-wrap"><table class="mp-table zb-tl"><thead><tr><th>Time</th><th>Device</th><th>What happened</th></tr></thead><tbody>${s.rows.map((r) => {
+      const txt = r.text ?? r.value ?? '';
+      const t = `<span class="${r.state === 'down' ? 'st-down' : ''}">${parts(txt)}</span>`;
+      return `<tr class="${esc(r.state || '')}" data-q="${esc(`${r.label} ${txt}`.toLowerCase())}"><td class="zb-time">${esc(r.time || '')}</td>
+        <td class="zb-who-col"><span class="zb-dot ${esc(r.state || '')}"></span><b>${esc(r.label)}</b></td>
+        <td><span class="zb-who"><span class="zb-dot ${esc(r.state || '')}"></span><b>${esc(r.label)}</b></span>${r.detail
+          ? `<details class="zb-det" ${nm.openAttr(`tl/${r.key || r.label}`)}><summary>${t}<span class="zb-more" aria-hidden="true">›</span></summary><pre>${esc(r.detail)}</pre></details>` : t}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+  }
+
+  return { views: { devices: table, timeline } };
+}

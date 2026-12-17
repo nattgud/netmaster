@@ -69,14 +69,19 @@ box and a problems-only choice. "countdown": {"seconds", "label"} ticks down on 
 NetMaster 0.2.18+: {"panels": [panel, ...]} shows several boxes. Each has an "id" and a "tab": "overview"
 (default), "devices" or "tools", and may add "filter": true, "link": {"tab", "label", "panel"} and
 "progress": {"label", "step", "of", "started", "seconds"} (a progress bar while the module works; seconds 0: no estimate).
-NetMaster 0.2.23+: a section with "columns": [{"id", "label"}] shows its rows as a table (a card per row on a
-phone). Each row then adds "cells": {column id: text or {"text", "state", "sub"}}; "name_label" heads the name
-column. Keep "value" too: older NetMaster versions and the filter use it.
-NetMaster 0.2.24+: a column with "default": false starts hidden; the user picks columns and their order
-under Columns. A cell may add "dot" (a state: a coloured dot) and "tip" (the longer text, shown on hover).
-A click on a row opens its details: every column, the row's actions and its "detail" text.
-A section with "timeline": true shows rows with "time" and "text" as a table, newest first; a row's
-"detail" opens on a click.
+NetMaster 0.2.25+: the module's own view. List web.js (and web.css) under "files" and "web" in module.json.
+web.js is an ES module: `export default function setup(nm) { return {views: {name: (section) => html}} }`.
+A section with "view": name is then drawn by the module itself; without it (an older NetMaster, or a view
+that fails) NetMaster shows the section's rows as a plain list, so keep "value" on every row. The helpers:
+  nm.esc(text), nm.parts(text)       escape; split "a · b" into parts translated one by one
+  nm.acts(actions, {compact, icons}) the row's buttons, wired by NetMaster; compact: only the icon (svg by name)
+  nm.isOpen(k), nm.setOpen(k, v), nm.openAttr(k)   what stays open across redraws (<details ${nm.openAttr(k)}>)
+  nm.load(k, default), nm.save(k, v) kept in this browser, per module
+  nm.on(type, selector, fn)          an event inside the module's panels or its details sheet: fn(event, element)
+  nm.sheet(() => ({title, state, html}))   the details sheet at the side, drawn again when the data changes
+  nm.redraw()                        draw the module's panels again
+Rows marked data-q="lowercase text" follow the section's filter. Text is written in English and translated
+with the module's strings.tsv. Colours: NetMaster's theme (var(--ok), --warn, --bad, --muted, --border, …).
 
 Raise Busy when the device refuses because someone else is logged in. NetMaster then waits and
 never forces its way in (it must never log the user out of their router's web page).

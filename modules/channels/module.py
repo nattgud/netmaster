@@ -998,7 +998,7 @@ def zha_panels(z) -> list[dict]:
     if p and not open_now and p.get("ended") in ("lost", "zha"):
         note = "Pairing ended early: " + ("the connection to Home Assistant closed." if p["ended"] == "lost" else "ZHA restarted.")
     lrows, warn, err = log_rows(z)
-    log = {"id": "log", "title": "Zigbee log", "filter": True, "open": False, "rows": lrows, "timeline": True,
+    log = {"id": "log", "title": "Zigbee log", "filter": True, "open": False, "rows": lrows, "view": "timeline", "timeline": True,
            "badge": " · ".join(x for x in [_count(err, "1 error", "{} errors") if err else "",
                                            _count(warn, "1 warning", "{} warnings") if warn else ""] if x)
            or "nothing in the last 24 hours",
@@ -1006,7 +1006,7 @@ def zha_panels(z) -> list[dict]:
     since = time.time() - 1800
     lv = live_rows(z, since)
     active = open_now or bool(z.watch)
-    live = {"id": "live", "title": "What ZHA did", "open": active, "filter": True, "timeline": True, "rows": lv or
+    live = {"id": "live", "title": "What ZHA did", "open": active, "filter": True, "view": "timeline", "timeline": True, "rows": lv or
             [{"label": "ZHA", "value": "nothing yet: the lines show here while a device is added, checked or pinged",
               "state": ""}],
             "badge": ("watching" + (" · " if lv else "")) if active else "" + (_count(len(lv), "1 line", "{} lines") if lv else ""),
@@ -1033,7 +1033,7 @@ def zha_panels(z) -> list[dict]:
     devices = {"id": "zigbee-devices", "tab": "devices", "title": "Zigbee devices", "subtitle": devs,
                "rows": gone_now, "link": {"tab": "tools", "label": "Add a Zigbee device", "panel": "zigbee"},
                "sections": [{"id": "all", "title": "All Zigbee devices", "open": False, "filter": True,
-                             "badge": summary, "rows": rows, "columns": DEVICE_COLUMNS, "name_label": "Device",
+                             "badge": summary, "rows": rows, "view": "devices", "columns": DEVICE_COLUMNS, "name_label": "Device",
                              "note": "Problems first, then alphabetical. Check configuration asks the device again; "
                                      "Remove takes it out of ZHA and Home Assistant."}],
                "progress": check_progress(z)}

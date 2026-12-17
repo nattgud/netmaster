@@ -91,6 +91,10 @@ def validate_meta(meta: dict) -> dict:
     meta.setdefault("files", ["module.py"])
     meta.setdefault("settings", [])
     meta.setdefault("actions", [])
+    # the module's own view in the page: a web.js (and web.css) that draws its sections (NetMaster 0.2.25+)
+    meta.setdefault("web", [])
+    if not isinstance(meta["web"], list) or any(f not in meta["files"] or not str(f).endswith((".js", ".css")) for f in meta["web"]):
+        raise ValueError("\"web\" in module.json lists .js and .css files that are also under \"files\"")
     for f in meta["files"]:
         if not FILE_RX.match(str(f)):
             raise ValueError(f"Invalid file name in module.json: {f}")
@@ -148,6 +152,14 @@ class ModuleManager:
 
     def _secrets(self) -> dict:
         return _read_json(SECRETS_FILE, {})
+
+    def web_file(self, mid: str, name: str):
+        """A file of the module's own view (listed under "web" in its module.json), or None."""
+        meta = self.installed().get(mid)
+        if not meta or name not in meta["web"]:
+            return None
+        path = INSTALLED / mid / name
+        return path if path.is_file() else None
 
     def installed(self) -> dict[str, dict]:
         out = {}
@@ -489,7 +501,7 @@ class ModuleManager:
                     extra = inst.status()
                 except Exception as e:
                     extra = {"error": str(e)}
-            out.append({"id": mid, "name": meta["name"], "version": meta["version"], "provides": meta["provides"],
+            out.append({"id": mid, "name": meta["name"], "version": meta["version"], "provides": meta["provides"], "web": meta["web"],
                         "enabled": bool(state.get(mid, {}).get("enabled")), "running": mid in self.tasks,
                         "last_ok": inst.last_ok if inst else None,
                         "last_error": (inst.last_error if inst else None) or self.load_errors.get(mid),
