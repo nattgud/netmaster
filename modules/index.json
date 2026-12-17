@@ -226,6 +226,32 @@
       }
     },
     {
+      "id": "unifi",
+      "name": "UniFi",
+      "version": "1.0.0",
+      "author": "NetMaster",
+      "description": "Reads your UniFi access points and Wi-Fi from the UniFi controller: a UniFi OS console (Cloud Key, Dream Machine, Cloud Gateway, Express) or your own UniFi Network application. Shows every access point with its clients, channels, how busy each channel is and its firmware, and every Wi-Fi device with its access point, band, signal and experience. Finds problems such as a busy channel, overlapping channels, weak devices and access points that stop responding. Blink an access point's light to find it, restart it, reconnect or block a device. Adds signal and access point to NetMaster's device list.",
+      "provides": [
+        "router"
+      ],
+      "requires": [],
+      "description_i18n": {
+        "sv": "Läser dina UniFi-accesspunkter och ditt Wi-Fi från UniFi-kontrollern: en UniFi OS-konsol (Cloud Key, Dream Machine, Cloud Gateway, Express) eller din egen UniFi Network-app. Visar varje accesspunkt med dess enheter, kanaler, hur upptagen varje kanal är och dess firmware, och varje Wi-Fi-enhet med dess accesspunkt, band, signal och upplevelse. Hittar problem som en upptagen kanal, kanaler som överlappar, svaga enheter och accesspunkter som slutar svara. Blinka en accesspunkts lampa för att hitta den, starta om den, anslut om eller blockera en enhet. Lägger till signal och accesspunkt i NetMasters enhetslista.",
+        "zh": "从 UniFi 控制器读取你的 UniFi 接入点和 Wi-Fi：UniFi OS 控制台（Cloud Key、Dream Machine、Cloud Gateway、Express）或你自己的 UniFi Network 应用。显示每个接入点及其设备、信道、每个信道的繁忙程度和固件，以及每台 Wi-Fi 设备所连的接入点、频段、信号和体验。发现信道繁忙、信道重叠、信号弱的设备和停止响应的接入点等问题。让接入点的指示灯闪烁以找到它、重启它、让设备重新连接或屏蔽设备。在 NetMaster 的设备列表中加入信号和接入点。",
+        "hi": "UniFi कंट्रोलर से आपके UniFi एक्सेस पॉइंट और Wi-Fi पढ़ता है: UniFi OS कंसोल (Cloud Key, Dream Machine, Cloud Gateway, Express) या आपका अपना UniFi Network ऐप। हर एक्सेस पॉइंट को उसके डिवाइस, चैनल, हर चैनल कितना व्यस्त है और फ़र्मवेयर के साथ दिखाता है, और हर Wi-Fi डिवाइस को उसके एक्सेस पॉइंट, बैंड, सिग्नल और अनुभव के साथ। व्यस्त चैनल, एक-दूसरे पर चढ़ते चैनल, कमज़ोर डिवाइस और जवाब देना बंद करने वाले एक्सेस पॉइंट जैसी समस्याएँ ढूँढता है। एक्सेस पॉइंट ढूँढने के लिए उसकी लाइट झपकाएँ, उसे रीस्टार्ट करें, किसी डिवाइस को फिर से कनेक्ट या ब्लॉक करें। NetMaster की डिवाइस सूची में सिग्नल और एक्सेस पॉइंट जोड़ता है।",
+        "es": "Lee tus puntos de acceso UniFi y tu Wi-Fi desde el controlador UniFi: una consola UniFi OS (Cloud Key, Dream Machine, Cloud Gateway, Express) o tu propia aplicación UniFi Network. Muestra cada punto de acceso con sus dispositivos, canales, lo ocupado que está cada canal y su firmware, y cada dispositivo Wi-Fi con su punto de acceso, banda, señal y experiencia. Encuentra problemas como un canal ocupado, canales que se solapan, dispositivos con señal débil y puntos de acceso que dejan de responder. Haz parpadear la luz de un punto de acceso para encontrarlo, reinícialo, reconecta o bloquea un dispositivo. Añade la señal y el punto de acceso a la lista de dispositivos de NetMaster.",
+        "ar": "يقرأ نقاط وصول UniFi وشبكة Wi-Fi لديك من وحدة تحكم UniFi: وحدة UniFi OS (Cloud Key وDream Machine وCloud Gateway وExpress) أو تطبيق UniFi Network الخاص بك. يعرض كل نقطة وصول مع أجهزتها وقنواتها ومدى انشغال كل قناة والبرنامج الثابت، وكل جهاز Wi-Fi مع نقطة الوصول والنطاق والإشارة والتجربة. يكتشف مشكلات مثل قناة مشغولة وقنوات متداخلة وأجهزة ضعيفة الإشارة ونقاط وصول تتوقف عن الاستجابة. اجعل ضوء نقطة الوصول يومض للعثور عليها، أو أعد تشغيلها، أو أعد توصيل جهاز أو احظره. يضيف الإشارة ونقطة الوصول إلى قائمة أجهزة NetMaster.",
+        "fr": "Lit vos points d'accès UniFi et votre Wi-Fi depuis le contrôleur UniFi : une console UniFi OS (Cloud Key, Dream Machine, Cloud Gateway, Express) ou votre propre application UniFi Network. Affiche chaque point d'accès avec ses appareils, ses canaux, l'occupation de chaque canal et son firmware, et chaque appareil Wi-Fi avec son point d'accès, sa bande, son signal et son expérience. Repère les problèmes comme un canal saturé, des canaux qui se chevauchent, des appareils au signal faible et des points d'accès qui ne répondent plus. Faites clignoter le voyant d'un point d'accès pour le trouver, redémarrez-le, reconnectez ou bloquez un appareil. Ajoute le signal et le point d'accès à la liste des appareils de NetMaster."
+      },
+      "sha256": {
+        "module.json": "db8f8a76f8f6327542e2660333bf9623e34d9cb60cf3aa1caac7c7f61c541014",
+        "module.py": "2d3ab62cadca99146280d7fa7a1129eb87a4a848455afe5f0aeac2fcfe8c9d22",
+        "strings.tsv": "3ea1e22b68d891781ac437e5e52da2fffa7b7e3322dc4d1a7af1139d4e7360eb",
+        "web.js": "3725348ea904a1a892fa84cd42eaae347a973967654b15c14b08ed6a2211efcb",
+        "web.css": "1361211560cb30a1ce731a483bfe91f60e5ef926e5ce2ae0b26fca49cfaa5230"
+      }
+    },
+    {
       "id": "ups",
       "name": "UPS (NUT)",
       "version": "1.0.0",

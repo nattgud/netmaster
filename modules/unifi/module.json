@@ -1,0 +1,118 @@
+{
+  "id": "unifi",
+  "name": "UniFi",
+  "version": "1.0.0",
+  "author": "NetMaster",
+  "description": "Reads your UniFi access points and Wi-Fi from the UniFi controller: a UniFi OS console (Cloud Key, Dream Machine, Cloud Gateway, Express) or your own UniFi Network application. Shows every access point with its clients, channels, how busy each channel is and its firmware, and every Wi-Fi device with its access point, band, signal and experience. Finds problems such as a busy channel, overlapping channels, weak devices and access points that stop responding. Blink an access point's light to find it, restart it, reconnect or block a device. Adds signal and access point to NetMaster's device list.",
+  "provides": [
+    "router"
+  ],
+  "requires": [],
+  "files": [
+    "module.py",
+    "strings.tsv",
+    "web.js",
+    "web.css"
+  ],
+  "web": [
+    "web.js",
+    "web.css"
+  ],
+  "settings": [
+    {
+      "key": "url",
+      "label": "Controller address",
+      "type": "text",
+      "default": "",
+      "help": "UniFi OS console: https://192.168.1.1 (its own address). Your own Network application: https://192.168.1.10:8443."
+    },
+    {
+      "key": "api_key",
+      "label": "API key",
+      "type": "password",
+      "help": "Recommended when your controller has it: in UniFi Network, Settings → Control Plane → Integrations → Create API key. Leave empty to log in with a username instead."
+    },
+    {
+      "key": "username",
+      "label": "Username",
+      "type": "text",
+      "default": "",
+      "help": "Without an API key: a local account (not your ui.com login, and without two-step verification). The role View only is enough to read; the buttons need Site admin."
+    },
+    {
+      "key": "password",
+      "label": "Password",
+      "type": "password"
+    },
+    {
+      "key": "site",
+      "label": "Site",
+      "type": "text",
+      "default": "default",
+      "help": "The site's short name, as in the address of the controller's page (…/site/default/…). Usually default."
+    },
+    {
+      "key": "verify_tls",
+      "label": "Check the HTTPS certificate",
+      "type": "bool",
+      "default": false,
+      "help": "UniFi uses its own certificate, so this is usually off."
+    },
+    {
+      "key": "interval_s",
+      "label": "Read every (seconds)",
+      "type": "number",
+      "default": 30
+    }
+  ],
+  "actions": [
+    {
+      "id": "refresh",
+      "label": "Read now",
+      "help": "Reads the access points and devices from the controller right away."
+    },
+    {
+      "id": "locate",
+      "label": "Blink its light",
+      "panel_only": true
+    },
+    {
+      "id": "restart",
+      "label": "Restart",
+      "panel_only": true
+    },
+    {
+      "id": "kick",
+      "label": "Reconnect",
+      "panel_only": true
+    },
+    {
+      "id": "block",
+      "label": "Block",
+      "panel_only": true
+    },
+    {
+      "id": "unblock",
+      "label": "Unblock",
+      "panel_only": true
+    }
+  ],
+  "notifications": [
+    {
+      "id": "unifi_offline",
+      "group": "UniFi",
+      "label": "UniFi access point stops or starts responding",
+      "desc": "The controller lost contact with an access point (or another UniFi device), or has it back.",
+      "match": "^UniFi .+ (?:stopped responding|responds again)$",
+      "default": true
+    },
+    {
+      "id": "unifi_firmware",
+      "group": "UniFi",
+      "label": "UniFi firmware update",
+      "desc": "An access point has a new firmware version waiting in the controller.",
+      "match": "^UniFi .+ has a firmware update$",
+      "default": false
+    }
+  ]
+}
