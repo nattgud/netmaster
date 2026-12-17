@@ -2885,10 +2885,19 @@ const mpActMsg = {};  // "module/action" → {html, cls, t}: a button's answer, 
 const mpOpen = {};    // "module/section" or "module/row key" → open, kept while the panel updates
 const mpFilter = {};  // "module/section" → {q, bad}
 const mpChoice = {};  // "module/action" → the value picked in its list, kept while the panel updates
-function mpActs(mid, acts) {
-  return `<span class="mp-acts">${(acts || []).map((a) => `<span class="mp-act" data-mp-act="${esc(mid)}" data-act-id="${esc(a.id)}" data-act-val="${esc(a.value ?? '')}">
+// Icons a module may name for an action ("icon"); in a table row the button is then only the icon, its label on hover.
+const MP_ICONS = {
+  check: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+  remove: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
+};
+const mpIcon = (n) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MP_ICONS[n]}</svg>`;
+function mpActs(mid, acts, compact = false) {
+  return `<span class="mp-acts">${(acts || []).map((a) => {
+    const ico = MP_ICONS[a.icon] ? mpIcon(a.icon) : '', only = compact && ico;
+    return `<span class="mp-act" data-mp-act="${esc(mid)}" data-act-id="${esc(a.id)}" data-act-val="${esc(a.value ?? '')}">
     ${a.options?.length ? `<select aria-label="${esc(a.label)}">${a.options.map((o) => `<option value="${esc(o.value)}"${mpChoice[`${mid}/${a.id}`] === String(o.value) ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>` : ''}
-    <button type="button" class="${a.style === 'primary' ? 'primary' : 'ghost'} small${a.style === 'danger' ? ' danger-text' : ''}">${esc(a.label)}</button>${mpMsgHtml(mid, a.id, a.value)}</span>`).join('')}</span>`;
+    <button type="button" class="${a.style === 'primary' ? 'primary' : 'ghost'} small${a.style === 'danger' ? ' danger-text' : ''}${only ? ' mp-ibtn' : ''}"${only ? ` title="${esc(a.label)}" aria-label="${esc(a.label)}"` : ''}>${ico}${only ? '' : `${ico ? ' ' : ''}${esc(a.label)}`}</button>${mpMsgHtml(mid, a.id, a.value)}</span>`;
+  }).join('')}</span>`;
 }
 function mpMsgHtml(mid, id, val) {  // per button: the same action on two rows (Remove) has its own answer
   const m = mpActMsg[`${mid}/${id}/${val ?? ''}`];
@@ -2907,21 +2916,126 @@ function mpRows(mid, rows) {
   }).join('')}</tbody></table></div>`;
 }
 // A section with "columns" shows its rows as a table: one column per row "cells" entry, a cell is text or
-// {text, state, sub}. On a phone each row becomes a small card with the column names in front.
+// {text, state, sub, dot, tip}: "dot" draws a coloured dot, "tip" is the longer text shown on hover or a tap.
+// Columns with "default": false start hidden; "Columns" lets the user pick (kept in this browser).
+// A click on a row's name opens its details: every column's value and the row's "detail" text.
+// On a phone each row becomes a small card with the column names in front.
+const mpParts = (v) => String(v ?? '').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ');
 const mpCell = (c) => {
   if (c == null || c === '') return '<span class="muted">–</span>';
   const o = typeof c === 'object' ? c : { text: String(c) };
-  return `<span class="${o.state ? `st-${esc(o.state)}` : ''}">${String(o.text || '').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span>${o.sub ? `<span class="muted small mp-cell-sub">${String(o.sub).split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span>` : ''}`;
+  const main = `${o.dot != null ? `<span class="dot ${esc(o.dot)}"></span>` : ''}<span class="${o.state ? `st-${esc(o.state)}` : ''}">${mpParts(o.text)}</span>${o.sub ? `<span class="muted small mp-cell-sub">${mpParts(o.sub)}</span>` : ''}`;
+  return o.tip ? `<span class="mp-tipped" tabindex="0">${main}<span class="mp-tip" role="tooltip">${mpParts(o.tip)}</span></span>` : main;
 };
+// The columns, the user's choice and order kept in this browser, like the network device list.
+const mpColKey = (mid, s) => `nm-mpcols:${mid}/${s.id}`;
+function mpColState(key, all) {
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem(key) || '[]'); } catch { /* storage blocked */ }
+  const byId = new Map(all.map((c) => [c.id, c]));
+  const cols = (Array.isArray(saved) ? saved : []).filter((x) => byId.has(x.id)).map((x) => ({ ...byId.get(x.id), on: !!x.on }));
+  all.forEach((c, i) => { if (!cols.some((x) => x.id === c.id)) cols.splice(Math.min(i, cols.length), 0, { ...c, on: c.default !== false }); });
+  return cols;
+}
+const mpTables = {};  // "module/section" → its columns, for the Columns panel
+const mpRowData = {}; // "module/row key" → {mid, cols, row}: what the details sheet shows
+function mpColPanel(cols) {
+  return `<div class="small muted">Choose which columns to show, and their order.</div><ul>${cols.map((c, i) => `<li data-col="${esc(c.id)}">
+      <label><input type="checkbox" ${c.on ? 'checked' : ''}> ${esc(c.label)}</label>
+      <span><button type="button" class="ghost small" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button><button type="button" class="ghost small" data-move="1" ${i === cols.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button></span></li>`).join('')}</ul>
+    <button type="button" class="link small" data-reset>Reset to default</button>`;
+}
 function mpTable(mid, s) {
-  const cols = s.columns;
-  return `<div class="table-wrap"><table class="mp-table mp-cols"><thead><tr><th>${esc(s.name_label || 'Name')}</th>${cols.map((c) => `<th>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${s.rows.map((r) => {
+  const tk = `${mid}/${s.id}`, key = mpColKey(mid, s);
+  mpTables[tk] = { key, all: s.columns };
+  const all = mpColState(key, s.columns), cols = all.filter((c) => c.on), pk = `${tk}/cols`, acts = s.rows.some((r) => r.actions?.length);
+  return `<div class="dev-cols mp-colpanel" data-mp-colpanel="${esc(tk)}"${mpOpen[pk] ? '' : ' hidden'}>${mpColPanel(all)}</div>
+  <div class="table-wrap"><table class="mp-table mp-cols"><thead><tr><th>${esc(s.name_label || 'Name')}</th>${cols.map((c) => `<th>${esc(c.label)}</th>`).join('')}${acts ? '<th></th>' : ''}</tr></thead><tbody>${s.rows.map((r) => {
     const k = `${mid}/${r.key || r.label}`;
-    return `<tr class="${esc(r.state || '')}" data-q="${esc(`${r.label} ${r.value || ''}`.toLowerCase())}">
-      <td class="mp-name"><span class="dot"></span><b>${esc(r.label)}</b>${r.actions?.length ? `<div class="mp-tacts">${mpActs(mid, r.actions)}</div>` : ''}${r.detail ? `<details class="mp-raw" data-mp-open="${esc(k)}"${mpOpen[k] ? ' open' : ''}><summary class="small">Details</summary><pre>${esc(r.detail)}</pre></details>` : ''}</td>
-      ${cols.map((c) => `<td class="mp-lcell${r.cells?.[c.id] == null || r.cells[c.id] === '' ? ' mp-empty' : ''}"><span class="mp-lbl">${esc(c.label)}</span><span>${mpCell(r.cells?.[c.id])}</span></td>`).join('')}</tr>`;
+    mpRowData[k] = { mid, cols: s.columns, row: r };
+    return `<tr class="${esc(r.state || '')} mp-click" data-mp-row="${esc(k)}" tabindex="0" data-q="${esc(`${r.label} ${r.value || ''}`.toLowerCase())}">
+      <td class="mp-name"><b title="${esc(r.label)}">${esc(r.label)}</b></td>
+      ${cols.map((c) => `<td class="mp-lcell mp-c-${esc(c.id)}${r.cells?.[c.id] == null || r.cells[c.id] === '' ? ' mp-empty' : ''}"><span class="mp-lbl">${esc(c.label)}</span><span>${mpCell(r.cells?.[c.id])}</span></td>`).join('')}
+      ${acts ? `<td class="mp-rowacts">${r.actions?.length ? mpActs(mid, r.actions, true) : ''}</td>` : ''}</tr>`;
   }).join('')}</tbody></table></div>`;
 }
+const mpColsBtn = (mid, s) => `<button type="button" class="ghost small" data-mp-colbtn="${esc(`${mid}/${s.id}`)}" aria-expanded="${!!mpOpen[`${mid}/${s.id}/cols`]}">Columns</button>`;
+const mpSaveCols = (t, cols) => { try { localStorage.setItem(t.key, JSON.stringify(cols.map((c) => ({ id: c.id, on: c.on })))); } catch { /* storage blocked */ } };
+document.addEventListener('click', (e) => {
+  const cb = e.target.closest('[data-mp-colbtn]');
+  if (cb) {
+    const tk = cb.dataset.mpColbtn, open = !mpOpen[`${tk}/cols`];
+    mpOpen[`${tk}/cols`] = open;
+    cb.setAttribute('aria-expanded', String(open));
+    const p = $(`[data-mp-colpanel="${CSS.escape(tk)}"]`);
+    if (p) p.hidden = !open;
+    return;
+  }
+  const p = e.target.closest('[data-mp-colpanel]');
+  if (p && (e.target.closest('[data-reset]') || e.target.closest('[data-move]'))) {
+    const t = mpTables[p.dataset.mpColpanel];
+    if (e.target.closest('[data-reset]')) { try { localStorage.removeItem(t.key); } catch { /* storage blocked */ } } else {
+      const cols = mpColState(t.key, t.all), li = e.target.closest('[data-col]');
+      const i = cols.findIndex((c) => c.id === li.dataset.col), j = i + Number(e.target.closest('[data-move]').dataset.move);
+      [cols[i], cols[j]] = [cols[j], cols[i]];
+      mpSaveCols(t, cols);
+    }
+    refreshModPanel(p.dataset.mpColpanel.split('/')[0]);
+    return;
+  }
+  // a click on a row (not on its buttons) opens its details, like a network device
+  const tr = e.target.closest('tr[data-mp-row]');
+  if (tr && !e.target.closest('button, a, input, select, .mp-act')) mpOpenSheet(tr.dataset.mpRow);
+});
+document.addEventListener('keydown', (e) => {
+  const tr = e.target.closest?.('tr[data-mp-row]');
+  if (tr && e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); mpOpenSheet(tr.dataset.mpRow); }
+  if (e.key === 'Escape' && state.mpSheet) mpCloseSheet();
+});
+document.addEventListener('change', (e) => {
+  const p = e.target.closest?.('[data-mp-colpanel]');
+  if (!p || e.target.type !== 'checkbox') return;
+  const t = mpTables[p.dataset.mpColpanel], cols = mpColState(t.key, t.all);
+  cols.find((c) => c.id === e.target.closest('[data-col]').dataset.col).on = e.target.checked;
+  mpSaveCols(t, cols);
+  refreshModPanel(p.dataset.mpColpanel.split('/')[0]);
+});
+// The details sheet of a module row: every column, the row's buttons and its raw "detail" text.
+// It is drawn again whenever the module's panel updates, so it stays live.
+function mpOpenSheet(k) {
+  if (!mpRowData[k]) return;
+  const was = state.mpSheet;
+  state.mpSheet = k;
+  $('#mp-sheet').hidden = false;
+  document.body.classList.add('sheet-open');
+  if (!was) { try { history.pushState({ mp: 1 }, ''); } catch { /* not allowed in this frame */ } }
+  mpRenderSheet();
+  $('#mp-sheet .sheet-box').scrollTop = 0;
+  $('#mp-sheet .sheet-box').focus();
+}
+function mpCloseSheet(fromBack = false) {
+  if (!state.mpSheet) return;
+  state.mpSheet = null;
+  $('#mp-sheet').hidden = true;
+  document.body.classList.remove('sheet-open');
+  if (!fromBack && history.state?.mp) history.back();
+}
+function mpRenderSheet() {
+  if (!state.mpSheet) return;
+  const x = mpRowData[state.mpSheet];
+  if (!x) { mpCloseSheet(); return; }
+  const r = x.row, facts = x.cols.map((c) => [c.label, r.cells?.[c.id]]).filter(([, v]) => v != null && v !== '');
+  const plain = (v) => (typeof v === 'object' && v.tip ? { ...v, text: `${v.text} · ${v.tip}`, tip: null } : v);  // the word and its story
+  $('#mp-sheet-body').innerHTML = `<div class="sheet-head"><div><h2 id="mp-sheet-name"><span class="mp-sdot ${esc(r.state || '')}"></span>${esc(r.label)}</h2></div>
+      <button type="button" class="ghost sheet-x" data-mp-close aria-label="Close">✕</button></div>
+    ${r.actions?.length ? `<div class="mp-sheet-acts">${mpActs(x.mid, r.actions)}</div>` : ''}
+    <dl class="mp-facts">${facts.map(([l, v]) => `<dt>${esc(l)}</dt><dd>${mpCell(plain(v))}</dd>`).join('')}</dl>
+    ${r.detail ? `<h3 class="sub-h">Details</h3><pre class="mp-sheet-raw">${esc(r.detail)}</pre>` : ''}`;
+}
+window.addEventListener('popstate', () => { if (!history.state?.mp) mpCloseSheet(true); });
+document.addEventListener('click', (e) => {
+  if (state.mpSheet && (e.target.id === 'mp-sheet' || e.target.closest('[data-mp-close]'))) mpCloseSheet();
+});
 // A section with "timeline": a table with the time, who and what happened, newest first; a row with
 // "detail" opens on a click to show it (ZHA's original text).
 function mpTimeline(mid, rows) {
@@ -2941,7 +3055,7 @@ function mpSection(mid, s) {
     ${s.countdown ? mpCount(s.countdown) : ''}${s.actions?.length ? mpActs(mid, s.actions) : ''}
     ${s.note ? `<div class="muted small">${esc(s.note)}</div>` : ''}
     ${s.filter && s.rows?.length ? `<div class="mp-filter" data-mp-filter="${esc(k)}"><input type="search" placeholder="Filter" value="${esc(f.q || '')}">
-      <label class="small"><input type="checkbox"${f.bad ? ' checked' : ''}> Only problems</label></div>` : ''}
+      <label class="small"><input type="checkbox"${f.bad ? ' checked' : ''}> Only problems</label>${s.columns?.length ? mpColsBtn(mid, s) : ''}</div>` : ''}
     ${s.rows?.length ? (s.columns?.length ? mpTable(mid, s) : s.timeline ? mpTimeline(mid, s.rows) : mpRows(mid, s.rows)) : ''}</div></details>`;
 }
 function mpApplyFilter(el) {
@@ -2965,7 +3079,7 @@ document.addEventListener('toggle', (e) => {
   if (d && e.target === d) mpOpen[d.dataset.mpOpen] = d.open;
 }, true);
 document.addEventListener('change', (e) => {
-  const box = e.target.closest?.('.mod-panel .mp-act');
+  const box = e.target.closest?.('.mod-panel .mp-act, #mp-sheet .mp-act');
   if (box && e.target.tagName === 'SELECT') mpChoice[`${box.dataset.mpAct}/${box.dataset.actId}`] = e.target.value;
 });
 document.addEventListener('input', (e) => {
@@ -2975,7 +3089,7 @@ document.addEventListener('input', (e) => {
   mpApplyFilter(fb.closest('.mod-panel'));
 });
 document.addEventListener('click', async (e) => {
-  const b = e.target.closest('.mod-panel .mp-act button');
+  const b = e.target.closest('.mod-panel .mp-act button, #mp-sheet .mp-act button');
   if (!b) return;
   const box = b.closest('.mp-act'), msg = box.querySelector('[data-act-msg]'), mid = box.dataset.mpAct;
   b.disabled = true;
@@ -3155,6 +3269,7 @@ function renderModPanels(mods) {
         el.innerHTML = mpPanelHtml(m.id, m.name, p);
         mpApplyFilter(el);
       }
+      mpRenderSheet();  // an open details sheet follows the new data
       for (const el of $$(`.mod-panels > [data-mp="${CSS.escape(m.id)}"]`)) if (!keep.has(el.dataset.mpKey)) el.remove();
       mpShowBoxes();
       mpTick();

@@ -72,6 +72,11 @@ NetMaster 0.2.18+: {"panels": [panel, ...]} shows several boxes. Each has an "id
 NetMaster 0.2.23+: a section with "columns": [{"id", "label"}] shows its rows as a table (a card per row on a
 phone). Each row then adds "cells": {column id: text or {"text", "state", "sub"}}; "name_label" heads the name
 column. Keep "value" too: older NetMaster versions and the filter use it.
+NetMaster 0.2.24+: a column with "default": false starts hidden; the user picks columns and their order
+under Columns. A cell may add "dot" (a state: a coloured dot) and "tip" (the longer text, shown on hover).
+A click on a row opens its details: every column, the row's actions and its "detail" text.
+A section with "timeline": true shows rows with "time" and "text" as a table, newest first; a row's
+"detail" opens on a click.
 
 Raise Busy when the device refuses because someone else is logged in. NetMaster then waits and
 never forces its way in (it must never log the user out of their router's web page).

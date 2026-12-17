@@ -412,3 +412,20 @@ mains power	nätström	市电供电	बिजली से	red eléctrica	كهر
 the check got no answer	kontrollen fick inget svar	检查未得到回应	जाँच का कोई जवाब नहीं मिला	la comprobación no obtuvo respuesta	لم يأتِ رد على الفحص	la vérification n'a pas eu de réponse
 ZHA's warnings and errors in plain words, newest first. Click a line for ZHA's original text.	ZHA:s varningar och fel i klartext, senaste först. Klicka på en rad för ZHA:s originaltext.	ZHA 的警告和错误，用通俗语言表述，最新的在前。点击一行查看 ZHA 的原文。	ZHA की चेतावनियाँ और त्रुटियाँ सरल शब्दों में, सबसे नई पहले। ZHA का मूल पाठ देखने के लिए किसी पंक्ति पर क्लिक करें।	Avisos y errores de ZHA en palabras sencillas, los más recientes primero. Haz clic en una línea para ver el texto original de ZHA.	تحذيرات ZHA وأخطاؤه بكلمات بسيطة، الأحدث أولاً. انقر على سطر لرؤية نص ZHA الأصلي.	Avertissements et erreurs de ZHA en clair, les plus récents d'abord. Cliquez sur une ligne pour le texte original de ZHA.
 ZHA's detailed log in plain words, newest first, while a device is added, checked or pinged. Click a line for ZHA's original text.	ZHA:s detaljerade logg i klartext, senaste först, medan en enhet läggs till, kontrolleras eller pingas. Klicka på en rad för ZHA:s originaltext.	ZHA 的详细日志，用通俗语言表述，最新的在前，在添加、检查或 ping 设备时显示。点击一行查看 ZHA 的原文。	ZHA का विस्तृत लॉग सरल शब्दों में, सबसे नया पहले, जब कोई डिवाइस जोड़ा, जाँचा या पिंग किया जाता है। ZHA का मूल पाठ देखने के लिए किसी पंक्ति पर क्लिक करें।	El registro detallado de ZHA en palabras sencillas, lo más reciente primero, mientras se añade, comprueba o hace ping a un dispositivo. Haz clic en una línea para ver el texto original de ZHA.	سجل ZHA المفصل بكلمات بسيطة، الأحدث أولاً، أثناء إضافة جهاز أو فحصه أو اختبار اتصاله. انقر على سطر لرؤية نص ZHA الأصلي.	Le journal détaillé de ZHA en clair, le plus récent d'abord, pendant l'ajout, la vérification ou le ping d'un appareil. Cliquez sur une ligne pour le texte original de ZHA.
+Last contact	Senast kontakt	最后联系	आख़िरी संपर्क	Último contacto	آخر اتصال	Dernier contact
+okay	okej	一般	ठीक	regular	مقبولة	correct
+none	ingen	无	कोई नहीं	ninguna	لا توجد	aucun
+OK	OK	正常	ठीक	OK	سليم	OK
+needs a look	behöver ses över	需要检查	देखना ज़रूरी	revisar	يحتاج إلى فحص	à vérifier
+not working	fungerar inte	无法工作	काम नहीं कर रहा	no funciona	لا يعمل	ne fonctionne pas
+not in use	används inte	未使用	उपयोग में नहीं	sin uso	غير مستخدم	inutilisé
+Maker	Tillverkare	制造商	निर्माता	Fabricante	الصانع	Fabricant
+Power source	Strömkälla	电源	बिजली स्रोत	Alimentación	مصدر الطاقة	Alimentation
+LQI	LQI	LQI	LQI	LQI	LQI	LQI
+RSSI	RSSI	RSSI	RSSI	RSSI	RSSI	RSSI
+Neighbours	Grannar	邻居	पड़ोसी	Vecinos	الجيران	Voisins
+IEEE address	IEEE-adress	IEEE 地址	IEEE पता	Dirección IEEE	عنوان IEEE	Adresse IEEE
+Network address	Nätverksadress	网络地址	नेटवर्क पता	Dirección de red	عنوان الشبكة	Adresse réseau
+Quirk	Quirk	Quirk	Quirk	Quirk	Quirk	Quirk
+not responding, so no signal	svarar inte, så ingen signal	没有响应，因此没有信号	जवाब नहीं दे रहा, इसलिए कोई सिग्नल नहीं	no responde, así que no hay señal	لا يستجيب، لذا لا توجد إشارة	ne répond pas, donc pas de signal
+battery	batteri	电池	बैटरी	batería	بطارية	batterie

@@ -661,9 +661,37 @@ def _t(ts: float | None, secs: bool = False) -> str:
 
 
 ROLE = {"Coordinator": "coordinator", "Router": "router", "EndDevice": "end device"}
-SIGNAL_WORD = {"up": "good", "degraded": "fair", "down": "weak"}
-DEVICE_COLUMNS = [{"id": "status", "label": "Status"}, {"id": "type", "label": "Type"}, {"id": "battery", "label": "Battery"},
-                  {"id": "signal", "label": "Signal"}, {"id": "heard", "label": "Last heard"}, {"id": "via", "label": "Connected via"}]
+SIGNAL_WORD = {"up": "good", "degraded": "okay", "down": "weak"}
+STATUS_WORD = {"up": "OK", "degraded": "needs a look", "down": "not working", "": "not in use"}
+# The device table: the first ones are shown unless the user picks others under Columns (as for network devices).
+DEVICE_COLUMNS = [{"id": "status", "label": "Status"}, {"id": "type", "label": "Type"}, {"id": "model", "label": "Model"},
+                  {"id": "battery", "label": "Battery"}, {"id": "signal", "label": "Signal"},
+                  {"id": "heard", "label": "Last contact"}, {"id": "via", "label": "Connected via"},
+                  {"id": "maker", "label": "Maker", "default": False}, {"id": "power", "label": "Power source", "default": False},
+                  {"id": "lqi", "label": "LQI", "default": False}, {"id": "rssi", "label": "RSSI", "default": False},
+                  {"id": "neighbors", "label": "Neighbours", "default": False},
+                  {"id": "entities", "label": "Entities", "default": False},
+                  {"id": "ieee", "label": "IEEE address", "default": False},
+                  {"id": "nwk", "label": "Network address", "default": False},
+                  {"id": "quirk", "label": "Quirk", "default": False}]
+
+
+def _nwk(v) -> str:
+    try:
+        return f"0x{int(v):04X}"
+    except (TypeError, ValueError):
+        return str(v or "")
+
+
+def info_cells(d: dict) -> dict:
+    """The columns that show ZHA's own facts about a device (hidden until the user picks them)."""
+    pw = d.get("power") or ""
+    pw = "mains power" if "Mains" in pw else "battery" if "Battery" in pw else pw  # ZHA's words, in the user's language
+    return {"model": d.get("model") or "", "maker": d.get("manuf") or "", "power": pw,
+            "lqi": "" if d.get("lqi") is None else str(d["lqi"]), "rssi": "" if d.get("rssi") is None else f"{d['rssi']} dBm",
+            "neighbors": "" if not d.get("neighbors") else str(d["neighbors"]),
+            "entities": str(len(d.get("entities") or [])) if d.get("entities") else "",
+            "ieee": d.get("ieee") or "", "nwk": _nwk(d.get("nwk")), "quirk": d.get("quirk") or ""}
 
 
 _AAO = str.maketrans({"å": "{", "ä": "|", "æ": "|", "ö": "}", "ø": "}"})  # the three characters after z
@@ -842,8 +870,8 @@ def device_rows(z) -> tuple[list[dict], int]:
             days = round((now - d["seen"]) / 86400) if d["seen"] else None
             rows.append({"label": d["name"], "state": "", "key": f"dev-{d['ieee']}", "detail": _raw(d),
                          "actions": [rm_action(z, d["ieee"])],
-                         "cells": {"status": {"text": "probably no longer in use"}, "type": ROLE.get(d["type"], "device"),
-                                   "battery": "", "signal": "",
+                         "cells": {**info_cells(d), "status": {"text": STATUS_WORD[""], "dot": "", "tip": "probably no longer in use"},
+                                   "type": ROLE.get(d["type"], "device"), "battery": "", "signal": "",
                                    "heard": {"text": f"not heard for {days} days" if days else "never heard", "state": "down"},
                                    "via": ""},
                          "value": " · ".join([f"not heard for {days} days" if days else "never heard",
@@ -901,16 +929,18 @@ def device_rows(z) -> tuple[list[dict], int]:
             parts += chk
             notes += chk
         par = z.devices.get(d.get("parent") or "")
-        cells = {"status": {"text": " · ".join(problems) or ("the check got no answer" if state != "up" else "works"), "state": state,
-                            "sub": " · ".join(notes)},
+        # the status column is a coloured dot and a word; the whole story shows on hover and in the details
+        cells = {**info_cells(d), "status": {"text": STATUS_WORD[state], "dot": state, "state": state,
+                                             "tip": " · ".join(problems + notes) or ("the check got no answer" if state != "up" else "works")},
                  "type": ROLE.get(d["type"], d["type"].lower() or "device"),
                  "battery": {"text": f"{b} %", "state": "down" if b < 10 else "degraded" if b < 20 else ""} if b is not None
                             else "mains power" if not batt_dev and d["power"] else "",
-                 "signal": {"text": SIGNAL_WORD.get(sig, ""), "state": sig if sig != "up" else "", "sub": signal_text(d)} if sig else "",
+                 "signal": {"text": "none", "state": "down", "tip": "not responding, so no signal"} if not d["available"] else
+                           {"text": SIGNAL_WORD.get(sig, ""), "state": sig if sig != "up" else "", "tip": signal_text(d)} if sig else "",
                  "heard": {"text": _t(d["seen"]), "state": "degraded" if "quiet for a long time" in problems else ""},
                  "via": ("the stick" if par["coordinator"] else par["name"]) if par else ""}
         rows.append({"label": d["name"], "value": " · ".join(parts), "state": state, "key": f"dev-{d['ieee']}", "cells": cells,
-                     "detail": _raw(d), "actions": [{"id": "reconfigure", "label": "Check configuration", "value": d["ieee"]},
+                     "detail": _raw(d), "actions": [{"id": "reconfigure", "label": "Check configuration", "value": d["ieee"], "icon": "check"},
                                                     rm_action(z, d["ieee"])],
                      "_o": ({"down": 0, "degraded": 1}.get(state, 2), name_key(d["name"]))})
     rows.sort(key=lambda r: r.pop("_o"))
@@ -1227,8 +1257,8 @@ RM_WAIT = 20  # seconds to press Confirm removal
 def rm_action(z, what: str) -> dict:
     p = z.rm_pending
     if p and p["what"] == what and time.time() - p["t"] <= RM_WAIT:
-        return {"id": "remove", "label": "Confirm removal", "value": what, "style": "danger"}
-    return {"id": "remove", "label": "Remove all" if what == "gone" else "Remove", "value": what}
+        return {"id": "remove", "label": "Confirm removal", "value": what, "style": "danger", "icon": "remove"}
+    return {"id": "remove", "label": "Remove all" if what == "gone" else "Remove", "value": what, "icon": "remove"}
 
 
 def pair_options(z) -> list[dict]:
