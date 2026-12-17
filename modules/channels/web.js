@@ -5,7 +5,10 @@
 const ICONS = {
   check: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
   remove: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>',
+  close: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
+// a step: done, now, failed, needs a look, or still to come
+const STEP_MARK = { done: '✓', fail: '!', warn: '!' };
 
 export default function setup(nm) {
   const { esc, parts } = nm;
@@ -105,5 +108,45 @@ export default function setup(nm) {
     }).join('')}</tbody></table></div>`;
   }
 
-  return { views: { devices: table, timeline } };
+  // Adding a device: the whole way as numbered steps (where we are now), what to do, then one line per device
+  // that joined; a line opens for its steps, the checks and what to do next.
+  const stepsHtml = (steps, cur) => `<ol class="zb-steps">${steps.map((x, i) => `<li class="zb-step ${esc(x.st)}"${i === cur ? ' aria-current="step"' : ''}>
+      <span class="zb-num">${STEP_MARK[x.st] || i + 1}</span><span class="zb-lbl">${esc(x.label)}</span></li>`).join('')}</ol>`;
+  const mini = (steps) => `<span class="zb-mini" aria-hidden="true">${steps.map((x) => `<i class="${esc(x.st)}" title="${esc(x.label)}"></i>`).join('')}</span>`;
+  const status = (c) => `${c.status_label ? `<span>${esc(c.status_label)}</span>: ` : ''}${parts(c.status)}`;
+  function card(c) {
+    return `<li class="zb-card ${esc(c.state || '')}"><details ${nm.openAttr(`join/${c.key}`)}>
+      <summary><span class="zb-dot ${esc(c.state || '')}"></span><b class="zb-cname" title="${esc(c.name)}">${esc(c.name)}</b>${mini(c.steps)}
+        <span class="zb-cstat${c.state === 'down' ? ' st-down' : ''}">${status(c)}</span><span class="zb-time">${esc(c.time)}</span><span class="zb-more" aria-hidden="true">›</span></summary>
+      <div class="zb-cbody">
+        <div class="small muted">${parts(c.kind)}</div>
+        ${stepsHtml(c.steps, c.steps.findIndex((x) => x.st !== 'done'))}
+        <div class="zb-times small muted">${c.steps.filter((x) => x.time).map((x) => `<span><span>${esc(x.label)}</span> ${esc(x.time)}</span>`).join(' · ')}</div>
+        ${c.rows?.length ? `<table class="mp-table zb-checks"><tbody>${c.rows.map((r) => `<tr class="${esc(r.state || '')}">
+          <th><span class="zb-dot ${esc(r.state || '')}"></span>${esc(r.label)}</th>
+          <td>${parts(r.value)}${r.actions?.length ? ` ${nm.acts(r.actions, { icons: ICONS })}` : ''}
+          ${r.detail ? `<details class="zb-det"><summary class="small">Details</summary><pre>${esc(r.detail)}</pre></details>` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
+        <details class="zb-det"><summary class="small">Details</summary><pre>${esc(c.detail)}</pre></details>
+      </div></details>
+      <span class="zb-cacts">${nm.acts(c.actions, { compact: true, icons: ICONS })}</span></li>`;
+  }
+  // Nothing shows up? Opens by itself once when nothing came; after that it stays as the person left it.
+  let helpAuto = false;
+  function help(h) {
+    if (h.open && !helpAuto) { helpAuto = true; nm.setOpen('pair-help', true); }
+    if (!h.open) helpAuto = false;
+    return `<details class="zb-help" ${nm.openAttr('pair-help')}><summary>${esc(h.title)}</summary>
+      ${h.heard ? `<p class="small"><b>${esc(h.heard)}</b></p>` : ''}<ul>${h.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>`;
+  }
+  function pairing(s) {
+    const f = s.flow;
+    if (!f) return '';
+    return `<div class="zb-flow ${esc(f.state || '')}">${stepsHtml(f.steps, f.at)}
+      <div class="zb-flowmsg">${f.who ? `<b>${esc(f.who)}</b> ` : ''}${f.status ? `<span class="${f.state === 'down' ? 'st-down' : ''}">${status(f)}</span> ` : ''}${f.msg ? `<span>${esc(f.msg)}</span>` : ''}</div>
+      ${f.help ? help(f.help) : ''}</div>
+      ${(s.heard || []).map((h) => `<div class="zb-heard small"><span class="zb-dot ${esc(h.state || '')}"></span><b>${esc(h.label)}</b> ${parts(h.value)}</div>`).join('')}
+      ${s.cards?.length ? `<ul class="zb-cards">${s.cards.map(card).join('')}</ul>` : ''}`;
+  }
+
+  return { views: { devices: table, timeline, pairing } };
 }

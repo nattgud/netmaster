@@ -393,6 +393,16 @@ class Module(ModuleBase):
                 self.busy = {"label": "Starting the scan", "step": 1, "of": 1, "started": time.time(), "seconds": 0}
                 self._changed()
             return "Reading the stick's counters. Takes about half a minute."
+        if action_id == "forget_join":
+            self.z.joins.pop(str(value or "").lower(), None)
+            if not self.z.joins and self.z.pair and not self.z.pair.get("open"):
+                self.z.pair = None
+            self._changed()
+            return "Removed from the list"
+        if action_id == "clear_live":
+            self.z.live.clear()
+            self._changed()
+            return "Cleared"
         if action_id == "clear_pair":
             self.z.joins.clear()
             if self.z.pair and not self.z.pair.get("open"):
@@ -857,6 +867,128 @@ def stuck_rows(z, j) -> list[dict]:
     return rows
 
 
+# Adding a device, step by step. The whole way (what the person does, then what ZHA does) shows as one row of steps;
+# each device that joined is one line with its own steps, opened for the checks and what to do next.
+FLOW = ("Reset the device", "Open for new devices", "Found", "Interview", "Configured", "Checked")
+
+
+def join_card(z, j) -> dict:
+    """One device that joined: its steps, one short status, and (when opened) the checks or what went wrong."""
+    st = j["steps"]
+    name = j["name"] or (f"{j['manuf']} {j['model']}".strip() if j["model"] else j["ieee"])
+    nxt = next((k for k, _ in STEPS if k not in st), "")
+    steps = [{"label": label, "st": "done" if k in st else
+              ("fail" if j["result"] == "stuck" else "now") if k == nxt else "todo",
+              "time": _t(st[k], True) if k in st else ""} for k, label in STEPS]
+    rows, state, status, status_label = [], "", "", ""
+    if j["result"] == "running":
+        status = {"found": "waiting for it to answer…", "interview": "waiting for the interview…",
+                  "configured": "waiting for the configuration…"}.get(nxt, "finishing…")
+        if j.get("now"):
+            status += " · " + j["now"]
+        check = "todo"
+    elif j["result"] == "stuck":
+        rows, state, check = stuck_rows(z, j), "down", "todo"
+        status = {"lost": "pairing ended early", "zha": "pairing ended early"}.get(j["why"]) or \
+            ("stopped before the interview" if "interview" not in st else "stopped before the configuration")
+    else:
+        rows = device_checks(z, j["ieee"], j.get("done"), j.get("battery"))
+        bad = [c for c in rows if c["state"] == "down"] or [c for c in rows if c["state"] == "degraded"]
+        state = bad[0]["state"] if bad else "up"
+        check = ("now" if j["result"] == "checking" else "done") if not bad else "warn" if state == "degraded" else "fail"
+        status = bad[0]["value"] if bad else "checking that it works…" if j["result"] == "checking" else "works"
+        status_label = bad[0]["label"] if bad else ""
+    steps.append({"label": "Checked", "st": check, "time": ""})
+    kind = "removed earlier, now paired again" if j.get("was_removed") else \
+        "the same device: it woke up and joined again after the check that got no answer" if j.get("after_check") else \
+        "already known: it joined again" if j["known"] else "new device"
+    started = min(st.values()) if st else None
+    return {"key": j["ieee"], "name": name, "state": state, "status": status, "status_label": status_label, "kind": kind, "time": _t(started, True),
+            "steps": steps, "rows": rows,
+            "detail": f"ieee: {j['ieee']}\nmodel: {j['model'] or '?'}\nmaker: {j['manuf'] or '?'}\n"
+                      f"ZHA status: {j['status'] or '?'}\nbattery: {'yes' if j['battery'] else 'no' if j['battery'] is False else '?'}",
+            "actions": [{"id": "forget_join", "label": "Remove from this list", "value": j["ieee"], "icon": "close"}]}
+
+
+def pair_flow(z, cards: list[dict]) -> dict:
+    """Where in adding a device we are: the steps, the one that is now, and what to do."""
+    p, now = z.pair, time.time()
+    open_now = bool(p and p.get("open"))
+    st, who, c = ["todo"] * len(FLOW), "", None
+    since = (p or {}).get("start", 0) - 5
+    first = lambda j: min(j["steps"].values() or [now])  # when it joined
+    # the device being added now, else the last one that joined during this pairing
+    this = sorted((j for j in z.joins.values() if first(j) >= since), key=first) if p else []
+    j = next((j for j in reversed(this) if j["result"] == "running"), None) or (this[-1] if this else None)
+    c = next((c for c in cards if j and c["key"] == j["ieee"]), None)
+    state = ""
+    if c:
+        st[0] = st[1] = "done"
+        for i, s in enumerate(c["steps"]):
+            st[2 + i] = s["st"]
+        who = c["name"]
+        if "fail" in st:
+            state, msg = "down", "Open it below to see why and what to do."
+        elif st[-1] == "warn":
+            state, msg = "degraded", "Joined, but needs a look. Open it below for more."
+        elif st[-1] == "done":
+            state, msg = "up", "Added and works." + (" You can add another device now." if open_now else "")
+        elif st[-1] == "now":
+            msg = "Added. Checking that it works…"
+        else:
+            msg = "Press its button every few seconds if it runs on battery." if open_now else ""
+    elif open_now:
+        st[0], st[1], st[2] = "done", "done", "now"
+        msg = ("Waiting for the device. Reset it now if you have not (see its manual, often hold its button until its "
+               "light blinks), and keep it close.")
+        if p.get("knock"):
+            msg = "Something reached the stick: see What ZHA did below."
+        elif now - p["start"] >= 45:
+            msg = "Nothing new has reached ZHA yet. Check that the device is in pairing mode: often its light blinks."
+    elif p and p.get("ended") in ("time", "stopped", "lost", "zha") and now - p["start"] >= 45:
+        st[0], st[1], st[2], state = "done", "done", "fail", "down"
+        msg = {"lost": "Pairing ended early: the connection to Home Assistant closed. Press Add a Zigbee device again.",
+               "zha": "Pairing ended early: ZHA restarted. Press Add a Zigbee device again when ZHA is running."}.get(
+            p["ended"], "No new device reached ZHA. Reset it again, keep it within a metre or two of the stick, choose "
+                        "only through the stick and press Add a Zigbee device. A fresh battery helps if it still does not join.")
+    else:
+        st[0] = "now"
+        msg = ("Reset the device (see its manual, often hold its button until its light blinks), then press Add a Zigbee "
+               "device. Each step shows here as it happens, and the device is checked afterwards.")
+    steps = [{"label": label, "st": s} for label, s in zip(FLOW, st)]
+    # while it waits for a device, and when none came: why it takes a while, and what to try
+    waiting = not c and (open_now or st[2] == "fail")
+    at = next((i for i, s in enumerate(st) if s in ("now", "fail", "warn")), len(st) - 1 if st[-1] == "done" else 0)
+    return {"steps": steps, "msg": msg, "state": state, "at": at, "who": who,
+            "help": pair_help(z, p, open_now and not p.get("knock") and now - p["start"] >= 45 or st[2] == "fail") if waiting else None,
+            # what is wrong, or what it waits for (the step itself says when it is checking or done)
+            "status": c["status"] if c and (state in ("down", "degraded") or st[-1] == "todo") else "",
+            "status_label": c["status_label"] if c and state in ("down", "degraded") else ""}
+
+
+def pair_help(z, p, open_it: bool) -> dict:
+    """What happens before a device shows, and what to try when nothing shows up."""
+    ch = (z.stick or {}).get("channel")
+    via = z.devices.get((p or {}).get("via") or "") or {}
+    knock = bool(p and p.get("knock"))
+    items = [
+        "The stick says nothing until the device has joined. Before that, the device searches for the network channel by "
+        "channel, which often takes 10 to 30 seconds after the reset. Then each step shows here at once.",
+        "Is it in pairing mode? On most temperature sensors: hold the button for about 5 seconds until the light blinks. "
+        "Its manual says exactly how.",
+        "Was it paired with another hub or network before? Reset it first, or it keeps looking for the old one.",
+        "Hold it within a metre or two of the stick, choose only through the stick, and press Add a Zigbee device again." if not
+        via.get("coordinator") else "Hold it within a metre or two of the stick and press Add a Zigbee device again.",
+        "Put in a fresh battery: a weak coin cell often gives up halfway.",
+    ]
+    if ch == 26:
+        items.append("Your Zigbee network uses channel 26, which some devices cannot use. If no device of that kind joins, "
+                     "move Zigbee to channel 15, 20 or 25.")
+    return {"title": "Nothing shows up?", "open": open_it, "items": items,
+            "heard": "The stick has heard something during this pairing: see What ZHA did below." if knock else
+                     "The stick has not heard any new device during this pairing." if p else ""}
+
+
 def device_rows(z) -> tuple[list[dict], int]:
     rows, bad = [], 0
     now = time.time()
@@ -988,15 +1120,18 @@ def zha_panels(z) -> list[dict]:
     open_now = bool(p and p.get("open"))
     joins = pair_summary_rows(z) + [r for j in reversed(list(z.joins.values())) for r in join_rows(z, j)]
     acts = [{"id": "stop_pair", "label": "Stop", "style": "danger"}] if open_now else \
-        [{"id": "pair", "label": "Add a Zigbee device", "style": "primary", "options": pair_options(z)}] + \
-        ([{"id": "clear_pair", "label": "Clear the list"}] if z.joins else [])
-    note = ("Open for new devices. Reset the device now (see its manual). Keep a battery device awake by pressing "
-            "its button every few seconds until it says Configured.") if open_now else \
-        ("Reset the device (see its manual), then press Add a Zigbee device. Each step is shown here as it happens, "
-         "and the device is checked afterwards. If a device will not join, choose only through the stick and hold it "
-         "close to the stick.")
-    if p and not open_now and p.get("ended") in ("lost", "zha"):
-        note = "Pairing ended early: " + ("the connection to Home Assistant closed." if p["ended"] == "lost" else "ZHA restarted.")
+        [{"id": "pair", "label": "Add a Zigbee device", "style": "primary", "options": pair_options(z)}]
+    # newest first, in the order they joined (a line does not jump when its device answers)
+    cards = [join_card(z, j) for j in sorted(z.joins.values(), key=lambda j: -min(j["steps"].values() or [time.time()]))]
+    flow = pair_flow(z, cards)
+    heard = [r for r in pair_summary_rows(z) if not r["key"].startswith("pair-none")]
+    # NetMaster before 0.2.25 draws the rows as a list; later ones draw the steps and the cards (web.js)
+    adding = {"id": "adding", "title": "Adding a device", "open": True, "view": "pairing", "rows": joins,
+              "flow": flow, "cards": cards, "heard": heard,
+              "badge": f"step {flow['at'] + 1} of {len(FLOW)} · {FLOW[flow['at']]}" if flow["state"] in ("", "down", "degraded")
+              else _count(len(cards), "1 device", "{} devices"),
+              "actions": [{"id": "clear_pair", "label": "Clear the list", "icon": "close"}] if z.joins else []}
+    note = "If a device will not join, choose only through the stick and hold it close to the stick." if not open_now else ""
     lrows, warn, err = log_rows(z)
     log = {"id": "log", "title": "Zigbee log", "filter": True, "open": False, "rows": lrows, "view": "timeline", "timeline": True,
            "badge": " · ".join(x for x in [_count(err, "1 error", "{} errors") if err else "",
@@ -1011,13 +1146,14 @@ def zha_panels(z) -> list[dict]:
               "state": ""}],
             "badge": ("watching" + (" · " if lv else "")) if active else "" + (_count(len(lv), "1 line", "{} lines") if lv else ""),
             "note": "ZHA's detailed log in plain words, newest first, while a device is added, checked or pinged. "
-                    "Click a line for ZHA's original text."}
+                    "Click a line for ZHA's original text.",
+            "actions": [{"id": "clear_live", "label": "Clear"}] if lv else []}
     if active and lv:
         live["badge"] = "watching · " + _count(len(lv), "1 line", "{} lines")
     tools = {"id": "zigbee", "tab": "tools", "title": "Zigbee (ZHA)",
              "subtitle": " · ".join(x for x in ["open for new devices" if open_now else "", devs] if x),
              "link": {"tab": "devices", "label": "Show Zigbee devices", "panel": "zigbee-devices"},
-             "actions": acts, "note": note, "rows": joins, "sections": [live, log],
+             "actions": acts, "note": note, "sections": [adding, live, log],
              "countdown": {"seconds": max(0, round(p["until"] - time.time())), "label": "Closes in"} if open_now else None}
     # the list starts folded: the summary says what is wrong, open it to see every device
     n_down = sum(r["state"] == "down" for r in rows)
@@ -1298,6 +1434,8 @@ def pair_summary_rows(z) -> list[dict]:
         text = {"unknown": "a device ZHA does not know is sending: often one that was removed but never heard it. "
                            "Reset it (see its manual) and it can join again",
                 "noopen": "could not be opened for new devices: it did not answer. Choose another router or the stick",
+                "denied": "tried to join, but the stick did not let it in: it tried through a router that was not open. "
+                          "Choose through any router, or hold it close to the router you chose",
                 "left": "left the network"}.get(h["kind"], h["kind"])
         rows.append({"label": who, "value": text, "state": "degraded", "key": f"heard-{h['kind']}-{h['ieee']}{h['nwk']}"})
     if p.get("joined"):

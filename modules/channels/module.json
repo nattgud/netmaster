@@ -1,7 +1,7 @@
 {
   "id": "channels",
   "name": "Wi-Fi and Zigbee",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "author": "NetMaster",
   "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. With ZHA in Home Assistant: add Zigbee devices step by step and see what ZHA does with them, check that they really work, remove devices, see every device's signal, battery and last contact, and ZHA's warnings in plain words. Watches the Zigbee stick: whether it answers, what changed, which devices did not follow a stick or channel change, and its own error counters. Never changes a channel.",
   "provides": [],
@@ -91,6 +91,16 @@
     {
       "id": "clear_pair",
       "label": "Clear the list",
+      "panel_only": true
+    },
+    {
+      "id": "forget_join",
+      "label": "Remove from this list",
+      "panel_only": true
+    },
+    {
+      "id": "clear_live",
+      "label": "Clear",
       "panel_only": true
     },
     {

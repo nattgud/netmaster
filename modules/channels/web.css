@@ -52,3 +52,61 @@
   .zb-tl th:nth-child(2), .zb-tl td.zb-who-col { display: none; }
   .zb-tl .zb-who { display: block; }
 }
+
+/* Adding a device: the steps, what to do, one line per device that joined */
+/* width 0 and min-width 100 %: long one-line rows shorten with … instead of widening the box */
+.zb-flow, .zb-cards, .zb-heard { width: 0; min-width: 100%; box-sizing: border-box; }
+.zb-flow { border: 1px solid var(--border); border-radius: 10px; padding: .6rem .7rem; margin: .3rem 0 .6rem; }
+.zb-flow.up { border-color: var(--ok); }
+.zb-flow.degraded { border-color: var(--warn); }
+.zb-flow.down { border-color: var(--bad); }
+.zb-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: .25rem; counter-reset: s; }
+.zb-step { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: .2rem; position: relative; text-align: center; }
+.zb-step + .zb-step::before { content: ""; position: absolute; top: .8rem; right: calc(50% + .95rem); width: calc(100% - 1.9rem + .25rem); height: 2px; background: var(--border); }
+.zb-step.done + .zb-step::before, .zb-step.done + .zb-step.now::before { background: var(--ok); }
+.zb-num { width: 1.6rem; height: 1.6rem; border-radius: 50%; display: grid; place-items: center; font-size: .8rem; font-weight: 600;
+  border: 2px solid var(--border); color: var(--muted); background: var(--bg); }
+.zb-lbl { font-size: .75rem; color: var(--muted); line-height: 1.15; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.zb-step.done .zb-num { background: var(--ok); border-color: var(--ok); color: #fff; }
+.zb-step.now .zb-num { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); animation: zb-pulse 1.6s ease-in-out infinite; }
+.zb-step.now .zb-lbl, .zb-step[aria-current] .zb-lbl { color: var(--text); font-weight: 600; }
+.zb-step.fail .zb-num { background: var(--bad); border-color: var(--bad); color: #fff; }
+.zb-step.warn .zb-num { background: var(--warn); border-color: var(--warn); color: #fff; }
+@keyframes zb-pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 10%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .zb-step.now .zb-num { animation: none; } }
+.zb-flowmsg { margin-top: .55rem; font-size: .9rem; }
+.zb-heard { margin: .2rem 0; }
+.zb-cards { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.zb-card { display: flex; align-items: flex-start; border-bottom: 1px solid var(--border); }
+.zb-card > details { flex: 1 1 auto; min-width: 0; }
+.zb-card summary { display: flex; align-items: center; gap: .5rem; padding: .45rem .2rem; cursor: pointer; list-style: none; white-space: nowrap; min-width: 0; }
+.zb-card summary::-webkit-details-marker { display: none; }
+.zb-card summary:hover { background: var(--hover, rgba(127,127,127,.08)); }
+.zb-cname { flex: 0 1 auto; min-width: 4rem; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+.zb-mini { display: inline-flex; gap: 3px; flex: none; }
+.zb-mini i { width: .55rem; height: .55rem; border-radius: 50%; border: 1.5px solid var(--border); }
+.zb-mini i.done { background: var(--ok); border-color: var(--ok); }
+.zb-mini i.now { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.zb-mini i.fail { background: var(--bad); border-color: var(--bad); }
+.zb-mini i.warn { background: var(--warn); border-color: var(--warn); }
+.zb-cstat { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: .88rem; }
+.zb-card .zb-time { flex: none; color: var(--muted); font-size: .8rem; }
+.zb-card summary .zb-more { flex: none; transition: transform .15s; color: var(--muted); }
+.zb-card details[open] > summary .zb-more { transform: rotate(90deg); }
+.zb-cacts { flex: none; padding: .3rem 0 0 .2rem; }
+.zb-cbody { padding: .2rem .2rem .7rem 1.3rem; display: grid; gap: .5rem; }
+.zb-cbody .zb-steps { max-width: 26rem; }
+.zb-checks th { text-align: left; font-weight: 600; white-space: nowrap; width: 1%; padding-right: .8rem; }
+.zb-checks th .zb-dot { margin-right: .35rem; }
+@media (max-width: 600px) {
+  .zb-lbl { font-size: .68rem; }
+  .zb-num { width: 1.4rem; height: 1.4rem; }
+  .zb-step + .zb-step::before { top: .7rem; }
+  .zb-card .zb-time, .zb-card .zb-cstat { display: none; }
+  .zb-cname { max-width: none; flex: 1 1 auto; }
+  .zb-cbody { padding-left: .3rem; }
+}
+.zb-help { margin-top: .5rem; font-size: .88rem; }
+.zb-help > summary { cursor: pointer; color: var(--accent); }
+.zb-help ul { margin: .4rem 0 0; padding-left: 1.2rem; display: grid; gap: .3rem; }
+.zb-help p { margin: .4rem 0 0; }

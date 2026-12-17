@@ -860,6 +860,8 @@ class Zha:
             return
         msgs = e.get("message") or [""]
         text = " ".join(msgs) if isinstance(msgs, list) else str(msgs)
+        if re.search(r"trustCenterJoinHandler|TCDevInd", text):
+            return self._tc_join(text, name)  # its policy names hold the word "key", but never a key
         if re.search(r"key", text, re.I):
             return
         lvl = str(e.get("level") or "").upper()
@@ -904,6 +906,40 @@ class Zha:
                 self._pair_heard("noopen", ieee)
             elif re.search(r"left the network", text):
                 self._pair_heard("left", ieee)
+        self.changed()
+
+    def _tc_join(self, text: str, logger: str):
+        """The stick's own word that a device is joining, the first thing the stick says (bellows: trustCenterJoinHandler,
+        zigpy-znp: TCDevInd): who it is, through which router, and whether the stick let it in."""
+        if "DEVICE_LEFT" in text:
+            return
+        m = IEEE_RX.search(text)
+        ieee = m.group(0).lower() if m else ""
+        nwks = [int(x, 16) for x in NWK_RX.findall(text)]
+        if not ieee and not nwks:
+            return
+        nwk = nwks[0] if nwks else None
+        parent = nwks[-1] if len(nwks) > 1 else None
+        p_ieee = self.nwk_ieee.get(parent) if parent is not None else None
+        pd = self.devices.get(p_ieee or "") or {}
+        if "DENY" in text:
+            plain, lvl = "the stick did not let it in: the network was not open where it tried to join", "warning"
+            if self.pair:
+                self._pair_heard("denied", ieee, f"0x{nwk:04x}" if nwk is not None else "")
+        elif parent == 0 or pd.get("coordinator"):
+            plain, lvl = "it is joining directly through the stick", "info"
+        elif pd.get("name"):
+            plain, lvl = f"it is joining through {pd['name']}", "info"
+        else:
+            plain, lvl = "it is joining", "info"
+        if "REJOIN" in text and "DENY" not in text:
+            plain = plain.replace("it is joining", "it is joining again", 1)
+        d = self.devices.get(ieee) or {}
+        who = d.get("name") or (f"new device 0x{nwk:04x}" if nwk is not None else "new device")
+        self.live.append({"ts": time.time(), "who": who, "ieee": ieee, "text": plain, "level": lvl,
+                          "raw": redact(f"DEBUG {logger}\n{text}")[:600]})
+        if self.pair:
+            self.pair["knock"] = time.time()  # something reached the stick
         self.changed()
 
     async def watch_log(self, why: str, seconds: int = 120):
