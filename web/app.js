@@ -2883,10 +2883,10 @@ const mpChoice = {};  // "module/action" → the value picked in its list, kept 
 function mpActs(mid, acts) {
   return `<span class="mp-acts">${(acts || []).map((a) => `<span class="mp-act" data-mp-act="${esc(mid)}" data-act-id="${esc(a.id)}" data-act-val="${esc(a.value ?? '')}">
     ${a.options?.length ? `<select aria-label="${esc(a.label)}">${a.options.map((o) => `<option value="${esc(o.value)}"${mpChoice[`${mid}/${a.id}`] === String(o.value) ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>` : ''}
-    <button type="button" class="${a.style === 'primary' ? 'primary' : 'ghost'} small${a.style === 'danger' ? ' danger-text' : ''}">${esc(a.label)}</button>${mpMsgHtml(mid, a.id)}</span>`).join('')}</span>`;
+    <button type="button" class="${a.style === 'primary' ? 'primary' : 'ghost'} small${a.style === 'danger' ? ' danger-text' : ''}">${esc(a.label)}</button>${mpMsgHtml(mid, a.id, a.value)}</span>`).join('')}</span>`;
 }
-function mpMsgHtml(mid, id) {
-  const m = mpActMsg[`${mid}/${id}`];
+function mpMsgHtml(mid, id, val) {  // per button: the same action on two rows (Remove) has its own answer
+  const m = mpActMsg[`${mid}/${id}/${val ?? ''}`];
   return m && Date.now() - m.t < 10000 ? `<span class="${m.cls}" data-act-msg>${m.html}</span>` : '<span class="small" data-act-msg></span>';
 }
 function mpRows(mid, rows) {
@@ -2949,7 +2949,7 @@ document.addEventListener('click', async (e) => {
     const r = await api(`/api/modules/${encodeURIComponent(mid)}/action/${box.dataset.actId}`, 'POST',
       { value: box.querySelector('select')?.value ?? (box.dataset.actVal || null) });
     msg.className = 'small ok-text'; msg.innerHTML = `✓ <span>${esc(r.message)}</span>`;
-    mpActMsg[`${mid}/${box.dataset.actId}`] = { html: msg.innerHTML, cls: msg.className, t: Date.now() };
+    mpActMsg[`${mid}/${box.dataset.actId}/${box.dataset.actVal}`] = { html: msg.innerHTML, cls: msg.className, t: Date.now() };
     b.disabled = false;
     refreshModPanel(mid);  // at once, so the panel shows what started (and its progress)
   } catch (err) { msg.className = 'small danger-text'; msg.textContent = err.message; b.disabled = false; }

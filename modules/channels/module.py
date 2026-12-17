@@ -366,8 +366,15 @@ class Module(ModuleBase):
         if not self.z:
             raise ValueError("The Zigbee tools need Home Assistant: turn them on in the module settings")
         if action_id == "pair":
-            await self.z.start_pairing(254)
+            via = str(value or "").lower()
+            await self.z.start_pairing(254, via)
+            if via:
+                d = self.z.devices.get(via) or {}
+                return ("Zigbee is open for new devices for about 4 minutes, only through the stick" if d.get("coordinator")
+                        else f"Zigbee is open for new devices for about 4 minutes, only through {d.get('name') or via}")
             return "Zigbee is open for new devices for about 4 minutes"
+        if action_id == "remove":
+            return await self.remove(str(value or "").lower())
         if action_id == "stop_pair":
             await self.z.end_pairing()
             return "Zigbee is closed for new devices"
@@ -388,16 +395,53 @@ class Module(ModuleBase):
             return "Reading the stick's counters. Takes about half a minute."
         if action_id == "clear_pair":
             self.z.joins.clear()
+            if self.z.pair and not self.z.pair.get("open"):
+                self.z.pair = None
             self._changed()
             return "Cleared"
         raise ValueError("This module has no such action")
+
+    async def remove(self, what: str) -> str:
+        """Two presses: the first asks, the second (within 20 s) removes. "gone" removes every long-unheard device."""
+        z, now = self.z, time.time()
+        gone = [d for d in z.devices.values() if not d["coordinator"] and z.gone(d)]
+        if what == "gone":
+            if not gone:
+                raise ValueError("No device has been unheard for that long")
+            if len(gone) == 1:
+                what = gone[0]["ieee"]  # one device: name it
+        elif what not in z.devices or z.devices[what]["coordinator"]:
+            raise ValueError("ZHA does not know that device")
+        p = z.rm_pending
+        if not p or p["what"] != what or now - p["t"] > RM_WAIT:
+            z.rm_pending = {"what": what, "t": now}
+            self._changed()
+            asyncio.get_running_loop().call_later(RM_WAIT + 1, self._changed)  # the button turns back by itself
+            if what == "gone":
+                return (f"Press Confirm removal within {RM_WAIT} seconds to remove {len(gone)} devices from ZHA. "
+                        "Their entities in Home Assistant go too.")
+            return (f"Press Confirm removal within {RM_WAIT} seconds to remove {z.devices[what]['name']} from ZHA. "
+                    "Its entities in Home Assistant go too, and automations that use them stop working.")
+        z.rm_pending = None
+        if what == "gone":
+            done = 0
+            for d in gone:
+                try:
+                    await z.remove(d["ieee"])
+                    done += 1
+                except Exception:
+                    pass
+            return _count(done, "1 device was removed from ZHA", "{} devices were removed from ZHA") + \
+                ("" if done == len(gone) else f". {len(gone) - done} could not be removed: try again")
+        name = await z.remove(what)
+        return f"{name} was removed from ZHA. To use it again: reset it, then press Add a Zigbee device."
 
     def action_options(self, action_id: str):
         if action_id == "ping" and self.z:
             return ping_options(self.z)
         if action_id == "reconfigure" and self.z:
             return [{"value": d["ieee"], "label": d["name"]} for d in
-                    sorted(list(self.z.devices.values()), key=lambda d: d["name"].lower()) if not d["coordinator"]]
+                    sorted(list(self.z.devices.values()), key=lambda d: name_key(d["name"])) if not d["coordinator"]]
         return None
 
     # ---------- analysis ----------
@@ -619,6 +663,14 @@ def _t(ts: float | None, secs: bool = False) -> str:
 ROLE = {"Coordinator": "coordinator", "Router": "router", "EndDevice": "end device"}
 
 
+_AAO = str.maketrans({"å": "{", "ä": "|", "æ": "|", "ö": "}", "ø": "}"})  # the three characters after z
+
+
+def name_key(name: str) -> str:
+    """Alphabetical, case ignored, with å ä ö after z as in Swedish (and Finnish, Danish, Norwegian)."""
+    return str(name or "").casefold().translate(_AAO)
+
+
 def _raw(d: dict) -> str:
     keys = ("name", "model", "manuf", "ieee", "nwk", "type", "power", "quirk", "lqi", "rssi", "neighbors")
     return "\n".join(f"{k}: {d.get(k)}" for k in keys if d.get(k) not in (None, ""))
@@ -724,7 +776,9 @@ def join_rows(z, j) -> list[dict]:
         if k in st:
             parts.append(f"{label} {_t(st[k], True)}" if prev is None else f"{label} after {max(0, round(st[k] - prev))} s")
             prev = st[k]
-    if j.get("after_check"):
+    if j.get("was_removed"):
+        parts.append("removed earlier, now paired again")
+    elif j.get("after_check"):
         parts.append("the same device: it woke up and joined again after the check that got no answer")
     elif j["known"]:
         parts.append("already known: it joined again")
@@ -732,6 +786,8 @@ def join_rows(z, j) -> list[dict]:
     if j["result"] == "running":
         nxt = next((k for k, _ in STEPS if k not in st), "")
         parts.append({"interview": "waiting for the interview…", "configured": "waiting for the configuration…"}.get(nxt, "finishing…"))
+        if j.get("now"):
+            parts.append(j["now"])
     rows = [{"label": title, "value": " · ".join(parts), "state": state, "key": f"join-{j['ieee']}",
              "detail": f"ieee: {j['ieee']}\nmodel: {j['model'] or '?'}\nmaker: {j['manuf'] or '?'}\n"
                        f"ZHA status: {j['status'] or '?'}\nbattery: {'yes' if j['battery'] else 'no' if j['battery'] is False else '?'}"}]
@@ -782,9 +838,10 @@ def device_rows(z) -> tuple[list[dict], int]:
         if z.gone(d):
             days = round((now - d["seen"]) / 86400) if d["seen"] else None
             rows.append({"label": d["name"], "state": "", "key": f"dev-{d['ieee']}", "detail": _raw(d),
+                         "actions": [rm_action(z, d["ieee"])],
                          "value": " · ".join([f"not heard for {days} days" if days else "never heard",
                                               "probably no longer in use", ROLE.get(d["type"], "device")]),
-                         "_o": (3, d["name"].lower())})
+                         "_o": (3, name_key(d["name"]))})
             continue
         problems, state = [], "up"
         if d["ieee"] in lost:
@@ -833,8 +890,9 @@ def device_rows(z) -> tuple[list[dict], int]:
             else:
                 parts += ["configuration checked"] + c["value"].split(" · ")
         rows.append({"label": d["name"], "value": " · ".join(parts), "state": state, "key": f"dev-{d['ieee']}",
-                     "detail": _raw(d), "actions": [{"id": "reconfigure", "label": "Check configuration", "value": d["ieee"]}],
-                     "_o": ({"down": 0, "degraded": 1}.get(state, 2), d["name"].lower())})
+                     "detail": _raw(d), "actions": [{"id": "reconfigure", "label": "Check configuration", "value": d["ieee"]},
+                                                    rm_action(z, d["ieee"])],
+                     "_o": ({"down": 0, "degraded": 1}.get(state, 2), name_key(d["name"]))})
     rows.sort(key=lambda r: r.pop("_o"))
     return rows, bad
 
@@ -877,14 +935,15 @@ def zha_panels(z) -> list[dict]:
                 {"id": "zigbee-devices", "tab": "devices", "title": "Zigbee devices", "rows": row}]
     p = z.pair
     open_now = bool(p and p.get("open"))
-    joins = [r for j in reversed(list(z.joins.values())) for r in join_rows(z, j)]
+    joins = pair_summary_rows(z) + [r for j in reversed(list(z.joins.values())) for r in join_rows(z, j)]
     acts = [{"id": "stop_pair", "label": "Stop", "style": "danger"}] if open_now else \
-        [{"id": "pair", "label": "Add a Zigbee device", "style": "primary"}] + \
+        [{"id": "pair", "label": "Add a Zigbee device", "style": "primary", "options": pair_options(z)}] + \
         ([{"id": "clear_pair", "label": "Clear the list"}] if z.joins else [])
     note = ("Open for new devices. Reset the device now (see its manual). Keep a battery device awake by pressing "
             "its button every few seconds until it says Configured.") if open_now else \
         ("Reset the device (see its manual), then press Add a Zigbee device. Each step is shown here as it happens, "
-         "and the device is checked afterwards.")
+         "and the device is checked afterwards. If a device will not join, choose only through the stick and hold it "
+         "close to the stick.")
     if p and not open_now and p.get("ended") in ("lost", "zha"):
         note = "Pairing ended early: " + ("the connection to Home Assistant closed." if p["ended"] == "lost" else "ZHA restarted.")
     lrows, warn, err = log_rows(z)
@@ -894,13 +953,40 @@ def zha_panels(z) -> list[dict]:
            or "nothing in the last 24 hours",
            "note": "ZHA's warnings and errors in plain words, repeats counted together. Messages NetMaster does "
                    "not recognise are shown as Unknown message: open Details for the original text."}
+    since = time.time() - 1800
+    lv = live_rows(z, since)
+    active = open_now or bool(z.watch)
+    live = {"id": "live", "title": "What ZHA did", "open": active, "filter": True, "rows": lv or
+            [{"label": "ZHA", "value": "nothing yet: the lines show here while a device is added, checked or pinged",
+              "state": ""}],
+            "badge": ("watching" + (" · " if lv else "")) if active else "" + (_count(len(lv), "1 line", "{} lines") if lv else ""),
+            "note": "ZHA's own detailed log, in plain words, while a device is added, checked or pinged. Home Assistant "
+                    "only sends these lines then; the rest of the time NetMaster reads every warning and error (below). "
+                    "Open a line for the original text."}
+    if active and lv:
+        live["badge"] = "watching · " + _count(len(lv), "1 line", "{} lines")
     tools = {"id": "zigbee", "tab": "tools", "title": "Zigbee (ZHA)",
              "subtitle": " · ".join(x for x in ["open for new devices" if open_now else "", devs] if x),
              "link": {"tab": "devices", "label": "Show Zigbee devices", "panel": "zigbee-devices"},
-             "actions": acts, "note": note, "rows": joins, "sections": [log],
+             "actions": acts, "note": note, "rows": joins, "sections": [live, log],
              "countdown": {"seconds": max(0, round(p["until"] - time.time())), "label": "Closes in"} if open_now else None}
-    devices = {"id": "zigbee-devices", "tab": "devices", "title": "Zigbee devices", "subtitle": devs, "filter": True,
-               "rows": rows, "link": {"tab": "tools", "label": "Add a Zigbee device", "panel": "zigbee"},
+    # the list starts folded: the summary says what is wrong, open it to see every device
+    n_down = sum(r["state"] == "down" for r in rows)
+    n_deg = sum(r["state"] == "degraded" for r in rows)
+    n_gone = sum(r["state"] == "" for r in rows)
+    summary = " · ".join([_count(len(rows), "1 device", "{} devices")] +
+                         ([_count(n_down, "1 with a problem", "{} with a problem")] if n_down else []) +
+                         ([_count(n_deg, "1 to keep an eye on", "{} to keep an eye on")] if n_deg else []) +
+                         ([_count(n_gone, "1 probably no longer in use", "{} probably no longer in use")] if n_gone else []) +
+                         ([] if n_down or n_deg else ["all work"]))
+    gone_now = [{"label": r["name"], "value": f"removed from ZHA by NetMaster · {_t(r['ts'], True)}", "state": "",
+                 "key": f"removed-{i}"} for i, r in z.removed.items() if time.time() - r["ts"] < 600]
+    devices = {"id": "zigbee-devices", "tab": "devices", "title": "Zigbee devices", "subtitle": devs,
+               "rows": gone_now, "link": {"tab": "tools", "label": "Add a Zigbee device", "panel": "zigbee"},
+               "sections": [{"id": "all", "title": "All Zigbee devices", "open": False, "filter": True,
+                             "badge": summary, "rows": rows,
+                             "note": "Problems first, then alphabetical. Check configuration asks the device again; "
+                                     "Remove takes it out of ZHA and Home Assistant."}],
                "progress": check_progress(z)}
     return [status_panel(rows, bad), tools, devices]
 
@@ -1051,8 +1137,8 @@ def parse_counters(o) -> dict:
 def ping_options(z) -> list[dict]:
     """Routers and plugs first: they are awake. Battery devices sleep and seldom answer."""
     devs = [d for d in z.devices.values() if not d["coordinator"] and not z.gone(d) and d["ep"]]
-    awake = sorted((d for d in devs if "Mains" in (d["power"] or "")), key=lambda d: d["name"].lower())
-    sleepy = sorted((d for d in devs if "Mains" not in (d["power"] or "")), key=lambda d: d["name"].lower())
+    awake = sorted((d for d in devs if "Mains" in (d["power"] or "")), key=lambda d: name_key(d["name"]))
+    sleepy = sorted((d for d in devs if "Mains" not in (d["power"] or "")), key=lambda d: name_key(d["name"]))
     return [{"value": d["ieee"], "label": d["name"]} for d in awake] + \
         [{"value": d["ieee"], "label": f"{d['name']} (battery, may sleep)"} for d in sleepy]
 
@@ -1116,6 +1202,78 @@ def counter_rows(zb) -> tuple[list[dict], str]:
     return rows, f"read {_t(zb.get('ts'))}"
 
 
+RM_WAIT = 20  # seconds to press Confirm removal
+
+
+def rm_action(z, what: str) -> dict:
+    p = z.rm_pending
+    if p and p["what"] == what and time.time() - p["t"] <= RM_WAIT:
+        return {"id": "remove", "label": "Confirm removal", "value": what, "style": "danger"}
+    return {"id": "remove", "label": "Remove all" if what == "gone" else "Remove", "value": what}
+
+
+def pair_options(z) -> list[dict]:
+    """Where new devices may join: anywhere, only on the stick, or only through one router (when a device will not join,
+    pairing it close to one chosen device often works)."""
+    coord = next((d for d in z.devices.values() if d["coordinator"]), None)
+    opts = [{"value": "", "label": "through any router"}]
+    if coord:
+        opts.append({"value": coord["ieee"], "label": "only through the stick"})
+    routers = [d for d in z.devices.values() if d["type"] == "Router" and d["available"] and not z.gone(d)]
+    opts += [{"value": d["ieee"], "label": f"only through {d['name']}"} for d in sorted(routers, key=lambda d: name_key(d["name"]))]
+    return opts
+
+
+LIVE_STATE = {"warning": "degraded", "error": "down", "critical": "down"}
+
+
+def live_rows(z, since: float) -> list[dict]:
+    """What ZHA did while NetMaster was watching closely, newest first."""
+    rows = []
+    for i, e in enumerate(reversed([e for e in z.live if e["ts"] >= since][-40:])):
+        d, j = z.devices.get(e["ieee"]) or {}, z.joins.get(e["ieee"]) or {}
+        who = d.get("name") or j.get("name") or (f"{j.get('manuf') or ''} {j.get('model') or ''}".strip()) or e["who"]
+        rows.append({"label": who, "value": f"{e['text']} · {_t(e['ts'], True)}", "state": LIVE_STATE.get(e["level"], ""),
+                     "key": f"live-{e['ts']}-{i}", "detail": e["raw"]})
+    return rows
+
+
+def pair_summary_rows(z) -> list[dict]:
+    """While open: has anything new reached ZHA? After: what the pairing found, also when nothing came."""
+    p, now = z.pair, time.time()
+    if not p:
+        return []
+    rows = []
+    for h in p.get("heard") or []:
+        who = h["name"] or h["nwk"] or h["ieee"] or "a device"
+        text = {"unknown": "a device ZHA does not know is sending: often one that was removed but never heard it. "
+                           "Reset it (see its manual) and it can join again",
+                "noopen": "could not be opened for new devices: it did not answer. Choose another router or the stick",
+                "left": "left the network"}.get(h["kind"], h["kind"])
+        rows.append({"label": who, "value": text, "state": "degraded", "key": f"heard-{h['kind']}-{h['ieee']}{h['nwk']}"})
+    if p.get("joined"):
+        return rows
+    via = z.devices.get(p.get("via") or "") or {}
+    where = ("the stick" if via.get("coordinator") else via.get("name")) if via else ""
+    if p.get("open") and now - p["start"] >= 45:
+        rows.insert(0, {"label": "So far", "key": "pair-none", "state": "",
+                        "value": "nothing new has reached ZHA yet · " +
+                                 ("check that the device is in pairing mode: often its light blinks" if not rows else
+                                  "see the lines below")})
+    elif not p.get("open") and p.get("ended") in ("time", "stopped") and now - p["start"] >= 45:
+        rows.insert(0, {"label": "Last pairing", "key": "pair-none", "state": "down",
+                        "value": f"no new device reached ZHA · {_t(p['start'], True)}"})
+        rows.insert(1, {"label": "Likely cause", "key": "pair-none-why", "sub": True, "state": "",
+                        "value": "the device was not in pairing mode, or it was too far from " +
+                                 (f"{where}" if where else "the stick and the routers") +
+                                 " · a weak battery can also stop it halfway"})
+        rows.insert(2, {"label": "Next step", "key": "pair-none-next", "sub": True, "state": "",
+                        "value": "reset it again (see its manual, often hold the button until the light blinks), "
+                                 "keep it within a metre or two of the stick, choose only through the stick and press "
+                                 "Add a Zigbee device · a fresh battery helps if it still does not join"})
+    return rows
+
+
 def stick_panel(z, zb, busy) -> dict:
     """The stick itself: what it is, whether it answers, what changed, and what did not follow a change."""
     st, now = z.stick, time.time()
@@ -1155,7 +1313,7 @@ def stick_panel(z, zb, busy) -> dict:
         rows.append({"label": "Network change", "key": f"chg-{c['ts']}", "state": "",
                      "value": f"{_t(c['ts'])} · {change_text(c)}"})
     c = z.last_change()
-    lost = sorted(z.lost_since_change(), key=lambda d: d["seen"] or 0)
+    lost = sorted(z.lost_since_change(), key=lambda d: name_key(d["name"]))
     if c:
         what = "the new stick" if c["kind"] == "stick" else "the channel change"
         rows.append({"label": "Since " + what, "key": "lost", "state": "degraded" if lost else "up",
@@ -1191,11 +1349,14 @@ def stick_panel(z, zb, busy) -> dict:
     if gone:
         sections.append({"id": "gone", "title": "Probably no longer in use", "open": False, "filter": True,
                          "badge": _count(len(gone), "1 device", "{} devices"),
-                         "note": f"Not heard for over {_zhalink().GONE_DAYS} days. Remove them in ZHA if they are gone, "
-                                 "or pair them again. NetMaster never removes devices.",
+                         "note": f"Not heard for over {_zhalink().GONE_DAYS} days. Remove the ones that are gone: they are "
+                                 "removed from ZHA and Home Assistant, with their entities. One you still use can be "
+                                 "paired again.",
+                         "actions": [rm_action(z, "gone")],
                          "rows": [{"label": d["name"], "state": "", "key": f"gone-{d['ieee']}",
-                                   "value": f"last heard {_t(d['seen'])} · {d['manuf']} {d['model']}"}
-                                  for d in sorted(gone, key=lambda d: d["seen"] or 0)]})
+                                   "value": f"last heard {_t(d['seen'])} · {d['manuf']} {d['model']}",
+                                   "actions": [rm_action(z, d["ieee"])]}
+                                  for d in sorted(gone, key=lambda d: name_key(d["name"]))]})
     progress = None
     running = [r for r in z.pings.values() if r["running"]]
     if running:

@@ -64,6 +64,12 @@ LIB_RADIO = {"bellows": "ezsp", "zigpy-znp": "znp", "zigpy_znp": "znp", "zigpy-d
 KNOWN = [
     # "Check configuration" (zha/devices/reconfigure) first asks the device everything again; zigpy logs this when the
     # device does not answer and keeps the device exactly as it was. Not a failed pairing.
+    (r"^Unknown device", "unknown",
+     "a device ZHA does not know is sending: often one that was removed but did not hear it. Reset it and pair it again"),
+    (r"Received relays from an unknown device", "unknown", "a device ZHA does not know is sending route information"),
+    (r"Couldn't open .* for joining", "noopen", "could not open this router for new devices: it did not answer"),
+    (r"Failed to configure/initialize device .* after reinterview", "reconf",
+     "the device answered the check, but setting it up again failed: wake it and check again"),
     (r"Re-interview failed", "reinterview",
      "did not answer when its configuration was checked: asleep or out of reach. ZHA kept the device as it was, nothing was lost"),
     (r"MAC_NO_ACK|NWK_NO_ROUTE|no route|Failed to deliver|delivery failed|DeliveryError|TimeoutError|timed out|"
@@ -80,6 +86,25 @@ KNOWN = [
     (r"leave|left the network", "left", "left the network"),
     (r"watchdog|Lost connection|connection lost|serial|reset the radio|NCP", "radio",
      "trouble with the Zigbee stick itself"),
+]
+
+
+# ZHA's detailed lines while it talks to a device (pairing, Check configuration, ping), in plain words. (pattern, text)
+STEPS_RX = [
+    (r"^New device 0x[0-9a-f]{4} .* joined the network", "joined the network"),
+    (r"^Device 0x[0-9a-f]{4} .* joined the network", "joined the network again"),
+    (r"left the network", "left the network"),
+    (r"Requesting 'Node Descriptor'", "ZHA asks what kind of device it is"),
+    (r"Got Node Descriptor", "it answered what kind of device it is"),
+    (r"^\[0x[0-9a-f]{4}\] Discovering endpoints", "ZHA asks for its parts (endpoints)"),
+    (r"Discovered endpoints", "it listed its parts"),
+    (r"Discovering endpoint information", "ZHA asks what each part does"),
+    (r"Discovered endpoint information", "it described a part"),
+    (r"Discovered basic device information", "it told its maker and model"),
+    (r"Removing inactive endpoint", "ZHA dropped a part that did not answer"),
+    (r"mismatched security", "it sent data with the wrong security: reset it and pair it again"),
+    (r"Re-interview failed", "it did not answer the check: ZHA kept it as it was"),
+    (r"Device was removed during re-interview", "it was removed during the check"),
 ]
 
 
@@ -236,6 +261,10 @@ class Zha:
         self.joins: collections.OrderedDict[str, dict] = collections.OrderedDict()  # devices seen while pairing
         self.reconf: dict | None = None         # the running or last check of one device
         self.nwk_ieee: dict[int, str] = {}      # every short address a device has had, so older log lines can name it
+        self.removed: dict[str, dict] = {}      # removed by NetMaster: {ieee: {name, ts}}, to recognise it pairing again
+        self.live: collections.deque = collections.deque(maxlen=120)  # what ZHA did, in plain words, newest last
+        self.watch: dict | None = None          # ZHA's detailed lines for a while (Check configuration, ping)
+        self.rm_pending: dict | None = None     # a removal waiting for the second press
         self.devices_ts = 0.0
         self.stick: dict = {}        # radio, port, firmware, channel (never the keys)
         self.changes: list[dict] = []  # stick and channel changes from ZHA's backups: {"ts", "what", ...}
@@ -258,6 +287,7 @@ class Zha:
                 j["result"], j["why"] = "stuck", "lost"
         if self.reconf and self.reconf.get("running"):
             self.reconf["running"], self.reconf["lost"] = False, True
+        self.watch = None  # the subscription went with the connection
         self.ent_sub = None
         self.ent_ids = ()
         if not self.stop:
@@ -424,6 +454,7 @@ class Zha:
             raise RuntimeError("That device has no basic cluster to read from")
         r = {"ieee": ieee, "name": d["name"], "start": time.time(), "running": True, "ok": False, "ms": None, "why": ""}
         if not quiet:
+            await self.watch_log("ping", 60)
             self.pings[ieee] = r
             self.pings.move_to_end(ieee)
             while len(self.pings) > 6:
@@ -501,6 +532,7 @@ class Zha:
 
     async def close(self):
         self.stop = True
+        await self.end_watch()
         await self.end_pairing()
         await self.link.close()
 
@@ -725,12 +757,21 @@ class Zha:
             self.changed()
 
     # ---------- pairing ----------
-    async def start_pairing(self, seconds: int = 254):
+    async def start_pairing(self, seconds: int = 254, via: str = ""):
+        """Open the network for new devices: through every router, or only through one device (the stick or a router)."""
         if self.state != "ready":
             raise RuntimeError(self.error or "ZHA is not ready")
+        via = (via or "").lower()
+        if via and via not in self.devices:
+            raise RuntimeError("ZHA does not know that device")
         await self.end_pairing(quiet=True)
-        self.pair = {"open": True, "start": time.time(), "until": time.time() + seconds, "sub": None, "ended": ""}
-        sub, _ = await self.link.call({"type": "zha/devices/permit", "duration": int(seconds)}, on_event=self._pair_event)
+        await self.end_watch()
+        self.pair = {"open": True, "start": time.time(), "until": time.time() + seconds, "sub": None, "ended": "",
+                     "via": via, "heard": [], "joined": 0}
+        msg = {"type": "zha/devices/permit", "duration": int(seconds)}
+        if via:
+            msg["ieee"] = via
+        sub, _ = await self.link.call(msg, on_event=self._pair_event)
         self.pair["sub"] = sub
         self.changed()
 
@@ -752,11 +793,19 @@ class Zha:
 
     def _pair_event(self, ev):
         t = (ev or {}).get("type")
+        if t == "log_output":
+            self._pair_log((ev or {}).get("log_entry") or {})
+            return
         info = (ev or {}).get(DEVICE_INFO) or {}
         ieee = str(info.get("ieee") or "").lower()
+        if t == "device_left" and self.pair:
+            self._pair_heard("left", str((ev or {}).get("ieee") or info.get("ieee") or "").lower())
+            return
         if t not in (MSG_JOINED, MSG_RAW_INIT, MSG_FULL_INIT) or not ieee:
-            return  # log_output and group messages: not used (debug lines may hold keys)
+            return  # group messages: not used
         now = time.time()
+        if self.pair:
+            self.pair["joined"] = self.pair.get("joined", 0) + (t == MSG_JOINED)
         j = self.joins.get(ieee)
         if not j or j["result"] not in ("running",):
             known = ieee in self.devices
@@ -765,11 +814,18 @@ class Zha:
             r = self.reconf
             # it woke up after a check that got no answer, and now joins again: the same device, not a new problem
             j["after_check"] = bool(r and r["ieee"] == ieee and r.get("failed") and now - r["start"] < 900)
+            if ieee in self.removed:
+                j["was_removed"], j["name"] = True, j["name"] or self.removed[ieee]["name"]
             self.joins[ieee] = j
             while len(self.joins) > 12:
                 self.joins.popitem(last=False)
         self.joins.move_to_end(ieee)
         j["status"] = info.get(PAIRING_STATUS) or j["status"]
+        if info.get("nwk") is not None:
+            try:
+                j["nwk"] = int(str(info["nwk"]), 0)
+            except ValueError:
+                pass
         if info.get("model"):
             j["model"], j["manuf"] = info.get("model"), info.get("manufacturer") or ""
         if info.get("user_given_name") or info.get("name"):
@@ -796,6 +852,120 @@ class Zha:
             asyncio.ensure_future(self._after_join(ieee))
         self.changed()
 
+    def _pair_log(self, e: dict):
+        """ZHA's detailed log while the network is open or a device is being checked. Only lines NetMaster can say in
+        plain words are kept, plus every warning and error; debug lines may hold keys, so nothing with a key is kept."""
+        name = str(e.get("name") or "")
+        if not name.startswith(ZIGBEE_LOGGERS):
+            return
+        msgs = e.get("message") or [""]
+        text = " ".join(msgs) if isinstance(msgs, list) else str(msgs)
+        if re.search(r"key", text, re.I):
+            return
+        lvl = str(e.get("level") or "").upper()
+        plain, kind = "", ""
+        for rx, t in STEPS_RX:
+            if re.search(rx, text, re.I):
+                plain, kind = t, "step"
+                break
+        if not plain and lvl in ("WARNING", "ERROR", "CRITICAL"):
+            for rx, k, t in KNOWN:
+                if re.search(rx, text, re.I):
+                    plain, kind = t, k
+                    break
+            plain = plain or "Unknown message"
+        if not plain:
+            return
+        who, ieee = self._who(text)
+        m = NWK_RX.search(text)
+        nwk = int(m.group(1), 16) if m else None
+        if not ieee:  # a device that is joining: ZHA does not list it yet
+            m2 = IEEE_RX.search(text)
+            j = self.joins.get(m2.group(0).lower()) if m2 else None
+            j = j or next((j for j in self.joins.values() if j.get("nwk") == nwk and nwk is not None), None)
+            if j:
+                who, ieee = j["name"] or f"{j['manuf']} {j['model']}".strip(), j["ieee"]
+            elif m2:
+                ieee = m2.group(0).lower()
+        if not who:
+            who = f"new device 0x{nwk:04x}" if nwk is not None else "Zigbee"
+        now = time.time()
+        if kind == "step" and not ieee and nwk is None:
+            return
+        self.live.append({"ts": now, "who": who, "ieee": ieee, "text": plain, "level": lvl.lower() or "info",
+                          "raw": redact(f"{lvl} {name}\n{text}")[:600]})
+        j = self.joins.get(ieee)
+        if j and j["result"] == "running":
+            j["last"], j["now"] = now, plain  # still moving: it is not stuck
+        if self.pair and self.pair.get("open"):
+            if re.search(r"^Unknown device", text):
+                self._pair_heard("unknown", ieee, f"0x{nwk:04x}" if nwk is not None else "")
+            elif re.search(r"Couldn't open .* for joining", text):
+                self._pair_heard("noopen", ieee)
+            elif re.search(r"left the network", text):
+                self._pair_heard("left", ieee)
+        self.changed()
+
+    async def watch_log(self, why: str, seconds: int = 120):
+        """See ZHA's detailed lines for a while. Home Assistant only sends them to a pairing subscription, so this opens
+        one that lets nothing join: 0 seconds, on the stick only (no message goes out to the network)."""
+        now = time.time()
+        if self.pair and self.pair.get("open"):
+            return  # the pairing already brings them
+        if self.watch:
+            self.watch["until"] = max(self.watch["until"], now + seconds)
+            return
+        coord = next((i for i, d in self.devices.items() if d["coordinator"]), "")
+        if not coord or not self.link.up:
+            return
+        self.watch = {"until": now + seconds, "why": why, "sub": None}
+        try:
+            sub, _ = await self.link.call({"type": "zha/devices/permit", "duration": 0, "ieee": coord},
+                                          on_event=self._pair_event)
+            if self.watch:
+                self.watch["sub"] = sub
+            else:
+                await self.link.unsubscribe(sub)
+        except Exception:
+            self.watch = None
+
+    async def end_watch(self):
+        w, self.watch = self.watch, None
+        if w and w.get("sub") and self.link.up:
+            await self.link.unsubscribe(w["sub"])
+
+    def _pair_heard(self, kind: str, ieee: str, nwk: str = ""):
+        p = self.pair
+        if not p:
+            return
+        h = p.setdefault("heard", [])
+        if any(x["kind"] == kind and x["ieee"] == ieee and x["nwk"] == nwk for x in h):
+            return
+        h.append({"kind": kind, "ieee": ieee, "nwk": nwk, "ts": time.time(),
+                  "name": (self.devices.get(ieee) or {}).get("name") or (self.removed.get(ieee) or {}).get("name") or ""})
+        del h[:-10]
+        self.changed()
+
+    # ---------- removing a device ----------
+    async def remove(self, ieee: str) -> str:
+        """Remove a device from ZHA (and so from Home Assistant). ZHA also tells the device to leave, if it hears it."""
+        if self.state != "ready":
+            raise RuntimeError(self.error or "ZHA is not ready")
+        d = self.devices.get(ieee)
+        if not d or d["coordinator"]:
+            raise RuntimeError("ZHA does not know that device")
+        await self.link.call({"type": "call_service", "domain": "zha", "service": "remove",
+                              "service_data": {"ieee": ieee}}, timeout=60)
+        self.removed[ieee] = {"name": d["name"], "ts": time.time()}
+        while len(self.removed) > 50:
+            self.removed.pop(next(iter(self.removed)))
+        self.add_log("info", d["name"], "removed from ZHA by NetMaster", "", ieee=ieee, kind="removed")
+        self.offline_told.discard(ieee)
+        self.devices.pop(ieee, None)
+        self._refresh_soon(2)
+        self.changed()
+        return d["name"]
+
     async def _after_join(self, ieee=None, delay=3):
         try:
             await asyncio.sleep(delay)
@@ -820,13 +990,15 @@ class Zha:
             await self.end_pairing(reason="time")
         for j in self.joins.values():
             if j["result"] == "running":
-                last = max(j["steps"].values())
+                last = max(list(j["steps"].values()) + [j.get("last") or 0])
                 if now - last > self.step_limit(j):
                     j["result"] = "stuck"
                     self.changed()
             elif j["result"] == "checking" and now - j.get("done", now) > 180:
                 j["result"] = "done"  # the checks keep showing what they found
                 self.changed()
+        if self.watch and now > self.watch["until"]:
+            await self.end_watch()
         if self.reconf and self.reconf.get("running") and now - self.reconf["start"] > 120:
             self.reconf["running"] = False
             await self.link.unsubscribe(self.reconf.get("sub"))
@@ -851,6 +1023,7 @@ class Zha:
         if ieee not in self.devices:
             raise RuntimeError("ZHA does not know that device")
         self.reconf = {"ieee": ieee, "start": time.time(), "running": True, "binds": [], "reports": [], "done": False}
+        await self.watch_log("check", 150)  # first, so the first question to the device is seen
         sub, _ = await self.link.call({"type": "zha/devices/reconfigure", "ieee": ieee}, on_event=self._reconf_event)
         self.reconf["sub"] = sub
         self.changed()
