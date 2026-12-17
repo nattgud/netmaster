@@ -677,6 +677,7 @@ STATUS_WORD = {"up": "OK", "degraded": "needs a look", "down": "not working", ""
 DEVICE_COLUMNS = [{"id": "status", "label": "Status"}, {"id": "type", "label": "Type"}, {"id": "model", "label": "Model"},
                   {"id": "battery", "label": "Battery"}, {"id": "signal", "label": "Signal"},
                   {"id": "heard", "label": "Last contact"}, {"id": "via", "label": "Connected via"},
+                  {"id": "children", "label": "Devices under it"},
                   {"id": "maker", "label": "Maker", "default": False}, {"id": "power", "label": "Power source", "default": False},
                   {"id": "lqi", "label": "LQI", "default": False}, {"id": "rssi", "label": "RSSI", "default": False},
                   {"id": "neighbors", "label": "Neighbours", "default": False},
@@ -684,6 +685,20 @@ DEVICE_COLUMNS = [{"id": "status", "label": "Status"}, {"id": "type", "label": "
                   {"id": "ieee", "label": "IEEE address", "default": False},
                   {"id": "nwk", "label": "Network address", "default": False},
                   {"id": "quirk", "label": "Quirk", "default": False}]
+
+
+def children_cell(kids: dict, d: dict):
+    """How many devices connect directly through a router: a router that is full lets no new device in through it.
+    Zigbee does not tell how many fit, so only the count (from ZHA's last neighbour scan) is shown."""
+    if d.get("type") != "Router":
+        return ""
+    if not kids:  # no neighbour scan yet: a 0 would be a guess
+        return {"text": "not scanned yet", "tip": "no neighbour scan yet: press Scan neighbours under Tools → Zigbee (ZHA)"}
+    names = sorted(kids.get(d["ieee"], []), key=name_key)
+    if not names:
+        return {"text": "0", "tip": "no device connects directly through it"}
+    return {"text": str(len(names)), "tip": f"directly under it: {', '.join(names)} · "
+            "Zigbee does not tell how many fit: many bulbs and plugs take only a handful"}
 
 
 def _nwk(v) -> str:
@@ -994,6 +1009,10 @@ def device_rows(z) -> tuple[list[dict], int]:
     now = time.time()
     change = z.last_change()
     lost = {d["ieee"] for d in z.lost_since_change()}
+    kids: dict[str, list[str]] = {}  # router → the end devices directly under it, as its own neighbour table says
+    for x in z.devices.values():  # (only end devices take a child place; some plugs also list routers as children)
+        if x.get("parent") and x.get("type") == "EndDevice":
+            kids.setdefault(x["parent"], []).append(x["name"])
     for d in list(z.devices.values()):
         if d["coordinator"]:
             continue
@@ -1070,7 +1089,8 @@ def device_rows(z) -> tuple[list[dict], int]:
                  "signal": {"text": "none", "state": "down", "tip": "not responding, so no signal"} if not d["available"] else
                            {"text": SIGNAL_WORD.get(sig, ""), "state": sig if sig != "up" else "", "tip": signal_text(d)} if sig else "",
                  "heard": {"text": _t(d["seen"]), "state": "degraded" if "quiet for a long time" in problems else ""},
-                 "via": ("the stick" if par["coordinator"] else par["name"]) if par else ""}
+                 "via": ("the stick" if par["coordinator"] else par["name"]) if par else "",
+                 "children": children_cell(kids, d)}
         rows.append({"label": d["name"], "value": " · ".join(parts), "state": state, "key": f"dev-{d['ieee']}", "cells": cells,
                      "detail": _raw(d), "actions": [{"id": "reconfigure", "label": "Check configuration", "value": d["ieee"], "icon": "check"},
                                                     rm_action(z, d["ieee"])],
