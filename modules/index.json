@@ -3,16 +3,25 @@
     {
       "id": "adguard",
       "name": "AdGuard Home",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "author": "NetMaster",
-      "description": "Shows which sites each device looks up and what was blocked, alerts about malware sites, mining pools and random-looking domains, and lets you block or allow sites per device or for everyone. Works with AdGuard Home and its Home Assistant add-on.",
+      "description": "Shows which sites each device looks up and what was blocked, and alerts when a device reaches a malware site, a newly registered or random-looking domain, a mining pool or a criminal network. Lets you block or allow sites per device or for everyone. Works with AdGuard Home and its Home Assistant add-on.",
       "provides": [
         "dns"
       ],
       "requires": [],
+      "description_i18n": {
+        "sv": "Visar vilka sajter varje enhet slår upp och vad som blockerades, och larmar när en enhet når en sajt med skadeprogram, en nyregistrerad eller slumpmässig domän, en miningpool eller ett kriminellt nät. Du kan blockera eller tillåta sajter per enhet eller för alla. Fungerar med AdGuard Home och dess tillägg för Home Assistant.",
+        "zh": "显示每台设备查询了哪些网站以及拦截了什么，并在设备访问恶意软件网站、新注册或看似随机的域名、矿池或犯罪网络时发出警报。可按设备或为所有人拦截或允许网站。适用于 AdGuard Home 及其 Home Assistant 加载项。",
+        "hi": "दिखाता है कि हर डिवाइस कौन-सी साइटें खोजता है और क्या ब्लॉक हुआ, और चेतावनी देता है जब कोई डिवाइस मैलवेयर साइट, नए पंजीकृत या बेतरतीब डोमेन, माइनिंग पूल या आपराधिक नेटवर्क तक पहुँचता है। साइटों को हर डिवाइस के लिए या सभी के लिए ब्लॉक या अनुमति दें। AdGuard Home और उसके Home Assistant ऐड-ऑन के साथ काम करता है।",
+        "es": "Muestra qué sitios busca cada dispositivo y qué se bloqueó, y avisa cuando un dispositivo llega a un sitio de malware, un dominio recién registrado o de nombre aleatorio, un pool de minería o una red criminal. Permite bloquear o permitir sitios por dispositivo o para todos. Funciona con AdGuard Home y su complemento de Home Assistant.",
+        "ar": "يعرض المواقع التي يبحث عنها كل جهاز وما تم حظره، وينبّه عندما يصل جهاز إلى موقع برمجيات خبيثة أو نطاق مسجل حديثًا أو عشوائي الاسم أو مجمع تعدين أو شبكة إجرامية. يتيح حظر المواقع أو السماح بها لكل جهاز أو للجميع. يعمل مع AdGuard Home وإضافته في Home Assistant.",
+        "fr": "Montre quels sites chaque appareil recherche et ce qui a été bloqué, et alerte lorsqu'un appareil atteint un site malveillant, un domaine récemment enregistré ou au nom aléatoire, un pool de minage ou un réseau criminel. Permet de bloquer ou d'autoriser des sites par appareil ou pour tous. Fonctionne avec AdGuard Home et son module Home Assistant."
+      },
       "sha256": {
-        "module.json": "1f10ebfb7a08b461ecccb16eebf21943d54e1707d7cdca70eb469ed009a33af8",
-        "module.py": "2219de0d7e18a6b0cce2717c3c66b979c97132c4d134d54ca359c158a8476c78"
+        "module.json": "afadcdde1b0a6c59ce5a82280c692ba0ca61ee8febc9270c348f4fe21d835193",
+        "module.py": "258cf95adb24344d3f640f7a8b56674074da22ee74255cb975fa50875edcdd71",
+        "strings.tsv": "32a44a64f67d90f5764d97976db8fbf3728e1b8255933903ec85aa6e85496cbe"
       }
     },
     {
