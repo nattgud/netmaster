@@ -1423,7 +1423,7 @@ def counter_rows(zb) -> tuple[list[dict], str]:
         pct = round(100 * fail / (ok + fail), 1)  # also counts devices that are switched off or gone
         rows.insert(1, {"label": "Messages without an answer", "value": f"{pct} % of {ok + fail}", "key": "cnt-aps",
                         "state": "degraded" if pct >= 10 else "up"})
-    rows[-1:] and rows.append({"label": "All counters", "value": f"{len(raw)} values", "state": "", "key": "cnt-raw",
+    rows[-1:] and rows.append({"label": "Raw values", "value": f"{len(raw)} values", "state": "", "key": "cnt-raw",
                                "detail": "\n".join(raw)})
     return rows, f"read {_t(zb.get('ts'))}"
 
@@ -1503,109 +1503,155 @@ def pair_summary_rows(z) -> list[dict]:
 
 
 def stick_panel(z, zb, busy) -> dict:
-    """The stick itself: what it is, whether it answers, what changed, and what did not follow a change."""
-    st, now = z.stick, time.time()
-    rows = []
-    if st.get("error"):
-        rows.append({"label": "Stick", "value": st["error"], "state": "degraded"})
-    else:
-        fw = st.get("fw") or "unknown"
-        rows.append({"label": "Stick", "state": "up", "key": "stick",
-                     "value": " · ".join(x for x in [_radio(st.get("radio")), f"firmware {fw}",
-                                                     (st.get("path") or "").rsplit("/", 1)[-1],
-                                                     f"{st['baud']} baud" if st.get("baud") else ""] if x),
-                     "detail": "\n".join(f"{k}: {st.get(k)}" for k in ("radio", "path", "baud", "flow", "fw", "ieee",
-                                                                        "channel", "pan", "update_id", "lib")
-                                         if st.get(k) not in (None, ""))})
-        if st.get("radio") == "ezsp" and fw[:1].isdigit() and int(fw.split(".")[0]) < 7:
-            rows.append({"label": "Firmware", "state": "degraded", "key": "stick-fw",
-                         "value": "old firmware: version 7 and later fix many stability problems on Silicon Labs sticks"})
-    # does it answer?
+    """The stick: first how it is and what needs a look, then one folded part per question. A row marked "sub" belongs
+    to the row before it, which opens to show it; a row marked "tool" is something to press, with what it does."""
+    st, now, todo = z.stick, time.time(), []
     devs = [d for d in z.devices.values() if not d["coordinator"] and not z.gone(d)]
     routers = [d for d in devs if d["type"] == "Router" and d["available"]]
     heard_6h = sum(1 for d in devs if d["seen"] and now - d["seen"] < 6 * 3600)
     silent = now - z.heard_ts if z.heard_ts else None
-    hung = bool(z.hang["told"])
-    rows.append({"label": "Answers", "key": "stick-alive", "state": "down" if hung else "up" if silent is not None and silent < 900 else "degraded",
-                 "value": " · ".join(x for x in [
-                     z.hang["result"] if z.hang["result"] else "",
-                     f"last message {_ago(silent)} ago" if silent is not None else "no message yet",
-                     f"{heard_6h} of {len(devs)} devices heard in the last 6 hours",
-                     _count(len(routers), "1 router working", "{} routers working")] if x)})
+    quiet, hung = silent is None or silent >= 900, bool(z.hang["told"])
+    last = f"last message {_ago(silent)} ago" if silent is not None else "no message yet"
+
+    # what needs a look, each with what it means and what to do
+    if st.get("error"):
+        todo.append({"label": "The stick's settings cannot be read", "value": st["error"], "state": "degraded", "key": "todo-read"})
+    if hung:
+        todo.append({"label": "The stick does not answer", "value": z.hang["result"] or last, "state": "down", "key": "todo-hang"})
+    elif quiet:
+        todo.append({"label": "No messages from the devices", "value": last, "state": "degraded", "key": "todo-quiet"})
     events = [e for e in z.stick_ev if now - e["ts"] < 7 * 86400]
     today = sum(1 for e in events if now - e["ts"] < 86400)
-    rows.append({"label": "Contact", "key": "stick-contact", "state": "down" if today >= 3 else "degraded" if today else "up",
-                 "value": "no lost contact seen in the last 7 days" if not events else "lost 1 time in the last 7 days"
-                          if len(events) == 1 else f"lost {len(events)} times in the last 7 days"})
-    for e in reversed(events[-5:]):
-        rows.append({"label": "The stick" if e["code"] else "ZHA", "sub": True, "state": "", "key": f"ev-{e['ts']}",
-                     "value": f"{_t(e['ts'])} · {e['text']}"})
+    if today:
+        todo.append({"label": "The contact with the stick was lost", "state": "down" if today >= 3 else "degraded", "key": "todo-contact",
+                     "value": _count(today, "1 time in the last day", "{} times in the last day")})
+        todo.append({"label": "What to do", "sub": True, "key": "todo-contact-next", "state": "",
+                     "value": "Check that the stick sits firmly, on a USB extension cable and away from USB 3 ports and disks."})
     for text, n in z.counters.faults(now).items():
-        rows.append({"label": "Counted errors", "key": f"fault-{text}", "state": "degraded", "value": f"{text} · {n} in the last day"})
-    if z.counters_off():
-        rows.append({"label": "Live error counters", "key": "stick-live", "state": "",
-                     "value": "off in Home Assistant · turned on, NetMaster hears at once when the stick counts errors · ZHA "
-                              "restarts once, which takes about a minute",
-                     "actions": [{"id": "follow_counters", "label": "Turn on"}]})
-    direct = [d for d in devs if (z.devices.get(d.get("parent") or "") or {}).get("coordinator")]
-    rows.append({"label": "Parents", "key": "stick-parents", "state": "",
-                 "value": f"{len(direct)} directly on the stick · {sum(1 for d in devs if d.get('parent') and d not in direct)} via routers"
-                          " · from ZHA's last neighbour scan"})
-    # what changed, and what did not follow
-    for c in z.changes[-3:]:
-        rows.append({"label": "Network change", "key": f"chg-{c['ts']}", "state": "",
-                     "value": (_t(c["ts"]) if _zhalink().exact(c) else "between {} and {}".format(
-                         *(time.strftime("%Y-%m-%d %H:%M", time.localtime(c[k])) for k in ("from", "ts")))) + f" · {change_text(c)}"})
+        todo.append({"label": "The stick counts errors", "key": f"fault-{text}", "state": "degraded", "value": f"{text} · {n} in the last day"})
     c = z.last_change()
     lost = sorted(z.lost_since_change(), key=lambda d: name_key(d["name"]))
-    if c:
-        what = "the new stick" if c["kind"] == "stick" else "the channel change"
-        rows.append({"label": "Since " + what, "key": "lost", "state": "degraded" if lost else "up",
-                     "value": (_count(len(lost), "1 device not heard", "{} devices not heard") if lost else "every device has been heard")})
+    since = ("Since the new stick" if c["kind"] == "stick" else "Since the channel change") if c else ""
+    if lost:
+        todo.append({"label": _count(len(lost), "1 device did not follow", "{} devices did not follow"), "state": "degraded", "key": "lost",
+                     "value": "when the stick was changed" if c["kind"] == "stick" else "when the channel was changed"})
         for d in lost:
             left = unavailable_in(z, d, "Mains" not in (d["power"] or ""), now)
-            rows.append({"label": d["name"], "sub": True, "state": "down" if not d["available"] else "degraded",
+            todo.append({"label": d["name"], "sub": True, "state": "down" if not d["available"] else "degraded",
                          "key": f"lost-{d['ieee']}",
                          "value": " · ".join(x for x in [f"last heard {_t(d['seen'])}", f"{d['manuf']} {d['model']}",
                                                          "unavailable" if not d["available"] else
                                                          (f"ZHA marks it unavailable in {left} min" if left else "")] if x)})
-        if lost:
-            rows.append({"label": "Next step", "sub": True, "key": "lost-next", "state": "",
-                         "value": "Devices that slept through the change may still be on the old network. Wake each by "
-                                  "pressing its button. If it is not heard within a minute, pair it again with Add a "
-                                  "Zigbee device, without removing it first: it keeps its name and history."})
-    u = z.unavail
-    rows.append({"label": "ZHA's rule", "key": "rule", "state": "",
-                 "value": f"a battery device counts as unavailable after {round(u['battery'] / 3600)} h without a message, "
-                          f"a mains device after {round(u['mains'] / 3600)} h. Buttons that are seldom pressed often look "
-                          "unavailable for that reason alone."})
+        todo.append({"label": "What to do", "sub": True, "key": "lost-next", "state": "",
+                     "value": "Devices that slept through the change may still be on the old network. Wake each by "
+                              "pressing its button. If it is not heard within a minute, pair it again with Add a "
+                              "Zigbee device, without removing it first: it keeps its name and history."})
+    fw = st.get("fw") or "unknown"
+    if st.get("radio") == "ezsp" and fw[:1].isdigit() and int(fw.split(".")[0]) < 7:
+        todo.append({"label": "Old firmware", "state": "degraded", "key": "stick-fw",
+                     "value": "version 7 and later fix many stability problems on Silicon Labs sticks"})
+    bad = sum(1 for r in todo if not r.get("sub"))
+    head = {"head": True, "key": "stick-head", "state": "down" if hung else "degraded" if bad else "up",
+            "label": "The stick does not answer" if hung else "The stick works" if not quiet and not st.get("error")
+            else "Not sure that the stick works",
+            "value": " · ".join(x for x in [last, f"channel {st['channel']}" if st.get("channel") else "",
+                                            _count(len(devs), "1 device", "{} devices"),
+                                            _count(bad, "1 thing to look at", "{} things to look at") if bad else "nothing to do"] if x)}
+    sections = [{"id": "stick-now", "title": "Status", "open": True, "view": "stick", "rows": [head] + todo}]
+
+    def part(sid, title, badge, note, rows, state="", **more):
+        sections.append({"id": sid, "title": title, "badge": badge, "note": note, "open": False, "view": "stick",
+                         "state": state, "rows": rows} | more)
+
+    # contact
+    rows = [{"label": "Last message", "key": "stick-alive", "state": "down" if hung else "degraded" if quiet else "up",
+             "value": f"{_ago(silent)} ago" if silent is not None else "no message yet"},
+            {"label": "Heard in the last 6 hours", "key": "stick-heard", "state": "", "value": f"{heard_6h} of {len(devs)} devices"},
+            {"label": "Lost contact", "key": "stick-contact", "state": "down" if today >= 3 else "degraded" if today else "up",
+             "value": _count(len(events), "1 time in the last 7 days", "{} times in the last 7 days") if events
+             else "not in the last 7 days"}]
+    for e in reversed(events[-10:]):
+        rows.append({"label": _t(e["ts"]), "sub": True, "state": "", "key": f"ev-{e['ts']}", "value": e["text"]})
+    rows.append({"label": "Ping a device", "tool": True, "key": "tool-ping", "state": "",
+                 "value": "Sends a short message to one device and shows how fast it answers. Battery devices often sleep and do not answer.",
+                 "actions": [{"id": "ping", "label": "Ping", "options": ping_options(z)}]})
     for r in reversed(list(z.pings.values())):
-        rows.append({"label": "Ping", "key": f"ping-{r['ieee']}", "state": "" if r["running"] else "up" if r["ok"] else "down",
-                     "value": f"{r['name']} · " + ("waiting for an answer…" if r["running"] else
-                                                    f"answered in {r['ms']} ms" if r["ok"] else r["why"])})
-    sections = []
+        rows.append({"label": r["name"], "key": f"ping-{r['ieee']}", "state": "" if r["running"] else "up" if r["ok"] else "down",
+                     "value": "waiting for an answer…" if r["running"] else f"answered in {r['ms']} ms" if r["ok"] else r["why"]})
+    part("stick-link", "Contact", last, "Does the stick answer, and has the contact been lost?", rows,
+         "down" if hung or today >= 3 else "degraded" if quiet or today else "up")
+
+    # network
+    direct = [d for d in devs if (z.devices.get(d.get("parent") or "") or {}).get("coordinator")]
+    via = sum(1 for d in devs if d.get("parent") and d not in direct)
+    rows = [{"label": "Channel", "key": "net-ch", "state": "", "value": str(st.get("channel") or "unknown")},
+            {"label": "Routers working", "key": "net-routers", "state": "", "value": str(len(routers))},
+            {"label": "Directly on the stick", "key": "net-direct", "state": "", "value": _count(len(direct), "1 device", "{} devices")},
+            {"label": "Via routers", "key": "net-via", "state": "", "value": _count(via, "1 device", "{} devices")}]
+    if c:
+        rows.append({"label": since, "key": "net-since", "state": "degraded" if lost else "up",
+                     "value": _count(len(lost), "1 device not heard", "{} devices not heard") if lost else "every device has been heard"})
+        rows.append({"label": "Changes", "key": "net-changes", "state": "",
+                     "value": _count(len(z.changes[-5:]), "1 change of stick or channel", "{} changes of stick or channel")})
+        for x in reversed(z.changes[-5:]):
+            rows.append({"label": _t(x["ts"]) if _zhalink().exact(x) else "between {} and {}".format(
+                             *(time.strftime("%Y-%m-%d %H:%M", time.localtime(x[k])) for k in ("from", "ts"))),
+                         "sub": True, "key": f"chg-{x['key']}", "state": "", "value": change_text(x)})
+    u = z.unavail
+    rows.append({"label": "When a device counts as unavailable", "key": "rule", "state": "", "value": "ZHA's rule"})
+    rows += [{"label": "Battery device", "sub": True, "key": "rule-b", "state": "",
+              "value": f"after {round(u['battery'] / 3600)} h without a message"},
+             {"label": "Mains device", "sub": True, "key": "rule-m", "state": "",
+              "value": f"after {round(u['mains'] / 3600)} h without a message"},
+             {"label": "Good to know", "sub": True, "key": "rule-n", "state": "",
+              "value": "Buttons that are seldom pressed often look unavailable for that reason alone."}]
+    rows.append({"label": "Scan neighbours", "tool": True, "key": "tool-scan", "state": "",
+                 "value": "Asks every router which devices it has, so the map and the numbers above are right. Takes a few minutes.",
+                 "actions": [{"id": "neighbours", "label": "Scan neighbours"}]})
+    part("stick-net", "Network", " · ".join([f"channel {st['channel']}"] * bool(st.get("channel"))
+                                            + [_count(len(routers), "1 router working", "{} routers working")]),
+         "Which channel is used, how the devices are connected and what has changed.", rows)
+
+    # radio
     zb = zb or {}
     ez = (zb.get("counters") or {}).get("ezsp_counters") or {}
     if z.counters.ts > (zb.get("ts") or 0) and z.counters.now and (ez or len(z.counters.now) > 20):  # heard since the last scan
         zb = {**zb, "ts": z.counters.ts, "counters": {**(zb.get("counters") or {}), "ezsp_counters": {
             **ez, **{k: v for k, v in z.counters.now.items() if not ez or k in ez}}}}
     crow, cbadge = counter_rows(zb)
-    sections.append({"id": "counters", "title": "The stick's counters", "open": False, "rows": crow,
-                     "badge": cbadge or "not read yet",
-                     "note": "Counted by the stick since it last started. Read with the daily Zigbee scan, or now: "
-                             "that also measures channel noise, which keeps the radio busy for about 4 seconds."})
+    main = [r for r in crow if r["key"] in ("cnt-share", "cnt-aps")]
+    # numbers since the start say little by themselves: only errors on the USB link are marked
+    rest = [r | {"sub": True, "state": r["state"] if r["key"].startswith("cnt-ASH") else ""} for r in crow if r not in main]
+    worst = next((x for x in ("down", "degraded") if any(r["state"] == x for r in main)), "up" if main else "")
+    rows = list(main)
+    if rest:
+        rows += [{"label": "All counters", "key": "cnt-all", "state": "", "value": cbadge}] + rest
+    if z.counters_off():
+        rows.append({"label": "Live error counters", "tool": True, "key": "stick-live", "state": "",
+                     "value": "Tells you at once when the stick counts errors. ZHA restarts once, which takes about a minute.",
+                     "actions": [{"id": "follow_counters", "label": "Turn on"}]})
+    rows.append({"label": "Read counters", "tool": True, "key": "tool-count", "state": "",
+                 "value": "Reads the numbers now instead of with the daily scan. It also measures channel noise, which keeps the radio "
+                          "busy for about 4 seconds.",
+                 "actions": [{"id": "counters", "label": "Read counters"}]})
+    part("counters", "Radio quality", f"failed sends {main[0]['value'].split(' % ')[0]} %" if main and main[0]["key"] == "cnt-share"
+         else cbadge or "not read yet", "How well messages get through, counted by the stick since it last started.", rows, worst)
+
+    # the stick itself
+    rows = [{"label": lb, "key": f"about-{lb}", "state": "", "value": str(v)} for lb, v in [
+        ("Type", _radio(st.get("radio")) if st.get("radio") else ""), ("Firmware", fw), ("Connected at", st.get("path")),
+        ("Speed", f"{st['baud']} baud" if st.get("baud") else ""), ("Address (IEEE)", st.get("ieee")),
+        ("Network ID (PAN)", st.get("pan")), ("Radio library", st.get("lib"))] if v not in (None, "")]
+    part("stick-about", "About the stick", f"firmware {fw}", "Model, firmware and how it is connected.", rows)
+
     gone = [d for d in z.devices.values() if not d["coordinator"] and z.gone(d)]
     if gone:
-        sections.append({"id": "gone", "title": "Probably no longer in use", "open": False, "filter": True,
-                         "badge": _count(len(gone), "1 device", "{} devices"),
-                         "note": f"Not heard for over {_zhalink().GONE_DAYS} days. Remove the ones that are gone: they are "
-                                 "removed from ZHA and Home Assistant, with their entities. One you still use can be "
-                                 "paired again.",
-                         "actions": [rm_action(z, "gone")],
-                         "rows": [{"label": d["name"], "state": "", "key": f"gone-{d['ieee']}",
-                                   "value": f"last heard {_t(d['seen'])} · {d['manuf']} {d['model']}",
-                                   "actions": [rm_action(z, d["ieee"])]}
-                                  for d in sorted(gone, key=lambda d: name_key(d["name"]))]})
+        part("gone", "Old devices", _count(len(gone), "1 device", "{} devices"),
+             f"Not heard for over {_zhalink().GONE_DAYS} days. Remove the ones that are gone: they are "
+             "removed from ZHA and Home Assistant, with their entities. One you still use can be paired again.",
+             [{"label": d["name"], "state": "", "key": f"gone-{d['ieee']}",
+               "value": f"last heard {_t(d['seen'])} · {d['manuf']} {d['model']}", "actions": [rm_action(z, d["ieee"])]}
+              for d in sorted(gone, key=lambda d: name_key(d["name"]))], filter=True, actions=[rm_action(z, "gone")])
     progress = None
     running = [r for r in z.pings.values() if r["running"]]
     if running:
@@ -1617,15 +1663,7 @@ def stick_panel(z, zb, busy) -> dict:
                     "seconds": 240}
     elif z.hang["checking"]:
         progress = {"label": "Testing the stick: pinging routers", "started": z.hang.get("started") or now, "seconds": 0}
-    bad = sum(1 for r in rows if r.get("state") in ("down", "degraded") and not r.get("sub"))
-    return {"id": "zigbee-stick", "tab": "tools", "title": "Zigbee stick",
-            "subtitle": " · ".join(x for x in [_radio(st.get("radio")) if st.get("radio") else "",
-                                               f"channel {st['channel']}" if st.get("channel") else "",
-                                               _count(bad, "1 thing to look at", "{} things to look at") if bad else "works"] if x),
-            "actions": [{"id": "ping", "label": "Ping", "options": ping_options(z)},
-                        {"id": "neighbours", "label": "Scan neighbours"},
-                        {"id": "counters", "label": "Read counters"}],
-            "rows": rows, "sections": sections, "progress": progress}
+    return {"id": "zigbee-stick", "tab": "tools", "title": "Zigbee stick", "sections": sections, "progress": progress}
 
 
 ZB_HIST = 30        # Zigbee noise scans kept

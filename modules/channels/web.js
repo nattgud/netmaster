@@ -148,5 +148,27 @@ export default function setup(nm) {
       ${s.cards?.length ? `<ul class="zb-cards">${s.cards.map(card).join('')}</ul>` : ''}`;
   }
 
-  return { views: { devices: table, timeline, pairing } };
+  // The stick: a clear answer first, then what needs a look; every other part is folded. A row with "sub" rows after
+  // it opens to show them; a "tool" row is a button with what it does.
+  function stick(s) {
+    const groups = [];
+    for (const r of s.rows) { if (r.sub && groups.length) groups[groups.length - 1].subs.push(r); else groups.push({ r, subs: [] }); }
+    const bad = (x) => /down|degraded/.test(x || ''), q = (r) => `data-q="${esc(`${r.label} ${r.value || ''}`.toLowerCase())}"`;
+    const line = (r) => `<span class="zb-k">${bad(r.state) || r.key?.startsWith('ping-') ? `<span class="zb-dot ${esc(r.state)}"></span>` : ''}<span>${esc(r.label)}</span></span><span class="zb-v">${parts(r.value)}</span>`;
+    const raw = (r) => (r.detail ? `<details class="zb-det" ${nm.openAttr(`stick/raw/${r.key}`)}><summary class="small">Details</summary><pre class="zb-raw">${esc(r.detail)}</pre></details>` : '');
+    const rowHtml = ({ r, subs }) => {
+      if (r.head) return `<li class="zb-head ${esc(r.state)}"><span class="zb-dot ${esc(r.state)}"></span><div><b>${esc(r.label)}</b><div class="small muted">${parts(r.value)}</div></div></li>`;
+      if (r.tool) return `<li class="zb-tool"><div><b>${esc(r.label)}</b><div class="small muted">${esc(r.value)}</div></div>${nm.acts(r.actions)}</li>`;
+      if (subs.length) return `<li class="zb-fold ${esc(r.state || '')}" ${q(r)}><details ${nm.openAttr(`stick/${r.key}`)}><summary>${line(r)}<span class="zb-more" aria-hidden="true">›</span></summary>
+        <ul class="zb-list">${subs.map((x) => `<li class="zb-line"><div class="zb-lr">${line(x)}</div>${raw(x)}</li>`).join('')}</ul></details></li>`;
+      return `<li class="zb-line ${esc(r.state || '')}" ${q(r)}><div class="zb-lr">${line(r)}${r.actions?.length ? nm.acts(r.actions, { compact: true, icons: ICONS }) : ''}</div>${raw(r)}</li>`;
+    };
+    const tools = groups.filter((g) => g.r.tool);  // the buttons last, after what they are about
+    const pings = groups.filter((g) => g.r.key?.startsWith('ping-'));
+    const facts = groups.filter((g) => !tools.includes(g) && !pings.includes(g));
+    return `<div class="zb-stick ${esc(s.state || '')}"><ul class="zb-list">${facts.map(rowHtml).join('')}</ul>
+      ${tools.length ? `<ul class="zb-list zb-tools">${tools.map(rowHtml).join('')}${pings.map(rowHtml).join('')}</ul>` : ''}</div>`;
+  }
+
+  return { views: { devices: table, timeline, pairing, stick } };
 }

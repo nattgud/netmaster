@@ -14,8 +14,9 @@ import re
 MOVING = {"temperature": "temperature", "humidity": "humidity", "atmospheric_pressure": "air pressure",
           "pressure": "air pressure", "carbon_dioxide": "carbon dioxide"}
 MIN_GAPS = 12          # changes needed before a value has a rhythm
-FLOOR, CEIL = 3 * 3600, 24 * 3600   # s: never call a value stuck sooner, nor wait longer
-AGAIN_FLOOR = 3600     # s: a value that was stuck in the last days is judged sooner
+FLOOR, CEIL = 3 * 3600, 24 * 3600   # s: never call a value stuck sooner while the device sends, nor wait longer
+AGAIN_ONE = 2 * 3600   # s: the same, for a value that was stuck in the last days
+SILENT = 3600          # s: never call a device that sends nothing at all silent sooner
 AGAIN_S = 3 * 86400
 
 
@@ -29,43 +30,53 @@ def number(v) -> float | None:
 
 class ValueWatch:
     def __init__(self, was: dict | None = None, stuck: dict | None = None):
-        self.t: dict[str, dict] = {}   # entity_id → {"v", "ts" last change, "base" usable since, "gaps"}
+        self.t: dict[str, dict] = {}   # entity_id → {"v", "ts" last change, "down" s of it without ZHA,
+        # "back" when ZHA last came back, "off" since when it is away, "gaps" between changes}
         self.was = {k: float(v) for k, v in (was or {}).items()}  # entity_id → when it was last found stuck
         # found stuck, and stays so until the value really changes, also over a restart: entity_id → {"since", "v", "alive"}
         self.stuck: dict[str, dict] = {k: dict(v) for k, v in (stuck or {}).items()}
 
-    def feed(self, eid: str, value, ts: float) -> bool:
-        """A state from Home Assistant. True when the value really changed. The same value again (a restart
-        restores it) is not a sign of life; unavailable time never counts as silence."""
+    def feed(self, eid: str, value, ts: float, now: float | None = None) -> bool:
+        """A state from Home Assistant, changed at ts and received now. True when the value really changed. The same
+        value again (a restart restores it) is not a sign of life; time without Home Assistant or ZHA is not silence."""
         v = number(value)
         e = self.t.get(eid)
         if v is None:
-            if e:
-                e["off"] = True
+            if e and e["off"] is None:
+                e["off"] = ts
             return False
         if e is None:
-            self.t[eid] = {"v": v, "ts": ts, "base": ts, "off": False, "gaps": collections.deque(maxlen=60)}
+            self.t[eid] = {"v": v, "ts": ts, "down": 0.0, "back": ts, "off": None, "gaps": collections.deque(maxlen=60)}
             st = self.stuck.get(eid)
             if st and st.get("v") == v:
                 self.t[eid]["ts"] = min(ts, st["since"])
             else:
                 self.stuck.pop(eid, None)
             return False
-        back, e["off"] = e["off"], False
-        if back:
-            e["base"] = ts
-        if v == e["v"] or ts < e["ts"]:
+        if e["off"] is not None:
+            at = max(ts, now or ts)
+            e["down"] += max(0.0, at - e["off"])
+            e["off"], e["back"] = None, at
+        if ts <= e["ts"]:
             return False
-        if not back and e["base"] <= e["ts"]:  # a gap across a restart says nothing about the sensor
-            e["gaps"].append(ts - e["ts"])
-        e["v"], e["ts"], e["base"] = v, ts, ts
+        if v == e["v"]:
+            e["back"] = max(e["back"], ts)
+            return False
+        gap = ts - e["ts"] - e["down"]
+        u = self.rhythm(eid)
+        if u and gap >= max(FLOOR, 8 * u):
+            self.was[eid] = ts  # it stood still before NetMaster looked: be quicker next time
+        elif not e["down"]:  # a gap across a restart says nothing about the sensor
+            e["gaps"].append(gap)
+        e["v"], e["ts"], e["down"] = v, ts, 0.0
         self.stuck.pop(eid, None)
         return True
 
-    def restart(self, ts: float):
-        """ZHA was away: silence is counted from here."""
+    def away(self, ts: float):
+        """The connection to Home Assistant is gone: time does not count until a value comes again."""
         for e in self.t.values():
-            e["base"] = max(e["base"], ts)
+            if e["off"] is None:
+                e["off"] = ts
 
     def history(self, eid: str, rows: list[tuple[float, object]]):
         """Earlier states, oldest first. A fault already found is not forgotten because of what came before it."""
@@ -80,12 +91,17 @@ class ValueWatch:
         for eid in eids:
             self.stuck.pop(eid, None)
             if eid in self.t:
-                self.t[eid]["base"] = now
+                self.t[eid]["down"] = now - self.t[eid]["ts"]
 
     def rhythm(self, eid: str) -> float | None:
         """How long this value usually stands still (the slow quarter of its changes), or None when not known yet."""
         g = sorted((self.t.get(eid) or {}).get("gaps") or [])
         return g[(len(g) * 3) // 4] if len(g) >= MIN_GAPS else None
+
+    def longest(self, eid: str) -> float:
+        """How long it may stand still without anything being wrong (nearly the longest of its gaps)."""
+        g = sorted((self.t.get(eid) or {}).get("gaps") or [])
+        return g[(len(g) * 19) // 20] if g else 0
 
     def check(self, eids: list[str], seen: float | None, now: float) -> dict[str, dict]:
         """The values of one device that stand still: {entity_id: {"since", "usual", "alive"}}. alive: the device
@@ -94,7 +110,7 @@ class ValueWatch:
         usual = {e: self.rhythm(e) for e in eids}
         for eid in eids:
             e = self.t.get(eid)
-            if not e or e["off"]:
+            if not e or e["off"] is not None:
                 continue
             if self.stuck.get(eid, {}).get("alive"):
                 out[eid] = self.stuck[eid]
@@ -106,12 +122,15 @@ class ValueWatch:
                     continue
                 u = max(usual[x] for x in other) * 3
             again = now - self.was.get(eid, 0) < AGAIN_S
-            limit = min(CEIL, max(AGAIN_FLOOR, 4 * u) if again else max(FLOOR, 8 * u))
-            if now - max(e["ts"], e["base"]) < limit:
-                continue
             heard = max([seen or 0] + [self.t[x]["ts"] for x in eids if x != eid and x in self.t])
-            out[eid] = {"since": e["ts"], "usual": u, "v": e["v"], "again": again,
-                        "alive": heard >= e["ts"] + min(3600, limit / 2)}
+            alive = heard >= e["ts"] + min(3600, 2 * u)
+            if alive:  # one value may be calm for a while: give it longer
+                limit = max(AGAIN_ONE, 6 * u) if again else max(FLOOR, 8 * u)
+            else:      # the whole device is silent, which it never is for long
+                limit = max(SILENT, 4 * u, 0 if again else 3 * self.longest(eid))
+            if now - e["ts"] - e["down"] < min(CEIL, limit) or now - e["back"] < min(3600, 2 * u):
+                continue
+            out[eid] = {"since": e["ts"], "usual": u, "v": e["v"], "again": again, "alive": alive}
             if out[eid]["alive"]:
                 self.stuck[eid] = out[eid]
                 self.was[eid] = now

@@ -335,7 +335,7 @@ class Zha:
         self.watch = None  # the subscription went with the connection
         now = time.time()  # Home Assistant itself is restarting: that ZHA stopped with it says nothing about the stick
         self.stick_ev = collections.deque((e for e in self.stick_ev if e["code"] or now - e["ts"] > 60), maxlen=30)
-        self.values_w.restart(now)
+        self.values_w.away(now)
         self.ent_sub = None
         self.ent_ids = ()
         if not self.stop:
@@ -483,7 +483,7 @@ class Zha:
             if eid not in self.values_w.t:
                 self.no_history.add(eid)
             if eid not in self.no_history:
-                self.values_w.feed(eid, s, ts)
+                self.values_w.feed(eid, s, ts, time.time())
         elif cls == "battery" and a.get("unit_of_measurement") == "%":
             b = zbwatch.number(s)
             if b is None:
@@ -884,7 +884,6 @@ class Zha:
         try:
             await self.refresh_devices()
             self.state, self.error = "ready", ""
-            self.values_w.restart(time.time())
             await self._load_stick()
         except Exception as e:
             self.error = str(e)[:300]

@@ -110,3 +110,46 @@
 .zb-help > summary { cursor: pointer; color: var(--accent); }
 .zb-help ul { margin: .4rem 0 0; padding-left: 1.2rem; display: grid; gap: .3rem; }
 .zb-help p { margin: .4rem 0 0; }
+
+/* The stick: a clear answer first, then folded parts. The parts are NetMaster's own sections, drawn as one list. */
+.mp-sec:has(> .mp-sec-body > .zb-stick) { padding: 0; }
+.mp-sec:has(> .mp-sec-body > .zb-stick) > summary { display: flex; align-items: center; gap: .6rem; padding: .7rem .2rem; list-style: none; }
+.mp-sec:has(> .mp-sec-body > .zb-stick) > summary::-webkit-details-marker { display: none; }
+.mp-sec:has(> .mp-sec-body > .zb-stick) > summary > b { flex: none; }
+.mp-sec:has(> .mp-sec-body > .zb-stick) > summary > .muted { flex: 1 1 auto; min-width: 0; text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-sec:has(> .mp-sec-body > .zb-stick) > summary::after { content: "›"; flex: none; color: var(--muted); transition: transform .15s; }
+.mp-sec[open]:has(> .mp-sec-body > .zb-stick) > summary::after { transform: rotate(90deg); }
+.mp-sec:has(> .mp-sec-body > .zb-stick.degraded) > summary > .muted { color: var(--warn); }
+.mp-sec:has(> .mp-sec-body > .zb-stick.down) > summary > .muted { color: var(--bad); }
+.mp-sec > .mp-sec-body:has(> .zb-stick) { padding: 0 .2rem .9rem; }
+.mp-sec:has(.zb-head) { border-top: 0; }
+.mp-sec:has(.zb-head) > summary { display: none !important; }
+.zb-stick { width: 0; min-width: 100%; }
+.zb-stick .zb-list { list-style: none; margin: 0; padding: 0; }
+.zb-stick li[hidden] { display: none; }
+.zb-head { display: flex; gap: .7rem; align-items: flex-start; padding: .2rem 0 .6rem; }
+.zb-head b { font-size: 1.1rem; }
+.zb-head .zb-dot { width: 14px; height: 14px; margin-top: .3rem; }
+.zb-lr, .zb-fold summary { display: flex; align-items: baseline; gap: .2rem .8rem; padding: .4rem 0; font-size: .92rem; }
+.zb-line + .zb-line, .zb-line + .zb-fold, .zb-fold + .zb-line, .zb-fold + .zb-fold { border-top: 1px solid var(--border); }
+.zb-k { flex: 0 0 15rem; max-width: 45%; color: var(--muted); }
+.zb-k .zb-dot { margin-inline-end: .45rem; }
+.zb-v { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.zb-fold summary { cursor: pointer; list-style: none; }
+.zb-fold summary::-webkit-details-marker { display: none; }
+.zb-fold summary .zb-more { flex: none; color: var(--muted); transition: transform .15s; }
+.zb-fold details[open] > summary .zb-more { transform: rotate(90deg); }
+.zb-fold details > .zb-list { margin: 0 0 .6rem; margin-inline-start: .3rem; padding-inline-start: .8rem; border-inline-start: 2px solid var(--border); }
+.zb-fold .zb-list .zb-k { flex-basis: 14rem; }
+.zb-stick:has(.zb-head) .zb-line .zb-k, .zb-stick:has(.zb-head) .zb-fold > details > summary .zb-k { color: var(--text); font-weight: 600; }
+.zb-tools { margin-top: .6rem !important; display: grid; gap: .5rem; }
+.zb-tool { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .6rem .7rem; background: var(--panel-2); border-radius: 8px; }
+.zb-tool > div { flex: 1 1 16rem; min-width: 0; }
+@media (max-width: 600px) {  /* a short value stays on the line, a long one gets its own */
+  .zb-lr, .zb-fold summary { flex-wrap: wrap; position: relative; justify-content: space-between; }
+  .zb-k { flex: 0 1 auto; max-width: none; }
+  .zb-v { flex: 0 1 auto; }
+  .zb-fold summary { padding-inline-end: 1.4rem; }
+  .zb-fold summary .zb-more { position: absolute; inset-inline-end: .2rem; top: .4rem; }
+}
+[dir="rtl"] .mp-sec[open]:has(> .mp-sec-body > .zb-stick) > summary::after, [dir="rtl"] .zb-fold details[open] > summary .zb-more { transform: rotate(-90deg); }
