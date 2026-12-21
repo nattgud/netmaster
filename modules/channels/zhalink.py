@@ -304,6 +304,7 @@ class Zha:
         self.hang = {"checking": False, "checked": 0.0, "told": bool(told.get("hang")), "result": ""}
         self.change_told = float(told.get("change") or 0)  # when we last alerted about a network change
         self.change_key = str(told.get("change_key") or "")  # and which one
+        self.via: dict[str, dict] = dict(told.get("via") or {})  # where a device joined: {"at" parent, "ts"}, see _parent
         self.pings: collections.OrderedDict[str, dict] = collections.OrderedDict()
         self.topo: dict | None = None  # a neighbour scan going on
         self.values_w = zbwatch.ValueWatch(told.get("was"), told.get("stuck"))
@@ -346,7 +347,7 @@ class Zha:
     def _keep(self):
         self.save({"offline": sorted(self.offline_told), "battery": sorted(self.batt_told), "zha": self.zha_told,
                    "hang": self.hang["told"], "change": self.change_told, "change_key": self.change_key,
-                   "nets": self.nets, "was": self.values_w.was,
+                   "nets": self.nets, "via": self.via, "was": self.values_w.was,
                    "stuck": self.values_w.stuck, "stuck_told": sorted(self.stuck_told), "noconf": self.noconf,
                    "faults": self.faults_told, "stick_ev": list(self.stick_ev), "reloads": self.reloads_told})
 
@@ -783,6 +784,10 @@ class Zha:
     async def _after_topology(self):
         for wait in (90, 150):  # ZHA scans the routers one by one in the background, and says nothing when done
             await asyncio.sleep(wait)
+            if wait == 150 and self.topo:
+                for v in self.via.values():  # the tables are now newer than these
+                    if v["ts"] < self.topo["start"]:
+                        v["ts"] = 0
             try:
                 await self.refresh_devices()
             except Exception:
@@ -899,7 +904,7 @@ class Zha:
         for d in devs or []:  # a router's (or the stick's) neighbour table names its children
             for n in d.get("neighbors") or []:
                 if str(n.get("relationship") or "").split(".")[-1].lower() == "child" and n.get("ieee"):
-                    parent[str(n["ieee"])] = str(d.get("ieee"))
+                    parent.setdefault(str(n["ieee"]), []).append(str(d.get("ieee")))
         for d in devs or []:
             ieee = str(d.get("ieee"))
             ents = [e.get("entity_id") for e in d.get("entities") or [] if e.get("entity_id")]
@@ -911,7 +916,7 @@ class Zha:
                 "power": d.get("power_source") or "", "type": d.get("device_type") or "", "lqi": d.get("lqi"),
                 "rssi": d.get("rssi"), "seen": parse_time(d.get("last_seen")), "available": d.get("available", True),
                 "coordinator": bool(d.get("active_coordinator")), "entities": ents,
-                "neighbors": len(d.get("neighbors") or []), "parent": parent.get(ieee, ""), "ep": basic_endpoint(d),
+                "neighbors": len(d.get("neighbors") or []), "parent": self._parent(ieee, parent.get(ieee) or []), "ep": basic_endpoint(d),
             }
             try:
                 self.nwk_ieee[int(d.get("nwk"))] = ieee
@@ -925,6 +930,15 @@ class Zha:
         ids = tuple(sorted(ent_dev))
         if ids != self.ent_ids:
             await self._watch_entities(ids)
+
+    def _parent(self, ieee: str, listed: list[str]) -> str:
+        """The device it talks through. ZHA's neighbour tables are hours old, and the router it left may still list it:
+        what the stick said when it joined goes first, until the tables agree or a newer scan says otherwise."""
+        v = self.via.get(ieee)
+        if v and (listed == [v["at"]] or v["at"] not in listed and time.time() - v["ts"] > 86400):
+            v = None
+            del self.via[ieee]
+        return v["at"] if v else listed[-1] if listed else ""
 
     def _availability(self, old):
         gone, back = [], []
@@ -1274,6 +1288,13 @@ class Zha:
         parent = nwks[-1] if len(nwks) > 1 else None
         p_ieee = self.nwk_ieee.get(parent) if parent is not None else None
         pd = self.devices.get(p_ieee or "") or {}
+        if parent == 0:
+            p_ieee = next((i for i, x in self.devices.items() if x["coordinator"]), "")
+        if ieee and p_ieee and p_ieee != ieee and "DENY" not in text:
+            self.via[ieee] = {"at": p_ieee, "ts": time.time()}
+            if ieee in self.devices:
+                self.devices[ieee]["parent"] = p_ieee
+            self._keep()
         if "DENY" in text:
             plain, lvl = "the stick did not let it in: the network was not open where it tried to join", "warning"
             if self.pair:
