@@ -1,14 +1,15 @@
 {
   "id": "channels",
   "name": "Wi-Fi and Zigbee",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "author": "NetMaster",
-  "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. With ZHA in Home Assistant: add Zigbee devices step by step and see what ZHA does with them, check that they really work, remove devices, see every device's signal, battery and last contact, and ZHA's warnings in plain words. Watches the Zigbee stick: whether it answers, what changed, which devices did not follow a stick or channel change, and its own error counters. Never changes a channel.",
+  "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. With ZHA in Home Assistant: add Zigbee devices step by step and see what ZHA does with them, check that they really work, remove devices, see every device's signal, battery and last contact, and ZHA's warnings in plain words. Watches the Zigbee stick: whether it answers, what changed, which devices did not follow a stick or channel change, and its own error counters. Tells when a sensor's values stand still although it still sends. Never changes a channel.",
   "provides": [],
   "requires": [],
   "files": [
     "module.py",
     "zhalink.py",
+    "zbwatch.py",
     "strings.tsv",
     "web.js",
     "web.css"
@@ -127,6 +128,11 @@
       "id": "counters",
       "label": "Read the stick's counters",
       "panel_only": true
+    },
+    {
+      "id": "follow_counters",
+      "label": "Turn on",
+      "panel_only": true
     }
   ],
   "notifications": [
@@ -141,15 +147,22 @@
       "id": "zigbee_battery",
       "group": "Zigbee",
       "label": "Low battery in a Zigbee device",
-      "desc": "A Zigbee device's battery is at 15 % or lower.",
-      "match": "^Zigbee device .+ has low battery$"
+      "desc": "A Zigbee device's battery is at 15 % or lower, or fell a lot at once (damp, cold or a bad contact).",
+      "match": "^Zigbee device .+(?: has low battery|: battery fell from \\d+ % to \\d+ %)$"
+    },
+    {
+      "id": "zigbee_values",
+      "group": "Zigbee",
+      "label": "A Zigbee sensor's values stand still",
+      "desc": "Temperature, humidity and similar values that have stopped changing although the device still sends, or a device that joined without its reporting being set up.",
+      "match": "^Zigbee device .+(?: stopped changing| joined, but its reporting is not set up)$|^Several Zigbee sensors stopped changing at the same time$"
     },
     {
       "id": "zigbee_zha",
       "group": "Zigbee",
       "label": "ZHA or the Zigbee stick has a problem",
-      "desc": "ZHA has not worked for 5 minutes, works again, reports trouble with the Zigbee stick, or no Zigbee device is heard and routers do not answer (the stick may have hung).",
-      "match": "^Zigbee \\(ZHA\\) (?:is not working|works again)$|^Problem with the Zigbee stick$|^The Zigbee stick (?:is not answering|answers again)$"
+      "desc": "ZHA has not worked for 5 minutes, works again, reports trouble with the Zigbee stick, loses it again and again, the stick counts errors, or no Zigbee device is heard and routers do not answer (the stick may have hung).",
+      "match": "^Zigbee \\(ZHA\\) (?:is not working|works again)$|^Problem with the Zigbee stick$|^ZHA keeps losing the Zigbee stick$|^The Zigbee stick counts errors$|^The Zigbee stick (?:is not answering|answers again)$"
     },
     {
       "id": "zigbee_change",

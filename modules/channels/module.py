@@ -378,6 +378,9 @@ class Module(ModuleBase):
         if action_id == "stop_pair":
             await self.z.end_pairing()
             return "Zigbee is closed for new devices"
+        if action_id == "follow_counters":
+            n = await self.z.follow_counters()
+            return f"Turned on {n} counters in Home Assistant. ZHA restarts by itself within a minute."
         if action_id == "reconfigure":
             await self.z.reconfigure(str(value or "").lower())
             return "Checking. If it runs on battery, press its button now: ZHA only waits a few seconds."
@@ -767,6 +770,11 @@ def device_checks(z, ieee: str, since: float | None, battery_hint=None) -> list[
     r = z.reconf if z.reconf and z.reconf["ieee"] == ieee else None
     if r and since and r["start"] < since - 5:
         r = None  # a check from before this pairing says nothing about the device now
+    if ieee in z.noconf and not (r and r["running"]):
+        rows.append({"label": "Reporting", "value": "not set up: it left and joined again, and ZHA did not set it up a second "
+                     "time · press its button, then Check configuration", "state": "down",
+                     "actions": [{"id": "reconfigure", "label": "Check configuration", "value": ieee}]})
+        return rows
     rows.append(reconf_row(r, batt_dev) if r else {"label": "Reporting", "value": "not checked: press Check configuration", "state": "",
                                          "actions": [{"id": "reconfigure", "label": "Check configuration", "value": ieee}]})
     return rows
@@ -1044,6 +1052,14 @@ def device_rows(z) -> tuple[list[dict], int]:
         if sig in ("down", "degraded") and d["available"]:
             problems.append("weak signal")
             state = state if state == "down" else "degraded"
+        if d["ieee"] in z.noconf:
+            problems.append("joined again, but its reporting is not set up: press its button, then Check configuration")
+            state = state if state == "down" else "degraded"
+        still = z.still_what(d["ieee"]) if d["available"] else None
+        if still:
+            what, ts, _, alive = still
+            problems += [f"{what} stopped changing {_t(ts)}"] if alive else [f"no new values since {_t(ts)}"]
+            state = "down" if alive else state if state == "down" else "degraded"
         quiet_h = 25 if batt_dev else 3
         if d["available"] and d["seen"] and now - d["seen"] > quiet_h * 3600:
             problems.append("quiet for a long time")
@@ -1402,6 +1418,11 @@ def counter_rows(zb) -> tuple[list[dict], str]:
         pct = round(100 * fail / (ok + fail), 1)
         rows.insert(0, {"label": "Failed sends", "value": f"{pct} % of {ok + fail}", "key": "cnt-share",
                         "state": "down" if pct >= 5 else "degraded" if pct >= 1 else "up"})
+    ok, fail = (sum(cs.get(n, 0) for cs in cur.values()) for n in ("APS_DATA_TX_UNICAST_SUCCESS", "APS_DATA_TX_UNICAST_FAILED"))
+    if ok + fail >= 50:
+        pct = round(100 * fail / (ok + fail), 1)  # also counts devices that are switched off or gone
+        rows.insert(1, {"label": "Messages without an answer", "value": f"{pct} % of {ok + fail}", "key": "cnt-aps",
+                        "state": "degraded" if pct >= 10 else "up"})
     rows[-1:] and rows.append({"label": "All counters", "value": f"{len(raw)} values", "state": "", "key": "cnt-raw",
                                "detail": "\n".join(raw)})
     return rows, f"read {_t(zb.get('ts'))}"
@@ -1511,6 +1532,21 @@ def stick_panel(z, zb, busy) -> dict:
                      f"last message {_ago(silent)} ago" if silent is not None else "no message yet",
                      f"{heard_6h} of {len(devs)} devices heard in the last 6 hours",
                      _count(len(routers), "1 router working", "{} routers working")] if x)})
+    events = [e for e in z.stick_ev if now - e["ts"] < 7 * 86400]
+    today = sum(1 for e in events if now - e["ts"] < 86400)
+    rows.append({"label": "Contact", "key": "stick-contact", "state": "down" if today >= 3 else "degraded" if today else "up",
+                 "value": "no lost contact seen in the last 7 days" if not events else "lost 1 time in the last 7 days"
+                          if len(events) == 1 else f"lost {len(events)} times in the last 7 days"})
+    for e in reversed(events[-5:]):
+        rows.append({"label": "The stick" if e["code"] else "ZHA", "sub": True, "state": "", "key": f"ev-{e['ts']}",
+                     "value": f"{_t(e['ts'])} · {e['text']}"})
+    for text, n in z.counters.faults(now).items():
+        rows.append({"label": "Counted errors", "key": f"fault-{text}", "state": "degraded", "value": f"{text} · {n} in the last day"})
+    if z.counters_off():
+        rows.append({"label": "Live error counters", "key": "stick-live", "state": "",
+                     "value": "off in Home Assistant · turned on, NetMaster hears at once when the stick counts errors · ZHA "
+                              "restarts once, which takes about a minute",
+                     "actions": [{"id": "follow_counters", "label": "Turn on"}]})
     direct = [d for d in devs if (z.devices.get(d.get("parent") or "") or {}).get("coordinator")]
     rows.append({"label": "Parents", "key": "stick-parents", "state": "",
                  "value": f"{len(direct)} directly on the stick · {sum(1 for d in devs if d.get('parent') and d not in direct)} via routers"
@@ -1518,7 +1554,8 @@ def stick_panel(z, zb, busy) -> dict:
     # what changed, and what did not follow
     for c in z.changes[-3:]:
         rows.append({"label": "Network change", "key": f"chg-{c['ts']}", "state": "",
-                     "value": f"{_t(c['ts'])} · {change_text(c)}"})
+                     "value": (_t(c["ts"]) if _zhalink().exact(c) else "between {} and {}".format(
+                         *(time.strftime("%Y-%m-%d %H:%M", time.localtime(c[k])) for k in ("from", "ts")))) + f" · {change_text(c)}"})
     c = z.last_change()
     lost = sorted(z.lost_since_change(), key=lambda d: name_key(d["name"]))
     if c:
@@ -1547,7 +1584,12 @@ def stick_panel(z, zb, busy) -> dict:
                      "value": f"{r['name']} · " + ("waiting for an answer…" if r["running"] else
                                                     f"answered in {r['ms']} ms" if r["ok"] else r["why"])})
     sections = []
-    crow, cbadge = counter_rows(zb or {})
+    zb = zb or {}
+    ez = (zb.get("counters") or {}).get("ezsp_counters") or {}
+    if z.counters.ts > (zb.get("ts") or 0) and z.counters.now and (ez or len(z.counters.now) > 20):  # heard since the last scan
+        zb = {**zb, "ts": z.counters.ts, "counters": {**(zb.get("counters") or {}), "ezsp_counters": {
+            **ez, **{k: v for k, v in z.counters.now.items() if not ez or k in ez}}}}
+    crow, cbadge = counter_rows(zb)
     sections.append({"id": "counters", "title": "The stick's counters", "open": False, "rows": crow,
                      "badge": cbadge or "not read yet",
                      "note": "Counted by the stick since it last started. Read with the daily Zigbee scan, or now: "
