@@ -13,6 +13,7 @@ import re
 # Not light (0 all night), power (0 when off) or battery (the same for weeks).
 MOVING = {"temperature": "temperature", "humidity": "humidity", "atmospheric_pressure": "air pressure",
           "pressure": "air pressure", "carbon_dioxide": "carbon dioxide"}
+BLANK = (22.0, 80.0)   # °C and % that a TH01/SNZB-02 sends when it restarts or gets nothing from its measuring part
 MIN_GAPS = 12          # changes needed before a value has a rhythm
 FLOOR, CEIL = 3 * 3600, 24 * 3600   # s: never call a value stuck sooner while the device sends, nor wait longer
 AGAIN_ONE = 2 * 3600   # s: the same, for a value that was stuck in the last days
@@ -30,6 +31,7 @@ def number(v) -> float | None:
 
 class ValueWatch:
     def __init__(self, was: dict | None = None, stuck: dict | None = None):
+        self.fine: set[str] = set()    # values seen with decimals: only there does an exact 22 or 80 mean anything
         self.t: dict[str, dict] = {}   # entity_id → {"v", "ts" last change, "down" s of it without ZHA,
         # "back" when ZHA last came back, "off" since when it is away, "gaps" between changes}
         self.was = {k: float(v) for k, v in (was or {}).items()}  # entity_id → when it was last found stuck
@@ -45,6 +47,8 @@ class ValueWatch:
             if e and e["off"] is None:
                 e["off"] = ts
             return False
+        if v % 1:
+            self.fine.add(eid)
         if e is None:
             self.t[eid] = {"v": v, "ts": ts, "down": 0.0, "back": ts, "off": None, "gaps": collections.deque(maxlen=60)}
             st = self.stuck.get(eid)

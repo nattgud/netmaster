@@ -80,6 +80,7 @@ LOST_DAYS = 3          # heard this close before a stick or channel change, and 
 BATTERY_DROP = 30       # % lost at once: not an empty battery, but damp, cold or a bad contact
 HISTORY_H = 48         # h of values read at the start, to learn how often each one changes
 VALUES_EVERY = 300     # s between looks at values that stand still
+BLANK_WAIT = 120       # s a sensor may show its start values (a pairing, a new battery) before it is an alert
 LISTEN_S, LISTEN_EVERY = 60, 6 * 3600   # s of detailed log when something looks wrong, and how seldom
 RELOADS = 3            # this many lost contacts with the stick in a day is an alert
 CONF_WAIT = 40         # s after a device joined again for ZHA to start setting it up
@@ -311,6 +312,8 @@ class Zha:
         self.stuck_told: set[str] = set(told.get("stuck_told") or [])  # devices alerted for values that stand still
         self.still: dict[str, dict] = {}        # ieee → {entity_id: {"since", "usual", "alive"}}
         self.values_ts = 0.0
+        self.blank_told: set[str] = set(told.get("blank") or [])  # devices we alerted for showing only start values
+        self.fell: dict[str, tuple] = {}        # ieee → (from %, to %, when) for the last sudden fall of a battery
         self.no_history: set[str] = set()       # moving values whose history is not read yet
         self.history_task = None
         self.batt_was: dict[str, float] = {}    # entity_id → last battery value
@@ -348,7 +351,7 @@ class Zha:
         self.save({"offline": sorted(self.offline_told), "battery": sorted(self.batt_told), "zha": self.zha_told,
                    "hang": self.hang["told"], "change": self.change_told, "change_key": self.change_key,
                    "nets": self.nets, "via": self.via, "was": self.values_w.was,
-                   "stuck": self.values_w.stuck, "stuck_told": sorted(self.stuck_told), "noconf": self.noconf,
+                   "stuck": self.values_w.stuck, "stuck_told": sorted(self.stuck_told), "noconf": self.noconf, "blank": sorted(self.blank_told),
                    "faults": self.faults_told, "stick_ev": list(self.stick_ev), "reloads": self.reloads_told})
 
     def _health(self):
@@ -376,6 +379,8 @@ class Zha:
             if b is None or d["coordinator"]:
                 continue
             if b <= BATTERY_LOW and ieee not in self.batt_told:
+                if ieee not in self.blank_told and self.blank(ieee):
+                    continue  # _blank_watch tells both at once
                 self.batt_told.add(ieee)
                 changed = True
                 self.add_log("warning", d["name"], f"battery {b} %", "", ieee=ieee, kind="battery")
@@ -386,6 +391,7 @@ class Zha:
                 changed = True
         if changed:
             self._keep()
+        self._blank_watch(now)
         self._hang_watch(now)
         self._change_watch(now)
         self._conf_watch(now)
@@ -409,6 +415,45 @@ class Zha:
         what = kinds[0] if len(kinds) == 1 else "temperature and humidity" if kinds == ["humidity", "temperature"] else "several values"
         return what, min(v["since"] for v in s.values()), max(v["usual"] for v in s.values()), any(v["alive"] for v in s.values())
 
+    def blank(self, ieee) -> float | None:
+        """Since when a sensor shows exactly its start values, which are not readings, or None."""
+        got = {}
+        for e in self.moving(ieee):
+            st = self.ent_state[e]
+            v = zbwatch.number(st["s"])
+            if v is not None and (e in self.values_w.fine or ieee in self.blank_told):
+                if st["a"].get("unit_of_measurement") == "°F":
+                    v = round((v - 32) / 1.8, 1)
+                got[st["a"]["device_class"]] = (v, st["t"])
+        t, h = got.get("temperature"), got.get("humidity")
+        return max(t[1], h[1]) if t and h and (t[0], h[0]) == zbwatch.BLANK and abs(t[1] - h[1]) < 60 else None
+
+    def _blank_watch(self, now):
+        for ieee, d in self.devices.items():
+            since = self.blank(ieee) if d["available"] else None
+            told = ieee in self.blank_told
+            if since and not told and now - since >= BLANK_WAIT:
+                self.blank_told.add(ieee)
+                old, new, at = self.fell.get(ieee) or (0, 0, 0)
+                b = self.battery(ieee)
+                if b is not None and b <= BATTERY_LOW:
+                    self.batt_told.add(ieee)
+                self.add_log("warning", d["name"], "sends no real readings", "", ieee=ieee, kind="blank")
+                self.emit("warning", f"Zigbee device {d['name']} sends no real readings",
+                          "It shows exactly 22 °C and 80 %, which this kind of sensor sends when it has restarted and gets "
+                          "nothing from its measuring part. " +
+                          (f"Its battery fell from {old} % to {new} % at the same time. " if abs(at - since) < 600 else "") +
+                          "Often the battery is weak, its contact is bad or the sensor is damp: clean the contacts, let it "
+                          "dry and put in a fresh battery. If it comes back, the sensor is broken.", "zigbee_values")
+            elif told and not since and d["available"] and all(
+                    zbwatch.number(self.ent_state[e]["s"]) is not None for e in self.moving(ieee)) and self.moving(ieee):
+                self.blank_told.discard(ieee)
+                self.add_log("info", d["name"], "sends real readings again", "", ieee=ieee, kind="blank")
+            else:
+                continue
+            self._keep()
+            self.changed()
+
     def _values_watch(self, now):
         before = {k: sorted(v) for k, v in self.still.items()}
         self.still, changed = {}, False
@@ -425,7 +470,7 @@ class Zha:
                 self.add_log("info", d["name"], "its values change again", "", ieee=ieee, kind="stuck")
                 changed = True
         # a device that is quiet altogether shows in the list, and ZHA's own alert follows
-        new = [i for i, found in self.still.items() if i not in self.stuck_told
+        new = [i for i, found in self.still.items() if i not in self.stuck_told and i not in self.blank_told
                and any(v["alive"] or v.get("again") for v in found.values())]
         if len(new) >= MANY:
             self.emit("warning", "Several Zigbee sensors stopped changing at the same time",
@@ -493,10 +538,14 @@ class Zha:
             ieee = self.ent_dev.get(eid) or ""
             d = self.devices.get(ieee)
             if old is not None and old - b >= BATTERY_DROP and d:
-                if b <= BATTERY_LOW:
+                self.fell[ieee] = (round(old), round(b), ts)
+                both = ieee not in self.blank_told and self.blank(ieee)  # _blank_watch tells both at once
+                if b <= BATTERY_LOW and not both:
                     self.batt_told.add(ieee)  # this alert says more than the one for a low battery
                     self._keep()
                 self.add_log("warning", d["name"], f"battery fell from {round(old)} % to {round(b)} %", "", ieee=ieee, kind="battery")
+                if both:
+                    return
                 self.emit("warning", f"Zigbee device {d['name']}: battery fell from {round(old)} % to {round(b)} %",
                           "A battery does not empty that fast. Often it is damp, cold or a bad contact: check that the sensor "
                           "is dry and the battery sits firmly, and that its values still change.", "zigbee_battery")

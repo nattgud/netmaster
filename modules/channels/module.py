@@ -1056,7 +1056,11 @@ def device_rows(z) -> tuple[list[dict], int]:
             problems.append("joined again, but its reporting is not set up: press its button, then Check configuration")
             state = state if state == "down" else "degraded"
         still = z.still_what(d["ieee"]) if d["available"] else None
-        if still:
+        blank = z.blank(d["ieee"]) if d["available"] else None
+        if blank:
+            problems.append(f"no real readings since {_t(blank)}")
+            state = "down"
+        elif still:
             what, ts, _, alive = still
             problems += [f"{what} stopped changing {_t(ts)}"] if alive else [f"no new values since {_t(ts)}"]
             state = "down" if alive else state if state == "down" else "degraded"

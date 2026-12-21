@@ -51,7 +51,7 @@
     {
       "id": "channels",
       "name": "Wi-Fi and Zigbee",
-      "version": "1.10.2",
+      "version": "1.11.0",
       "author": "NetMaster",
       "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. With ZHA in Home Assistant: add Zigbee devices step by step and see what ZHA does with them, check that they really work, remove devices, see every device's signal, battery and last contact, and ZHA's warnings in plain words. Watches the Zigbee stick: whether it answers, what changed, which devices did not follow a stick or channel change, and its own error counters. Tells when a sensor's values stand still although it still sends. Never changes a channel.",
       "provides": [],
@@ -65,11 +65,11 @@
         "fr": "Montre quels réseaux Wi-Fi autour de vous partagent des canaux avec les vôtres, et où Wi-Fi, Zigbee (ZHA) et Bluetooth se chevauchent. Avec ZHA dans Home Assistant : ajoutez des appareils Zigbee pas à pas et voyez ce que ZHA en fait, vérifiez qu'ils fonctionnent vraiment, retirez des appareils, voyez le signal, la pile et le dernier contact de chacun, et les avertissements de ZHA en mots simples. Surveille la clé Zigbee : si elle répond, ce qui a changé, quels appareils n'ont pas suivi un changement de clé ou de canal, et ses propres compteurs d'erreurs. Prévient quand les valeurs d'un capteur restent figées alors qu'il émet encore. Ne change jamais de canal."
       },
       "sha256": {
-        "module.json": "762c8dc166ab57de1eda7012b27b6f8d4dfe20236c0935bc3faa1f80c5b96892",
-        "module.py": "3aab39fb378c32bd7aceedc5361e9167afb90b146a3e7be90131d04db2eed4b1",
-        "zhalink.py": "77c62dbff56581b80604d32ede9566b8052fe204ef6ce04b8a39f64446cd2e35",
-        "zbwatch.py": "1ab2ff36176521affe80b9765bec31a2d11727896c068038bd0dadaa2b04e986",
-        "strings.tsv": "94399a2854247e49efb1bf281af0f591d54b130a3eed3877d2f8b164c98c93d9",
+        "module.json": "bdc4bed90014b3212355d54c79ae753d2751f6baa914c46f0a27dc778883ac79",
+        "module.py": "f70eab7df1a8c45737e87c4b27ee52253c8ec3f6310767253bd8e376fb8cafd7",
+        "zhalink.py": "bf5605ffad3bf478c2e20371d2f9974ed2af1bcdf54dd19cb36733b5f4b2ab7e",
+        "zbwatch.py": "8446022ce4db2742ba1a016dc34306021d21acb532b0f1a9ddb429196deb8cd7",
+        "strings.tsv": "0b802f584223dcbb515ff294af500da2bdcf09e65470a12d0a121c4560af6808",
         "web.js": "7054d3b3dd5895801964c9dba52ed0ae178d22403299c1592b3aa4d3c17d30d0",
         "web.css": "825713070e782537ca907a9bb8335e165d3af93b7b380fec95b2ff22a98ce892"
       }
