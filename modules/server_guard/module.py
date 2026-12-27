@@ -84,6 +84,8 @@ class Module(ModuleBase):
             raise Stopped("Vakt does not answer on the server")
         if r.status == 403:
             raise Refused("The server does not know this NetMaster. Give it the fingerprint below.")
+        if r.status == 404:
+            raise ValueError("Vakt was not found at this address. It should end with /vakt")
         return r.check().json()
 
     def home_online(self) -> bool:
@@ -220,7 +222,7 @@ class Module(ModuleBase):
                     self.trouble(DOWN_S, isinstance(e, Refused))
                     pause = 5
                 except Exception as e:
-                    self.error(e)
+                    self.error(str(e) if type(e) is ValueError else e)   # our own texts, whole, so they are translated
                     self.silent()
                     pause = 15
                 await self.ctx.sleep(pause)

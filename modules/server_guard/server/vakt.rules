@@ -1,0 +1,17 @@
+## Vakt: noterar vilket program som skriver i kansliga filer. Blockerar inget.
+-w /root/.ssh -p wa -k vakt
+-w /etc/passwd -p wa -k vakt
+-w /etc/shadow -p wa -k vakt
+-w /etc/group -p wa -k vakt
+-w /etc/sudoers -p wa -k vakt
+-w /etc/sudoers.d -p wa -k vakt
+-w /etc/crontab -p wa -k vakt
+-w /etc/cron.d -p wa -k vakt
+-w /var/spool/cron -p wa -k vakt
+-w /etc/systemd/system -p wa -k vakt
+-w /etc/ssh -p wa -k vakt
+-w /etc/iptables.rules -p wa -k vakt
+-w /usr/local/hestia/data/firewall -p wa -k vakt
+-w /usr/local/sbin -p wa -k vakt
+-w /opt/vakt -p wa -k vakt
+-w /etc/vakt -p wa -k vakt

@@ -172,7 +172,7 @@
     {
       "id": "server_guard",
       "name": "Server guard",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "NetMaster",
       "description": "Alerts from the Vakt program on a server on the internet: new logins, risky containers, changed files and open ports. It also alerts when the server goes silent. NetMaster fetches the alerts, so nothing at home is opened. The alerts are in Swedish.",
       "provides": [],
@@ -186,9 +186,9 @@
         "fr": "Alertes du programme Vakt sur un serveur internet : nouvelles connexions, conteneurs risqués, fichiers modifiés et ports ouverts. Prévient aussi quand le serveur ne répond plus. NetMaster va chercher les alertes, donc rien n'est ouvert à la maison. Les alertes sont en suédois."
       },
       "sha256": {
-        "module.json": "6269eeb2e300e5c1bb4f92062c02bb1ace17e4ce1984d0873d93f4d31db5efca",
-        "module.py": "921652ec5c9662ed44cbd57d6e8fd7a535c79600048de8d600d4e68bd35c57e1",
-        "strings.tsv": "041a70af8249400e90ea3666abeca14e20892519594d55599e58cc999ee8d679"
+        "module.json": "db67b089f0567215e178e180b1cd8bf4d772d3d540f384db0200a2866dce0172",
+        "module.py": "19484df0b611babf0830bfc7eb23813611c00cc10e51df7c85f5022e8bae86cb",
+        "strings.tsv": "55f1a8bee4ca427d6d18f0da1f28a6dbb9f550c88a31651e264d46b2f8a6911d"
       }
     },
     {
