@@ -621,6 +621,13 @@ def steady(name, value):
     return value is not None and same
 
 
+def read_approval():
+    """--godkann skriver i filen medan övervakningen kör. Filen gäller därför före det som ligger i minnet."""
+    saved = load(DATA + "/baseline.json", None) or base
+    base["approved"] = saved.get("approved")
+    base["ports_nya"] = list(saved.get("ports_nya") or [])
+
+
 def compare(new):
     changed = False
     for g, files in new["files"].items():
@@ -656,8 +663,16 @@ def compare(new):
         note("Brandvägg: " + text)
         alarm("brandvagg", "fw|" + text, *(ADVICE["brandvagg"][0], text + "." + who(), ADVICE["brandvagg"][1]))
         base["firewall"] = new["firewall"]
+    read_approval()
     if steady("ports", new["ports"]):
         base["ports"] = base["ports"] or {}
+        # Portar som dykt upp efter det normala läget glöms när de stängs, så att de larmar nästa gång.
+        closed = [p for p in base["ports_nya"] if p not in new["ports"]]
+        if closed:
+            changed = True
+            base["ports_nya"] = [p for p in base["ports_nya"] if p not in closed]
+            for p in closed:
+                base["ports"].pop(p, None)
         fresh = [p for p in new["ports"] if p not in base["ports"]]
         if fresh:
             changed = True
@@ -666,8 +681,8 @@ def compare(new):
             alarm("port", "port|" + text, "Ny port är öppen utåt", "Port " + text + " tar emot trafik utifrån.",
                   "Känner du inte igen programmet: stoppa det och kontrollera servern.")
             base["ports"].update({p: new["ports"][p] for p in fresh})
+            base["ports_nya"] += fresh
     if changed:
-        base["approved"] = load(DATA + "/baseline.json", {}).get("approved")
         save(DATA + "/baseline.json", base)
 
 
@@ -929,6 +944,7 @@ if __name__ == "__main__":
         print(json.dumps({k: base.get(k) for k in ("approved", "keys", "ports", "containers", "images")}, indent=1, ensure_ascii=False))
     elif arg == "--godkann":
         base["approved"] = time.strftime("%Y-%m-%d %H:%M")
+        base["ports_nya"] = []
         save(DATA + "/baseline.json", base)
         print("Nuläget är godkänt.")
     elif not arg:
