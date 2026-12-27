@@ -170,6 +170,28 @@
       }
     },
     {
+      "id": "server_guard",
+      "name": "Server guard",
+      "version": "1.0.0",
+      "author": "NetMaster",
+      "description": "Alerts from the Vakt program on a server on the internet: new logins, risky containers, changed files and open ports. It also alerts when the server goes silent. NetMaster fetches the alerts, so nothing at home is opened. The alerts are in Swedish.",
+      "provides": [],
+      "requires": [],
+      "description_i18n": {
+        "sv": "Larm från programmet Vakt på en server på internet: nya inloggningar, farliga containrar, ändrade filer och öppna portar. Larmar också när servern tystnar. NetMaster hämtar larmen, så inget öppnas hemma. Larmen är på svenska.",
+        "zh": "来自互联网服务器上 Vakt 程序的警报：新登录、有风险的容器、被更改的文件和开放端口。服务器失联时也会报警。警报由 NetMaster 主动获取，因此家中无需开放任何端口。警报内容为瑞典语。",
+        "hi": "इंटरनेट पर मौजूद सर्वर के Vakt प्रोग्राम से अलर्ट: नए लॉगिन, जोखिम भरे कंटेनर, बदली गई फ़ाइलें और खुले पोर्ट। सर्वर के चुप हो जाने पर भी अलर्ट करता है। अलर्ट NetMaster खुद लाता है, इसलिए घर पर कुछ नहीं खोला जाता। अलर्ट स्वीडिश में हैं।",
+        "es": "Alertas del programa Vakt en un servidor de internet: nuevos inicios de sesión, contenedores peligrosos, archivos cambiados y puertos abiertos. También avisa cuando el servidor deja de responder. NetMaster recoge las alertas, así que no se abre nada en casa. Las alertas están en sueco.",
+        "ar": "تنبيهات من برنامج Vakt على خادم في الإنترنت: عمليات دخول جديدة وحاويات خطرة وملفات متغيرة ومنافذ مفتوحة. وينبه أيضا عندما يصمت الخادم. يجلب NetMaster التنبيهات بنفسه، فلا يُفتح شيء في المنزل. التنبيهات باللغة السويدية.",
+        "fr": "Alertes du programme Vakt sur un serveur internet : nouvelles connexions, conteneurs risqués, fichiers modifiés et ports ouverts. Prévient aussi quand le serveur ne répond plus. NetMaster va chercher les alertes, donc rien n'est ouvert à la maison. Les alertes sont en suédois."
+      },
+      "sha256": {
+        "module.json": "6269eeb2e300e5c1bb4f92062c02bb1ace17e4ce1984d0873d93f4d31db5efca",
+        "module.py": "921652ec5c9662ed44cbd57d6e8fd7a535c79600048de8d600d4e68bd35c57e1",
+        "strings.tsv": "041a70af8249400e90ea3666abeca14e20892519594d55599e58cc999ee8d679"
+      }
+    },
+    {
       "id": "siem",
       "name": "SIEM / syslog",
       "version": "1.0.0",

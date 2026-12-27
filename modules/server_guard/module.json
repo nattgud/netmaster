@@ -1,0 +1,23 @@
+{
+  "id": "server_guard",
+  "name": "Server guard",
+  "version": "1.0.0",
+  "author": "NetMaster",
+  "description": "Alerts from the Vakt program on a server on the internet: new logins, risky containers, changed files and open ports. It also alerts when the server goes silent. NetMaster fetches the alerts, so nothing at home is opened. The alerts are in Swedish.",
+  "provides": [],
+  "requires": [],
+  "files": ["module.py", "strings.tsv"],
+  "settings": [
+    {"key": "url", "label": "Address of Vakt on the server", "type": "text", "default": "", "help": "Starts with https://"},
+    {"key": "silent_min", "label": "Alert after this many silent minutes", "type": "number", "default": 15}
+  ],
+  "actions": [
+    {"id": "approve", "label": "It was me", "panel_only": true},
+    {"id": "revoke", "label": "Remove", "panel_only": true},
+    {"id": "test", "label": "Send a test alert", "help": "Sounds like a real alert on the phones chosen under Notifications."}
+  ],
+  "notifications": [
+    {"id": "summary", "group": "Server guard", "label": "Daily summary", "desc": "Failed logins, load and traffic during the last day.", "match": "^Servern: Senaste dygnet$", "default": true},
+    {"id": "alarm", "group": "Server guard", "label": "Alerts from the server", "desc": "Logins, changes and when the server goes silent.", "match": "^Servern: ", "default": true}
+  ]
+}
