@@ -172,23 +172,23 @@
     {
       "id": "server_guard",
       "name": "Server guard",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "author": "NetMaster",
-      "description": "Alerts from the Vakt program on a server on the internet: new logins, risky containers, changed files and open ports. It also alerts when the server goes silent. NetMaster fetches the alerts, so nothing at home is opened. The alerts are in Swedish.",
+      "description": "Alerts from an agent on a server on the internet: new logins, risky containers, changed files and open ports. It also alerts when the server goes silent. NetMaster fetches the alerts, so nothing at home is opened. The alerts are in Swedish.",
       "provides": [],
       "requires": [],
       "description_i18n": {
-        "sv": "Larm från programmet Vakt på en server på internet: nya inloggningar, farliga containrar, ändrade filer och öppna portar. Larmar också när servern tystnar. NetMaster hämtar larmen, så inget öppnas hemma. Larmen är på svenska.",
-        "zh": "来自互联网服务器上 Vakt 程序的警报：新登录、有风险的容器、被更改的文件和开放端口。服务器失联时也会报警。警报由 NetMaster 主动获取，因此家中无需开放任何端口。警报内容为瑞典语。",
-        "hi": "इंटरनेट पर मौजूद सर्वर के Vakt प्रोग्राम से अलर्ट: नए लॉगिन, जोखिम भरे कंटेनर, बदली गई फ़ाइलें और खुले पोर्ट। सर्वर के चुप हो जाने पर भी अलर्ट करता है। अलर्ट NetMaster खुद लाता है, इसलिए घर पर कुछ नहीं खोला जाता। अलर्ट स्वीडिश में हैं।",
-        "es": "Alertas del programa Vakt en un servidor de internet: nuevos inicios de sesión, contenedores peligrosos, archivos cambiados y puertos abiertos. También avisa cuando el servidor deja de responder. NetMaster recoge las alertas, así que no se abre nada en casa. Las alertas están en sueco.",
-        "ar": "تنبيهات من برنامج Vakt على خادم في الإنترنت: عمليات دخول جديدة وحاويات خطرة وملفات متغيرة ومنافذ مفتوحة. وينبه أيضا عندما يصمت الخادم. يجلب NetMaster التنبيهات بنفسه، فلا يُفتح شيء في المنزل. التنبيهات باللغة السويدية.",
-        "fr": "Alertes du programme Vakt sur un serveur internet : nouvelles connexions, conteneurs risqués, fichiers modifiés et ports ouverts. Prévient aussi quand le serveur ne répond plus. NetMaster va chercher les alertes, donc rien n'est ouvert à la maison. Les alertes sont en suédois."
+        "sv": "Larm från en agent på en server på internet: nya inloggningar, farliga containrar, ändrade filer och öppna portar. Larmar också när servern tystnar. NetMaster hämtar larmen, så inget öppnas hemma. Larmen är på svenska.",
+        "zh": "来自互联网服务器上代理程序的警报：新登录、有风险的容器、被更改的文件和开放端口。服务器失联时也会报警。警报由 NetMaster 主动获取，因此家中无需开放任何端口。警报内容为瑞典语。",
+        "hi": "इंटरनेट पर मौजूद सर्वर के एजेंट से अलर्ट: नए लॉगिन, जोखिम भरे कंटेनर, बदली गई फ़ाइलें और खुले पोर्ट। सर्वर के चुप हो जाने पर भी अलर्ट करता है। अलर्ट NetMaster खुद लाता है, इसलिए घर पर कुछ नहीं खोला जाता। अलर्ट स्वीडिश में हैं।",
+        "es": "Alertas de un agente en un servidor de internet: nuevos inicios de sesión, contenedores peligrosos, archivos cambiados y puertos abiertos. También avisa cuando el servidor deja de responder. NetMaster recoge las alertas, así que no se abre nada en casa. Las alertas están en sueco.",
+        "ar": "تنبيهات من وكيل على خادم في الإنترنت: عمليات دخول جديدة وحاويات خطرة وملفات متغيرة ومنافذ مفتوحة. وينبه أيضا عندما يصمت الخادم. يجلب NetMaster التنبيهات بنفسه، فلا يُفتح شيء في المنزل. التنبيهات باللغة السويدية.",
+        "fr": "Alertes d'un agent sur un serveur internet : nouvelles connexions, conteneurs risqués, fichiers modifiés et ports ouverts. Prévient aussi quand le serveur ne répond plus. NetMaster va chercher les alertes, donc rien n'est ouvert à la maison. Les alertes sont en suédois."
       },
       "sha256": {
-        "module.json": "db67b089f0567215e178e180b1cd8bf4d772d3d540f384db0200a2866dce0172",
-        "module.py": "19484df0b611babf0830bfc7eb23813611c00cc10e51df7c85f5022e8bae86cb",
-        "strings.tsv": "55f1a8bee4ca427d6d18f0da1f28a6dbb9f550c88a31651e264d46b2f8a6911d"
+        "module.json": "4a379ede6485c415bd61a70f260e2d326152386f74eed6af05a811fda7857d91",
+        "module.py": "f623367df24c297153a476ccbb686b94458413f9e917b4afb8973b6d42d78a33",
+        "strings.tsv": "f62fa7d56bf59eb892f3a38bed63aeed090678af52a56e6cda70c46225148f77"
       }
     },
     {

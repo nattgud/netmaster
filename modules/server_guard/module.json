@@ -1,19 +1,20 @@
 {
   "id": "server_guard",
   "name": "Server guard",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "NetMaster",
-  "description": "Alerts from the Vakt program on a server on the internet: new logins, risky containers, changed files and open ports. It also alerts when the server goes silent. NetMaster fetches the alerts, so nothing at home is opened. The alerts are in Swedish.",
+  "description": "Alerts from an agent on a server on the internet: new logins, risky containers, changed files and open ports. It also alerts when the server goes silent. NetMaster fetches the alerts, so nothing at home is opened. The alerts are in Swedish.",
   "provides": [],
   "requires": [],
   "files": ["module.py", "strings.tsv"],
   "settings": [
-    {"key": "url", "label": "Address of Vakt on the server", "type": "text", "default": "", "help": "Install Vakt on the server first: see modules/server_guard/server in NetMaster's code. The address looks like https://example.com/vakt"},
+    {"key": "url", "label": "Address of the agent on the server", "type": "text", "default": "", "help": "Install the agent on the server first: see modules/server_guard/server in NetMaster's code. The address looks like https://example.com/server-guard"},
     {"key": "silent_min", "label": "Alert after this many silent minutes", "type": "number", "default": 15}
   ],
   "actions": [
     {"id": "approve", "label": "It was me", "panel_only": true},
     {"id": "revoke", "label": "Remove", "panel_only": true},
+    {"id": "update", "label": "Update", "panel_only": true},
     {"id": "test", "label": "Send a test alert", "help": "Sounds like a real alert on the phones chosen under Notifications."}
   ],
   "notifications": [

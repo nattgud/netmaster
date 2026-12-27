@@ -1,0 +1,17 @@
+## NetMaster Server guard: noterar vilket program som skriver i kansliga filer. Blockerar inget.
+-w /root/.ssh -p wa -k netmaster-server-guard
+-w /etc/passwd -p wa -k netmaster-server-guard
+-w /etc/shadow -p wa -k netmaster-server-guard
+-w /etc/group -p wa -k netmaster-server-guard
+-w /etc/sudoers -p wa -k netmaster-server-guard
+-w /etc/sudoers.d -p wa -k netmaster-server-guard
+-w /etc/crontab -p wa -k netmaster-server-guard
+-w /etc/cron.d -p wa -k netmaster-server-guard
+-w /var/spool/cron -p wa -k netmaster-server-guard
+-w /etc/systemd/system -p wa -k netmaster-server-guard
+-w /etc/ssh -p wa -k netmaster-server-guard
+-w /etc/iptables.rules -p wa -k netmaster-server-guard
+-w /usr/local/hestia/data/firewall -p wa -k netmaster-server-guard
+-w /usr/local/sbin -p wa -k netmaster-server-guard
+-w /opt/netmaster-server-guard -p wa -k netmaster-server-guard
+-w /etc/netmaster-server-guard -p wa -k netmaster-server-guard

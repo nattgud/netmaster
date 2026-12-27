@@ -1,0 +1,67 @@
+name: Server guard agent
+
+# Installs, updates and removes the agent on a real Linux server with systemd.
+on:
+  push:
+    paths: ["modules/server_guard/server/**", ".github/workflows/server-guard.yml"]
+  pull_request:
+    paths: ["modules/server_guard/server/**", ".github/workflows/server-guard.yml"]
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      KEY: test
+      APP: /opt/netmaster-server-guard
+      DATA: /var/lib/netmaster-server-guard
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Move from the version with the old name
+        run: |
+          fp=$(printf %s "$KEY" | sha256sum | cut -c1-64)
+          mkdir /tmp/old
+          for f in vakt.py vakt.service vakt.rules install.sh; do git show 00ec1a28e80551fb57b3944f62793ce35d2d883e:modules/server_guard/server/$f > /tmp/old/$f; done
+          sudo bash /tmp/old/install.sh $fp
+          sleep 5
+          sudo bash modules/server_guard/server/install.sh
+          if systemctl is-active vakt; then exit 1; fi
+          if sudo ls -d /opt/vakt /etc/vakt /var/lib/vakt /etc/systemd/system/vakt.service; then exit 1; fi
+          cat > /tmp/ask.sh <<'EOF'
+          curl -sS -m 40 -H "Authorization: Bearer $KEY" "$@"
+          EOF
+          bash /tmp/ask.sh "http://127.0.0.1:8799/vakt/hamta?efter=0" | tee /tmp/a.json
+          python3 -c 'import json; a=json.load(open("/tmp/a.json")); assert [x["typ"] for x in a["larm"]] == ["uppdaterad"], a["larm"]'
+      - name: Update when NetMaster asks for it
+        run: |
+          # an update is served from this computer: the same agent with a higher version
+          cp -r modules/server_guard/server /tmp/new
+          sed -i 's/^VERSION = "[0-9.]*"/VERSION = "99.0"/' /tmp/new/agent.py
+          (cd /tmp/new && nohup python3 -m http.server 8080 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          sudo mkdir -p /etc/systemd/system.conf.d
+          printf '[Manager]\nDefaultEnvironment=GUARD_SOURCE=http://127.0.0.1:8080\n' | sudo tee /etc/systemd/system.conf.d/test.conf
+          sudo systemctl daemon-reexec
+          bash /tmp/ask.sh -X POST -d '{}' http://127.0.0.1:8799/server-guard/uppdatera
+          for i in $(seq 30); do sleep 3; sudo test -f $DATA/update.json || break; done
+          sudo journalctl -u netmaster-server-guard-update --no-pager
+          sudo grep '^VERSION = "99.0"' $APP/agent.py
+          bash /tmp/ask.sh "http://127.0.0.1:8799/server-guard/hamta?efter=0" | tee /tmp/a.json
+          python3 -c 'import json; a=json.load(open("/tmp/a.json")); assert a["version"] == "99.0" and {x["typ"] for x in a["larm"]} == {"uppdaterad"}, a'
+      - name: A version that does not start is taken back
+        run: |
+          sed -i 's/^VERSION = "[0-9.]*"/VERSION = "99.1"/; s/^def main():/def main():\n    sys.exit(3)/' /tmp/new/agent.py
+          bash /tmp/ask.sh -X POST -d '{}' http://127.0.0.1:8799/server-guard/uppdatera
+          for i in $(seq 30); do sleep 3; sudo grep -q '"fel"' $DATA/update.json && break; done
+          sudo journalctl -u netmaster-server-guard-update --no-pager
+          bash /tmp/ask.sh "http://127.0.0.1:8799/server-guard/hamta?efter=0" | tee /tmp/a.json
+          python3 -c 'import json; a=json.load(open("/tmp/a.json")); assert a["version"] == "99.0" and a["uppdatering"]["fel"] == "start" and {x["typ"] for x in a["larm"]} == {"uppdaterad"}, a'
+      - name: Remove
+        run: |
+          sudo bash modules/server_guard/server/install.sh --remove
+          if systemctl is-active netmaster-server-guard; then exit 1; fi
+          if sudo ls -d $APP /etc/netmaster-server-guard $DATA; then exit 1; fi
+      - name: Log
+        if: always()
+        run: sudo journalctl -u vakt -u netmaster-server-guard --no-pager | tail -80

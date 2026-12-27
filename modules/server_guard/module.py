@@ -1,12 +1,16 @@
-"""Server guard: fetches alerts from the Vakt program on a server on the internet.
+"""Server guard: fetches alerts from its agent on a server on the internet.
 
 NetMaster asks the server (a request that waits until there is something to tell), so nothing at home is opened
 and the server never holds a key to the home. The key is made here; the server only gets its SHA-256.
 
 GET  <url>/hamta?efter=N   -> {"ok": bool, "larm": [{"id", "typ", "allvar", "titel", "vad", "nar", "adress", "plats",
-                              "rad", "knapp"}], "nr": the highest id so far, "godkanda": {address: until}}   Alerts up to N are then forgotten.
+                              "rad", "knapp"}], "nr": the highest id so far, "godkanda": {address: until},
+                              "version": the agent's, "uppdatering": {"pagar": bool, "fel": code}}   Alerts up to N are
+                              then forgotten. Agents before 1.1.0 do not send the last two.
 POST <url>/godkann {"id": N}      approves the address in alert N for 30 days
 POST <url>/ta_bort {"adress": A}  takes an approval back
+POST <url>/uppdatera {}           the agent fetches its newest version from NetMaster's repository and installs it.
+                                  Nothing about what to install is sent, so this key alone cannot put other code there.
 """
 from __future__ import annotations
 
@@ -21,14 +25,25 @@ from netmaster.sdk import HttpSession, ModuleBase
 
 PREFIX, ACTION = "Servern: ", "NM_SERVER_OK_"
 WAIT_S = 25            # how long the server may hold a request
-DOWN_S = 45            # the web server answers but Vakt does not: longer than a normal restart
+DOWN_S = 45            # the web server answers but the agent does not: longer than a normal restart
+AGENT = "1.1.0"        # the agent in server/: the same as VERSION in agent.py
+UPDATE_S = 180         # an update stops the agent for a short while: no alert about that
+UPDATE_ERRORS = {
+    "hamta": "The server could not download the new version. Try again later.",
+    "start": "The new version did not start, so the server went back to the one before.",
+    "ingen_ny": "The server found no newer version. Try again in a few minutes.",
+}
 KEEP = 20              # alerts kept for the panel
 DAY = 86400
 SUPERVISOR = os.environ.get("NETMASTER_SUPERVISOR_URL", "http://supervisor")  # another address only in tests
 
 
+def number(version: str) -> tuple:
+    return tuple(int(x) for x in version.split(".") if x.isdigit())
+
+
 class Stopped(Exception):
-    """The server answers, but Vakt does not run or has stopped working."""
+    """The server answers, but the agent does not run or has stopped working."""
 
 
 class Refused(Exception):
@@ -46,12 +61,14 @@ class Module(ModuleBase):
             self.st = json.loads(self.path.read_text("utf-8"))
         except (OSError, ValueError):
             self.st = {}
-        for k, v in {"after": 0, "heard": 0, "down": "", "alerts": [], "codes": {}, "approved": {}}.items():
+        for k, v in {"after": 0, "heard": 0, "down": "", "alerts": [], "codes": {}, "approved": {}, "agent": None}.items():
             self.st.setdefault(k, v)
         self.started = time.time()
         self.bad_since: float | None = None
         self.home_down = 0.0       # when the internet at home was last seen down
         self.phone_error = ""
+        self.updating = 0.0        # when an update of the agent was started, 0 if none is going on
+        self.update_error = ""
         self.panel_rev = 1
 
     # ---------- small things ----------
@@ -81,11 +98,11 @@ class Module(ModuleBase):
             raise ValueError("The address must start with https://")
         r = self.api.request(method, path, json=body)
         if r.status in (502, 503, 504):
-            raise Stopped("Vakt does not answer on the server")
+            raise Stopped("The agent does not answer on the server")
         if r.status == 403:
             raise Refused("The server does not know this NetMaster. Give it the fingerprint below.")
         if r.status == 404:
-            raise ValueError("Vakt was not found at this address. It should end with /vakt")
+            raise ValueError("The agent was not found at this address. It should end with /server-guard")
         return r.check().json()
 
     def home_online(self) -> bool:
@@ -208,7 +225,7 @@ class Module(ModuleBase):
         self.events = self.ctx.subscribe_events()
         self.tasks: set[asyncio.Task] = set()
         if not self.url:
-            self.last_error = "Set the address of Vakt in the module settings"
+            self.last_error = "Set the address of the agent in the module settings"
             return
         self.spawn(self.listen())
         try:
@@ -218,8 +235,9 @@ class Module(ModuleBase):
                     d = await self.ctx.to_thread(self._ask, "GET", f"/hamta?efter={int(self.st['after'])}")
                     await self.heard(d)
                 except (Stopped, Refused) as e:
-                    self.error(str(e))
-                    self.trouble(DOWN_S, isinstance(e, Refused))
+                    if not self.restarting():
+                        self.error(str(e))
+                        self.trouble(DOWN_S, isinstance(e, Refused))
                     pause = 5
                 except Exception as e:
                     self.error(str(e) if type(e) is ValueError else e)   # our own texts, whole, so they are translated
@@ -230,8 +248,33 @@ class Module(ModuleBase):
             for t in list(self.tasks):
                 t.cancel()
 
+    def restarting(self) -> bool:
+        return time.time() - self.updating < UPDATE_S
+
+    @property
+    def newer(self) -> bool:
+        """Whether this module brings a newer agent than the one on the server."""
+        return bool(self.st["agent"]) and number(self.st["agent"]) < number(AGENT)
+
+    def agent_state(self, d: dict) -> None:
+        """Which version the server runs, and how an update of it is going."""
+        version, up = str(d.get("version") or "")[:20], d.get("uppdatering") or {}
+        before = (self.st["agent"], self.updating, self.update_error)
+        if version != self.st["agent"]:
+            self.st["agent"], self.updating, self.update_error = version, 0.0, ""
+        elif up.get("fel"):
+            self.updating = 0.0
+            self.update_error = UPDATE_ERRORS.get(up["fel"], "The update did not finish. The server still runs the version before.") if self.newer else ""
+        elif up.get("pagar"):
+            self.updating, self.update_error = self.updating or time.time(), ""
+        elif self.updating and not self.restarting():
+            self.updating = 0.0
+        if before != (self.st["agent"], self.updating, self.update_error):
+            self.panel_rev += 1
+
     async def heard(self, d: dict) -> None:
-        if int(d.get("nr", self.st["after"])) < self.st["after"]:   # numbers start over: Vakt has lost its memory
+        self.agent_state(d)
+        if int(d.get("nr", self.st["after"])) < self.st["after"]:   # numbers start over: the agent has lost its memory
             self.st["after"] = 0
             self.st["codes"] = {}      # the old numbers will soon mean other alerts: an old button must not approve those
             for a in self.st["alerts"]:
@@ -249,7 +292,7 @@ class Module(ModuleBase):
             self.st["approved"] = d.get("godkanda") or {}
             self.panel_rev += 1
         if not d.get("ok"):
-            raise Stopped("Part of Vakt has stopped working on the server")
+            raise Stopped("Part of the agent has stopped working on the server")
         self.bad_since = None
         if self.st["down"]:
             self.st["down"] = ""
@@ -259,7 +302,7 @@ class Module(ModuleBase):
         self.ok()
 
     def trouble(self, after_s: float, refused: bool) -> None:
-        """The server answers but Vakt does not: somebody may have turned it off."""
+        """The server answers but the agent does not: somebody may have turned it off."""
         self.bad_since = self.bad_since or time.time()
         if self.st["down"] == "stopped" or not self.st["heard"] or time.time() - self.bad_since < after_s:
             return
@@ -296,6 +339,11 @@ class Module(ModuleBase):
             self.st["approved"].pop(str(value), None)
             self.panel_rev += 1
             return "Removed. The next login from there gives an alert."
+        if action_id == "update":
+            await self.ctx.to_thread(self._ask, "POST", "/uppdatera", {})
+            self.updating, self.update_error = time.time(), ""
+            self.panel_rev += 1
+            return "Started. It takes about a minute."
         raise ValueError("This module has no such action")
 
     def status(self) -> dict:
@@ -304,9 +352,23 @@ class Module(ModuleBase):
             good = not self.st["down"] and not self.bad_since
             rows.insert(0, {"label": "Last contact", "value": time.strftime("%Y-%m-%d %H:%M", time.localtime(self.st["heard"])),
                             "state": "up" if good else "down"})
+            rows[1:1] = self.agent_rows()
         if self.phone_error:
             rows.append({"label": "Button on the phone", "value": self.phone_error, "state": "degraded"})
         return {"rows": rows}
+
+    def agent_rows(self) -> list[dict]:
+        return [] if self.st["agent"] is None else [self.agent_row()]    # None: it has not answered yet
+
+    def agent_row(self) -> dict:
+        v = self.st["agent"]
+        if not v:       # before 1.1.0 the agent could not update itself
+            return {"label": "Server agent", "value": "Old version. Run install.sh on the server once more, then you can update it from here.", "state": "degraded"}
+        if self.updating:
+            return {"label": "Server agent", "value": f"{v} · Updating…"}
+        if self.newer:
+            return {"label": "Server agent", "value": f"{v} · {self.update_error or f'{AGENT} is available'}", "state": "degraded"}
+        return {"label": "Server agent", "value": v, "state": "up"}
 
     def panel(self) -> dict:
         alerts = [{"label": a.get("titel", ""), "value": a.get("nar", ""), "state": "down" if a.get("allvar") == "hog" else "",
@@ -314,6 +376,10 @@ class Module(ModuleBase):
                   for a in self.st["alerts"]]
         ok = [{"label": k, "value": time.strftime("%Y-%m-%d", time.localtime(v)),
                "actions": [{"id": "revoke", "label": "Remove", "value": k}]} for k, v in sorted(self.st["approved"].items())]
-        return {"title": "Server guard", "subtitle": "" if alerts else "No alerts yet", "rows": [],
+        agent = self.agent_rows()
+        if agent and self.newer and not self.updating:
+            agent[0]["actions"] = [{"id": "update", "label": "Update", "style": "primary"}]
+        going = {"progress": {"label": "Updating the server agent", "started": self.updating, "seconds": 60}} if self.updating else {}
+        return {"title": "Server guard", "subtitle": "" if alerts else "No alerts yet", "rows": agent, **going,
                 "sections": [{"id": "alerts", "title": "Latest alerts", "badge": len(alerts), "open": bool(alerts), "rows": alerts},
                              {"id": "approved", "title": "Approved addresses", "badge": len(ok), "open": False, "rows": ok}]}

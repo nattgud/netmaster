@@ -1,20 +1,25 @@
 #!/usr/bin/env python3
-"""Vakt: läser loggar och nuläge på servern. NetMaster hemma hämtar larmen.
+"""Serverdelen av NetMasters modul Server guard: läser loggar och nuläge. NetMaster hemma hämtar larmen.
 
-Blockerar, stänger och ändrar aldrig något på servern.
-  vakt.py                 kör övervakningen (startas av systemd)
-  vakt.py --stoppad       noterar att övervakningen stoppats
-  vakt.py --nulage        skriver ut det sparade nuläget
-  vakt.py --godkann       markerar det sparade nuläget som godkänt
+Blockerar, stänger och ändrar aldrig något på servern, utom sig själv när NetMaster ber om en uppdatering.
+  agent.py                kör övervakningen (startas av systemd)
+  agent.py --stoppad      noterar att övervakningen stoppats
+  agent.py --uppdaterad   noterar att install.sh har bytt programmets egna filer
+  agent.py --nulage       skriver ut det sparade nuläget
+  agent.py --godkann      markerar det sparade nuläget som godkänt
 """
 import collections, datetime, glob, hashlib, hmac, http.server, ipaddress, json, os, pwd, queue, re
 import shutil, socket, subprocess, sys, threading, time, urllib.parse
 
-CONF = os.environ.get("VAKT_CONF", "/etc/vakt/config.json")
-DATA = os.environ.get("VAKT_DATA", "/var/lib/vakt")
+VERSION = "1.1.0"  # höj även AGENT i module.py: det är så NetMaster vet att det finns en ny
+NAME = "netmaster-server-guard"
+CONF = os.environ.get("GUARD_CONF", "/etc/%s/config.json" % NAME)
+DATA = os.environ.get("GUARD_DATA", "/var/lib/" + NAME)
+INSTALLER = "/opt/%s/install.sh" % NAME
+UPDATE = DATA + "/update.json"  # finns medan en uppdatering pågår, och efter en som misslyckades
 LOCKFILE = "/usr/local/sbin/docker-proxy-lock"  # valfri: kan ange hemadressen som HOME_IP=...
 AUTHLOG, HESTIALOG, AUDITLOG = "/var/log/auth.log", "/usr/local/hestia/log/auth.log", "/var/log/audit/audit.log"
-AUDITRULES = "/etc/audit/rules.d/vakt.rules"
+AUDITRULES = "/etc/audit/rules.d/%s.rules" % NAME
 DAY = 86400
 MAX_CATCHUP = 20_000_000  # hoppa aldrig bakåt mer än så här långt i en logg
 
@@ -354,7 +359,7 @@ def on_proxy(line):
 
 
 def on_audit(line):
-    if 'key="vakt' in line and "type=SYSCALL" in line:
+    if 'key="' + NAME in line and "type=SYSCALL" in line:
         g = lambda k: (re.search(r"\b%s=\"?([^\" ]+)" % k, line) or [None, "?"])[1]
         audit_recent.append((time.time(), g("exe"), g("auid")))
 
@@ -488,7 +493,7 @@ def file_groups():
                          + [h + "/.config/systemd/user/**" for h in hs]),
         "brandvagg": expand(["/etc/iptables.rules", "/etc/nftables.conf", "/usr/local/hestia/data/firewall/*.conf", LOCKFILE]),
         "sshd": expand(["/etc/ssh/sshd_config", "/etc/ssh/sshd_config.d/*"]),
-        "vakt": expand(["/opt/vakt/*", "/etc/vakt/*", "/etc/audit/rules.d/*", "/etc/audit/auditd.conf"]),
+        "agent": expand(["/opt/%s/*" % NAME, "/etc/%s/*" % NAME, "/etc/audit/rules.d/*", "/etc/audit/auditd.conf"]),
     }
 
 
@@ -592,7 +597,7 @@ ADVICE = {
     "tjanst": ("Tjänst ändrades", "Kan vara en installation. Känner du inte igen den: stäng av tjänsten och kontrollera."),
     "brandvagg": ("Brandväggen ändrades", "Var det inte du: kontrollera brandväggen i Hestia."),
     "sshd": ("SSH-inställningar ändrades", "Var det inte du: någon kan ha öppnat en egen väg in."),
-    "vakt": ("Övervakningen ändrades", "Var det inte du: lita inte på servern. Kontrollera den direkt."),
+    "agent": ("Övervakningen ändrades", "Var det inte du: lita inte på servern. Kontrollera den direkt."),
 }
 
 
@@ -703,7 +708,7 @@ def watch_system():
             if n % 4 == 0:
                 sweep_containers()
             if n % 4 == 2 and os.path.exists(AUDITRULES) and run("systemctl", "is-active", "auditd").strip() not in ("active", ""):
-                alarm("vakt", "auditd", "En del av övervakningen är stoppad", "Ändringsloggen (auditd) körs inte.",
+                alarm("agent", "auditd", "En del av övervakningen är stoppad", "Ändringsloggen (auditd) körs inte.",
                       "Var det inte du: kontrollera servern direkt.")
             beats["system"] = time.time()
         except Exception as e:
@@ -813,6 +818,51 @@ def approved_now():
         return dict(state["approved"])
 
 
+# ---------- uppdatering ----------
+def update_status():
+    u = load(UPDATE, {})
+    old = time.time() - u.get("start", 0) > 600
+    return {"pagar": bool(u.get("start")) and not old, "fel": u.get("fel") or ("avbruten" if u.get("start") and old else "")}
+
+
+def start_update():
+    """Kör install.sh --update utanför den här tjänsten, eftersom den startar om tjänsten."""
+    with lock:
+        if update_status()["pagar"]:
+            return
+        save(UPDATE, {"start": time.time()})
+    try:
+        r = subprocess.run(["systemd-run", "--quiet", "--collect", "--unit=%s-update" % NAME, "--property=RuntimeMaxSec=540",
+                            "/bin/bash", INSTALLER, "--update"], capture_output=True, text=True, errors="replace", timeout=20)
+        bad = r.stderr.strip() or "felkod %d" % r.returncode if r.returncode else ""
+    except (subprocess.TimeoutExpired, OSError) as e:
+        bad = repr(e)
+    if bad:
+        log("Uppdateringen kunde inte startas:", clean(bad, 300))
+        save(UPDATE, {"fel": "starta"})
+
+
+def own_file(p):
+    """Programmets egna filer, även under det gamla namnet."""
+    return (p.startswith(("/opt/%s/" % NAME, "/etc/%s/" % NAME, "/opt/vakt/", "/etc/vakt/"))
+            or os.path.basename(p) in (NAME + ".service", NAME + ".rules", "vakt.service", "vakt.rules"))
+
+
+def updated():
+    """Körs av install.sh medan övervakningen är stoppad: de nya egna filerna blir det normala, inget annat."""
+    state.update(stopped=0, updated=VERSION)
+    save_state()
+    if base:
+        files = base["files"]
+        if "vakt" in files:
+            files["agent"] = files.pop("vakt")
+        now = file_groups()
+        for g in files:
+            files[g] = {p: d for p, d in files[g].items() if not own_file(p)}
+            files[g].update({p: digest(p) for p in now.get(g, ()) if own_file(p)})
+        save(DATA + "/baseline.json", base)
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     """Svarar bara NetMaster. Här finns bara ett avtryck av nyckeln, så den kan inte läsas ut från servern."""
     timeout = 10
@@ -824,6 +874,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not ok:
             self.reply(403, {"fel": "okänd nyckel"})
         return ok
+
+    def asked(self):
+        """Vad som efterfrågas. /vakt/ är det gamla namnet och finns kvar för webbservrar som är inställda på det."""
+        m = re.fullmatch(r"/(?:server-guard|vakt)/(\w+)", urllib.parse.urlparse(self.path).path)
+        return m.group(1) if m else ""
 
     def reply(self, code, obj):
         b = json.dumps(obj, ensure_ascii=False).encode()
@@ -837,7 +892,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.allowed():
             return
         u = urllib.parse.urlparse(self.path)
-        if u.path != "/vakt/hamta":
+        if self.asked() != "hamta":
             return self.reply(404, {})
         try:
             after = int(urllib.parse.parse_qs(u.query)["efter"][0])
@@ -849,7 +904,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 state["larm"] = [a for a in state["larm"] if a["id"] > after]
             while not (out := state["larm"][:20]) and healthy() and time.time() < end:
                 new_alarm.wait(5)
-        self.reply(200, {"ok": healthy(), "larm": out, "nr": state["nr"], "godkanda": approved_now()})
+        self.reply(200, {"ok": healthy(), "larm": out, "nr": state["nr"], "godkanda": approved_now(),
+                         "version": VERSION, "uppdatering": update_status()})
 
     def do_POST(self):
         if not self.allowed():
@@ -859,7 +915,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(n)) if 0 < n < 500 else {}
         except ValueError:
             d = {}
-        if self.path == "/vakt/godkann":
+        if self.asked() == "godkann":
             ip = approve(d.get("id"))
             if not ip:
                 return self.reply(410, {"fel": "redan godkänd eller för gammal"})
@@ -867,7 +923,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             outbox.put(dict(typ="godkand", allvar="lag", titel="Adressen är godkänd", vad="Inga fler larm för adressen till %s." % until,
                             tid=time.time(), adress=ip, rad="", knapp=False))
             return self.reply(200, {})
-        if self.path == "/vakt/ta_bort":
+        if self.asked() == "uppdatera":  # tar inte emot något: vad som installeras bestäms bara av install.sh
+            start_update()
+            return self.reply(200, {})
+        if self.asked() == "ta_bort":
             with lock:
                 state["approved"].pop(str(d.get("adress")), None)
                 save_state()
@@ -899,9 +958,12 @@ def main():
     gap = time.time() - state.get("alive", time.time())
     if gap > 180:
         day()["gap"] = day().get("gap", 0) + gap
+    if state.pop("updated", None):
+        outbox.put(dict(typ="uppdaterad", allvar="lag", titel="Övervakningen är uppdaterad", vad="Version %s är igång på servern." % VERSION,
+                        tid=time.time(), adress="", rad="Var det inte du: någon kan vara inne på servern. Kontrollera den direkt.", knapp=False))
     if state["stopped"]:
         t, state["stopped"] = state["stopped"], 0
-        alarm("vakt", "stoppad", "Övervakningen har varit stoppad", "Den stoppades %s och är igång igen." % time.strftime("%H:%M:%S", time.localtime(t)),
+        alarm("agent", "stoppad", "Övervakningen har varit stoppad", "Den stoppades %s och är igång igen." % time.strftime("%H:%M:%S", time.localtime(t)),
               "Var det inte du eller en omstart: någon kan vara inne på servern. Kontrollera den direkt.")
     threads = [
         (sender,), (watch_system,), (metrics,),
@@ -940,6 +1002,8 @@ if __name__ == "__main__":
     arg = sys.argv[1] if len(sys.argv) > 1 else ""
     if arg == "--stoppad":
         stopped()
+    elif arg == "--uppdaterad":
+        updated()
     elif arg == "--nulage":
         print(json.dumps({k: base.get(k) for k in ("approved", "keys", "ports", "containers", "images")}, indent=1, ensure_ascii=False))
     elif arg == "--godkann":

@@ -1,13 +1,13 @@
 [Unit]
-Description=Vakt - alerts NetMaster about intrusions
+Description=NetMaster Server guard - alerts NetMaster about intrusions
 After=network-online.target docker.service auditd.service
 Wants=network-online.target
 StartLimitIntervalSec=0
 
 [Service]
 Type=notify
-ExecStart=/usr/bin/python3 -I -S -B /opt/vakt/vakt.py
-ExecStopPost=/usr/bin/python3 -I -S -B /opt/vakt/vakt.py --stoppad
+ExecStart=/usr/bin/python3 -I -S -B /opt/netmaster-server-guard/agent.py
+ExecStopPost=/usr/bin/python3 -I -S -B /opt/netmaster-server-guard/agent.py --stoppad
 Restart=always
 RestartSec=10
 WatchdogSec=300

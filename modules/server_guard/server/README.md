@@ -1,6 +1,6 @@
-# Vakt: the server half of Server guard
+# The Server guard agent
 
-A small program that watches a Linux server on the internet and tells NetMaster when something happens. It only alerts. It never blocks, closes or opens anything. NetMaster fetches the alerts over https, so nothing at home is opened, and the server only gets the SHA-256 of NetMaster's key.
+The server half of NetMaster's Server guard module: a small program that watches a Linux server on the internet and tells NetMaster when something happens. It only alerts. It never blocks, closes or opens anything. NetMaster fetches the alerts over https, so nothing at home is opened, and the server only gets the SHA-256 of NetMaster's key.
 
 ## Install
 
@@ -14,9 +14,19 @@ You need systemd, Python 3.9 or newer, and a site with https on the server.
    sudo bash install.sh FINGERPRINT
    ```
 
-3. Do the two steps the installer prints: the `/vakt/` part in the web server, and the address in NetMaster.
+3. Do the two steps the installer prints: the `/server-guard/` part in the web server, and the address in NetMaster.
 
-Run the installer again to update. `sudo bash install.sh --remove` removes it.
+`sudo bash install.sh --remove` removes it.
+
+## Update
+
+Press **Update** in the Server guard box in NetMaster. It shows up when there is a newer version. On the server, `sudo bash install.sh` does the same.
+
+- NetMaster only says "update". The server fetches the files itself, always from this repository, and only installs a newer version.
+- If the new version does not start or does not keep running, the one before is put back.
+- The agent runs as root, so whoever can push to this repository can put code on your server the next time you update. Protect the GitHub account with two-step login.
+
+Before 1.1.0 the program had another name and could not update itself. Fetch and run the new `install.sh` once, without a fingerprint. It moves the settings, the approved addresses and what counts as normal. The old `/vakt/` address keeps working, so the web server and NetMaster need no change.
 
 ## What it watches
 
@@ -25,14 +35,14 @@ Run the installer again to update. `sudo bash install.sh --remove` removes it.
 - new ports open to the outside
 - new containers with wide access or an unknown image (when Docker is installed)
 - Dockge and Hestia logins, and calls to a docker-socket-proxy (when they are installed)
-- that Vakt itself is stopped or changed
+- that the agent itself is stopped or changed
 - once a day: failed logins, high load and outgoing traffic
 
 The alert texts are in Swedish.
 
 ## Settings
 
-`/etc/vakt/config.json`, all optional except the first. Restart with `systemctl restart vakt`.
+`/etc/netmaster-server-guard/config.json`, all optional except the first. Restart with `systemctl restart netmaster-server-guard`.
 
 | Key | Meaning |
 | --- | --- |
