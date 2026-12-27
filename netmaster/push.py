@@ -39,7 +39,7 @@ NOTIF_TYPES = [
     _T("gear_unstable", "Routers and access points", "Short freezes and unstable connections",
        "Brief freezes (a few seconds) or packet loss to an access point or monitored device.",
        r"froze for|^Unstable connection to|is slow$"),
-    _T("services_down", "Routers and access points", "Your services are down", "A web service you monitor (for example a home server or media server) stops answering.",
+    _T("services_down", "Websites and services", "Your services are down", "A web service you monitor (for example a home server or media server) stops answering.",
        r" is down$"),
     _T("wifi", "Devices", "Wi-Fi problems on a device", "A device keeps switching Wi-Fi or has weak signal while in use.",
        r"keeps switching Wi-Fi|weak Wi-Fi"),

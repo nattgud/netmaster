@@ -1,7 +1,7 @@
 {
   "id": "certs",
   "name": "Certificates and domains",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "author": "NetMaster",
   "description": "Warns before the TLS certificates on your web services (NAS, router, home server, websites) and your domain names expire. Works with self-signed certificates in the home network too. Domain dates come straight from the registry (RDAP or WHOIS), no account needed.",
   "provides": [
@@ -63,7 +63,7 @@
   "notifications": [
     {
       "id": "expiring",
-      "group": "Routers and access points",
+      "group": "Websites and services",
       "label": "Certificates and domains expiring",
       "desc": "A TLS certificate or a domain name is about to expire (the Certificates and domains module).",
       "match": "^(?:Certificate for|Domain) .+ (?:expires in \\d+ days?|has expired|was renewed)$"

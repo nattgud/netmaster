@@ -334,7 +334,14 @@ Top sites	Toppsajter	热门网站	शीर्ष साइटें	Sitios prin
 Trace	Spåra	追踪	ट्रेस	Trazar	تتبّع	Tracer
 Traffic	Trafik	流量	ट्रैफ़िक	Tráfico	الحركة	Trafic
 Traffic stats	Trafikstatistik	流量统计	ट्रैफ़िक आँकड़े	Estadísticas de tráfico	إحصاءات الحركة	Statistiques de trafic
-Turn each kind of notification on or off. Everything is still logged under Events.	Slå på eller av varje typ av notis. Allt loggas ändå under Händelser.	开启或关闭各类通知。所有内容仍会记录在“事件”中。	हर प्रकार की सूचना चालू या बंद करें। सब कुछ फिर भी घटनाओं में दर्ज रहता है।	Activa o desactiva cada tipo de notificación. Todo se sigue registrando en Eventos.	شغّل أو أوقف كل نوع من الإشعارات. يبقى كل شيء مسجلاً في الأحداث.	Activez ou désactivez chaque type de notification. Tout reste consigné dans Événements.
+All on	Alla på	全部开启	सभी चालू	Todas activadas	الكل مفعّل	Toutes activées
+{0} of {1} on	{0} av {1} på	{1} 项中 {0} 项开启	{1} में से {0} चालू	{0} de {1} activadas	{0} من {1} مفعّلة	{0} sur {1} activées
+Muted for	Tystat för	已静音：	इनके लिए म्यूट:	Silenciado para	مكتوم لـ	Muet pour
+Muted devices and messages	Tystade enheter och meddelanden	已静音的设备和消息	म्यूट किए गए डिवाइस और संदेश	Dispositivos y mensajes silenciados	الأجهزة والرسائل المكتومة	Appareils et messages muets
+Muted with 🔕 on an event	Tystade från en händelse	从事件中静音	किसी घटना से म्यूट किए गए	Silenciados desde un evento	كُتمت من حدث	Mis en sourdine depuis un événement
+What is off is still logged under Events.	Det som är av loggas ändå under Händelser.	关闭的内容仍会记录在“事件”中。	जो बंद है वह भी घटनाओं में दर्ज होता है।	Lo desactivado se sigue registrando en Eventos.	ما هو متوقف يبقى مسجلا في الأحداث.	Ce qui est désactivé reste enregistré dans Événements.
+To mute just one device or one message, tap 🔔 on an event.	Tryck på 🔔 på en händelse för att bara tysta en enhet eller ett meddelande.	若只想静音某个设备或某条消息，请点按事件上的 🔔。	सिर्फ़ एक डिवाइस या एक संदेश म्यूट करने के लिए घटना पर 🔔 दबाएँ।	Para silenciar solo un dispositivo o un mensaje, toca 🔔 en un evento.	لكتم جهاز واحد أو رسالة واحدة فقط، اضغط 🔔 على حدث.	Pour ne couper qu'un appareil ou un message, touchez 🔔 sur un événement.
+Off	Av	关闭	बंद	Desactivado	متوقف	Désactivé
 Turn off	Stäng av	关闭	बंद करें	Desactivar	إيقاف	Désactiver
 Turn off for the Home Assistant add-on, which uses its own certificate.	Stäng av för Home Assistant-tillägget, som använder ett eget certifikat.	对于使用自有证书的 Home Assistant 插件请关闭。	Home Assistant ऐड-ऑन के लिए बंद करें, जो अपना प्रमाणपत्र इस्तेमाल करता है।	Desactívalo para el complemento de Home Assistant, que usa su propio certificado.	أوقفه لإضافة Home Assistant التي تستخدم شهادتها الخاصة.	À désactiver pour le module Home Assistant, qui utilise son propre certificat.
 Turn on again	Slå på igen	重新开启	फिर चालू करें	Volver a activar	تشغيل مجدداً	Réactiver
@@ -468,8 +475,6 @@ Turns off this whole kind (same switch as under Settings → Notifications).	St�
 Stop notifications	Stoppa notiser	停止通知	सूचनाएँ बंद करें	Detener notificaciones	إيقاف الإشعارات	Arrêter les notifications
 It is still logged under Events. Turn it on again with 🔕 on the event or under Settings → Notifications.	Det loggas fortfarande under Händelser. Slå på igen med 🔕 på händelsen eller under Inställningar → Notiser.	仍会记录在“事件”中。可点击事件上的 🔕 或在“设置 → 通知”中重新开启。	यह फिर भी इवेंट्स में दर्ज होगा। इवेंट पर 🔕 या सेटिंग्स → सूचनाएँ में फिर चालू करें।	Se sigue registrando en Eventos. Reactívalo con 🔕 en el evento o en Ajustes → Notificaciones.	يبقى مسجلاً في الأحداث. أعد تشغيله عبر 🔕 على الحدث أو من الإعدادات ← الإشعارات.	Toujours enregistré dans Événements. Réactivez avec 🔕 sur l’événement ou dans Réglages → Notifications.
 Mute	Tysta	静音	म्यूट करें	Silenciar	كتم	Couper
-Muted with 🔕	Tystat med 🔕	已用 🔕 静音	🔕 से म्यूट किए गए	Silenciado con 🔕	مكتوم عبر 🔕	Coupé avec 🔕
-Tap 🔕 on an event to choose what to mute: just that one, that kind on one device, or everything from a device.	Tryck på 🔕 på en händelse för att välja vad som ska tystas: bara den, den sorten på en enhet eller allt från en enhet.	点击事件上的 🔕 选择要静音的范围：仅此一条、某设备的这一类，或某设备的全部。	किसी इवेंट पर 🔕 दबाकर चुनें क्या म्यूट करना है: केवल वही, एक डिवाइस पर वह प्रकार, या एक डिवाइस से सब कुछ।	Toca 🔕 en un evento para elegir qué silenciar: solo ese, ese tipo en un dispositivo o todo de un dispositivo.	اضغط 🔕 على حدث لتختار ما تكتمه: هذا فقط، أو هذا النوع على جهاز واحد، أو كل شيء من جهاز.	Touchez 🔕 sur un événement pour choisir quoi couper : celui-ci, ce type sur un appareil, ou tout d’un appareil.
 Only "{0}" from {1}	Bara "{0}" från {1}	仅来自 {1} 的"{0}"	{1} से केवल "{0}"	Solo "{0}" de {1}	"{0}" فقط من {1}	Seulement « {0} » de {1}
 Only "{0}"	Bara "{0}"	仅"{0}"	केवल "{0}"	Solo "{0}"	"{0}" فقط	Seulement « {0} »
 "{0}" from {1}	"{0}" från {1}	来自 {1} 的"{0}"	{1} से "{0}"	"{0}" de {1}	"{0}" من {1}	« {0} » de {1}

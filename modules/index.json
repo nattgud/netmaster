@@ -27,7 +27,7 @@
     {
       "id": "certs",
       "name": "Certificates and domains",
-      "version": "1.1.2",
+      "version": "1.1.3",
       "author": "NetMaster",
       "description": "Warns before the TLS certificates on your web services (NAS, router, home server, websites) and your domain names expire. Works with self-signed certificates in the home network too. Domain dates come straight from the registry (RDAP or WHOIS), no account needed.",
       "provides": [
@@ -43,7 +43,7 @@
         "fr": "Prévient avant l'expiration des certificats TLS de vos services web (NAS, routeur, serveur domestique, sites) et de vos noms de domaine. Fonctionne aussi avec les certificats auto-signés du réseau domestique. Les dates des domaines viennent directement du registre (RDAP ou WHOIS), sans compte."
       },
       "sha256": {
-        "module.json": "ad9ea2c2f56fc1daff4777e50d20693236ef9cc84dbf4a6bf1ed6159736104cf",
+        "module.json": "df267413577a88af8c97bd04375cc1e3eea0964575eb90447471df5047624775",
         "module.py": "d9a1107fb443d3a7aee2554f7f806dc9022bc041838d0af6073d848a43dee28d",
         "strings.tsv": "7eb0aed345431cd9af1bd36263fc44a6d196815fc4879e79d4ba1af2b6000cb6"
       }

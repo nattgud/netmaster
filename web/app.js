@@ -2087,26 +2087,48 @@ function muteMark(e) {
     ? ` <button class="link ev-mute is-muted lvl-${why.level}" data-unmute-ev="${e.id}" title="No notifications: ${esc(why.text)}. Tap to turn on again." aria-label="Notifications off: ${esc(why.text)}. Turn on again">${MUTE_LEVELS[why.level].icon} <span>${MUTE_LEVELS[why.level].label}</span></button>`
     : ` <button class="link ev-mute" data-mute-ev="${e.id}" title="Notifications on. Tap to stop notifications like this…" aria-label="Stop notifications like this">🔔</button>`;
 }
+const NOTIF_ORDER = ['Internet', 'Routers and access points', 'Devices', 'Websites and services', 'Security', 'NetMaster'];
+const NOTIF_ICONS = { Internet: '🌐', 'Routers and access points': '📡', Devices: '💻', 'Websites and services': '🗄️', Security: '🛡️', NetMaster: '⚙️' };
+const notifOpen = new Set();
+function notifState(ts) {
+  const on = ts.filter((t) => t.on).length;
+  return `<span class="nt-state ${on === ts.length ? 'all' : on ? 'some' : 'none'}">${on === ts.length ? 'All on' : on ? `${on} of ${ts.length} on` : 'Off'}</span>`;
+}
 async function renderNotifPrefs() {
   const el = $('#notif-prefs');
   try { state.notif = await api('/api/push/prefs'); } catch (err) { el.innerHTML = `<div class="danger-text small">${esc(err.message)}</div>`; return; }
-  const p = state.notif, groups = [...new Set(p.types.map((t) => t.group))];
-  const seen = (t) => (t.n ? `${t.n}× last 30 days · latest ${fmtAgo(t.last)} ago` : 'not in the last 30 days');
-  el.innerHTML = `<div class="muted small">Turn each kind of notification on or off. Everything is still logged under Events.</div>
-    ${groups.map((g) => `<h3 class="notif-h">${esc(g)}</h3><ul class="notif-types">${p.types.filter((t) => t.group === g).map((t) => `
-      <li><label class="switch-row"><span><b>${esc(t.label)}</b><span class="muted small">${esc(t.desc)}</span>
-        <span class="muted small">${seen(t)}${t.example ? ` · e.g. "${esc(t.example)}"` : ''}</span></span>
-        <input type="checkbox" class="switch" data-type="${t.id}" ${t.on ? 'checked' : ''} aria-label="${esc(t.label)}"></label></li>`).join('')}</ul>`).join('')}
-    <h3 class="notif-h">Muted with 🔕</h3>
-    <div class="muted small">Tap 🔕 on an event to choose what to mute: just that one, that kind on one device, or everything from a device.</div>
-    <ul class="notif-types">${p.muted.map((r, i) => `<li><span>${levelBadge(ruleLevel(r))} ${esc(ruleText(r))}</span><button class="ghost small" data-unmute="${i}">Turn on again</button></li>`).join('')
-      || '<li class="muted small">None.</li>'}</ul>`;
+  const p = state.notif;
+  const place = (g) => { const i = NOTIF_ORDER.indexOf(g); return i < 0 ? NOTIF_ORDER.length - 1.5 : i; };  // module groups come before NetMaster
+  const groups = [...new Set(p.types.map((t) => t.group))].sort((a, b) => place(a) - place(b));
+  const fold = (id, icon, name, sub, st, body) => `<details class="nt-group" data-nt="${esc(id)}"${notifOpen.has(id) ? ' open' : ''}>
+    <summary><span class="nt-icon" aria-hidden="true">${icon}</span><span class="nt-name"><b>${esc(name)}</b><span class="muted small nt-sub">${sub}</span></span>${st}</summary>${body}</details>`;
+  const typeRow = (t) => {
+    const except = p.muted.filter((r) => r.type === t.id && r.device);
+    return `<li class="nt-row${t.on ? '' : ' nt-off'}"><label class="switch-row"><span><b>${esc(t.label)}</b><span class="muted small">${esc(t.desc)}</span></span>
+        <input type="checkbox" class="switch" data-type="${esc(t.id)}" ${t.on ? 'checked' : ''} aria-label="${esc(t.label)}"></label>
+      ${except.length ? `<div class="small nt-except">🔕 <span>Muted for</span> ${except.map((r) => esc(devLabel(r.device))).join(', ')}</div>` : ''}
+      ${t.n ? `<details class="small muted nt-seen" data-nt="seen:${esc(t.id)}"${notifOpen.has(`seen:${t.id}`) ? ' open' : ''}><summary>${t.n}× last 30 days · latest ${fmtAgo(t.last)} ago</summary><div>${esc(t.example || '')}</div></details>` : ''}</li>`;
+  };
+  const muted = p.muted.length ? fold('muted', '🔕', 'Muted devices and messages', '<span>Muted with 🔕 on an event</span>', `<span class="nt-state some">${p.muted.length}</span>`,
+    `<ul class="nt-list">${p.muted.map((r, i) => `<li class="nt-row nt-mute"><span>${levelBadge(ruleLevel(r))} <span>${esc(ruleText(r))}</span></span><button class="ghost small" data-unmute="${i}">Turn on again</button></li>`).join('')}</ul>`) : '';
+  el.innerHTML = `<div class="nt-groups">${muted}${groups.map((g) => {
+    const ts = p.types.filter((t) => t.group === g);
+    return fold(g, NOTIF_ICONS[g] || '🧩', g, ts.map((t) => `<span>${esc(t.label)}</span>`).join(' · '), notifState(ts), `<ul class="nt-list">${ts.map(typeRow).join('')}</ul>`);
+  }).join('')}</div>
+    <div class="muted small nt-foot"><span>What is off is still logged under Events.</span> <span>To mute just one device or one message, tap 🔔 on an event.</span></div>`;
 }
+$('#notif-prefs').addEventListener('toggle', (e) => {  // remembers what is open when the list is drawn again
+  const id = e.target.dataset?.nt;
+  if (id) notifOpen[e.target.open ? 'add' : 'delete'](id);
+}, true);
 $('#notif-prefs').addEventListener('change', async (e) => {
   const c = e.target.closest('input[data-type]');
   if (!c) return;
   try { await api('/api/push/prefs', 'PUT', { types: { [c.dataset.type]: c.checked } }); } catch (err) { alert(err.message); c.checked = !c.checked; }
   if (state.notif) typeInfo(c.dataset.type).on = c.checked;
+  c.closest('.nt-row').classList.toggle('nt-off', !c.checked);
+  const grp = typeInfo(c.dataset.type).group;
+  c.closest('.nt-group').querySelector('.nt-state').outerHTML = notifState(state.notif.types.filter((t) => t.group === grp));
   renderEvents();
 });
 async function setMute(rule, mute) {
