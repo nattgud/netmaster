@@ -213,7 +213,10 @@ class Module(ModuleBase):
     # ---------- checking ----------
     def check_all(self) -> None:
         seen = set()
-        for host, port in self.targets():
+        asked = self.targets()
+        # a domain that is not running out says nothing about its website: look at that certificate too
+        sites = [(d, 443) for d in self.domains() if (d, 443) not in asked]
+        for host, port in asked + sites:
             key = f"cert:{host}:{port}"
             seen.add(key)
             label = host if port == 443 else f"{host}:{port}"
@@ -221,6 +224,9 @@ class Module(ModuleBase):
                 r = read_cert(host, port)
                 r.update(kind="cert", label=label, error=None)
             except Exception as e:
+                if (host, port) in sites and key not in self.results:
+                    seen.discard(key)
+                    continue   # a domain without a website, for example only for email
                 r = {"kind": "cert", "label": label, "error": _short(e), **_keep(self.results.get(key))}
             r["checked"] = time.time()
             self.results[key] = r

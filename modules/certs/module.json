@@ -1,7 +1,7 @@
 {
   "id": "certs",
   "name": "Certificates and domains",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "author": "NetMaster",
   "description": "Warns before the TLS certificates on your web services (NAS, router, home server, websites) and your domain names expire. Works with self-signed certificates in the home network too. Domain dates come straight from the registry (RDAP or WHOIS), no account needed.",
   "provides": [
@@ -32,7 +32,7 @@
       "label": "Domains to check",
       "type": "text",
       "default": "",
-      "help": "Your domain names, for example example.com. Separate with commas or spaces."
+      "help": "Your domain names, for example example.com. Separate with commas or spaces. The certificate of the website on each name is checked too."
     },
     {
       "key": "warn_days",
