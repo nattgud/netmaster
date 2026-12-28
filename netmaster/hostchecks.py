@@ -73,6 +73,13 @@ class HostChecks:
             return True
         return False
 
+    def move(self, old: str, new: str) -> None:
+        """The device has changed MAC address."""
+        mine = [c for c in self.checks if c["mac"] == old]
+        for c in mine:
+            self.remove(c["id"])
+            self.add(new, c["port"])
+
     # ---------- checking ----------
     def _name(self, c: dict) -> str:
         d = self.inventory.devices.get(c["mac"]) or {}

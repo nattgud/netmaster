@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import json
 import logging
 import time
 from collections import deque
@@ -15,6 +16,7 @@ from collections import deque
 from .monitors import fmt_duration
 from .oui import is_randomized
 from .probes import local_ip_for, ptr_lookup, read_arp_table, udp_sweep
+from .readdress import candidates, guess
 
 log = logging.getLogger("netmaster.inventory")
 SAVE_EVERY_S = 60
@@ -39,6 +41,9 @@ class Inventory:
         self._ip_mac: dict[str, str] = {}
         self._flaps: dict[str, deque] = {}
         self._alerted: dict[tuple, float] = {}
+        self._moved: dict[str, str] = {}         # an address a device has left -> the one it has now
+        self._rejected: dict[str, list] = {}     # new address -> earlier ones the user said it is not
+        self.on_move: list = []                  # called with (old, new) when a device has changed address
 
     # ---------- uppstart ----------
     async def setup(self) -> None:
@@ -53,6 +58,8 @@ class Inventory:
         self.baseline_until = float(until)
         self.gateway_mac = self.db.get_meta("gateway_mac")
         self.devices = {d["mac"]: d for d in self.db.devices()}
+        self._moved = json.loads(self.db.get_meta("moved_macs") or "{}")
+        self._rejected = json.loads(self.db.get_meta("not_same_macs") or "{}")
         log.info("Network %s, local IP %s, %d known devices", self.network, self.local_ip, len(self.devices))
 
     @property
@@ -96,8 +103,93 @@ class Inventory:
                         seen = time.strftime("%H:%M", time.localtime(d.get("last_seen") or 0))
                         self.events.emit("presence", "notice", f"{name} went offline",
                                          f"Last seen {seen} (no sign of it for {self.OFFLINE_S // 60} min).", mac)
+                self.look_for_moved()
             except Exception:
                 log.exception("Presence check failed")
+
+    # ---------- devices that change MAC address (private Wi-Fi addresses) ----------
+    LEFT_S = 120  # enough when they share an unusual name; otherwise the old one must be offline first
+
+    def look_for_moved(self) -> None:
+        """Marks a new device that is probably one we know, so the app can ask. Kept in memory only."""
+        now, devs = time.time(), list(self.devices.values())
+        for d in devs:
+            no = self._rejected.get(d["mac"], ())
+            g = guess(d, devs, now, self.LEFT_S, no, sure=True) or guess(d, devs, now, self.OFFLINE_S, no)
+            if d.get("maybe") != g:
+                if g:
+                    d["maybe"] = g
+                else:
+                    d.pop("maybe", None)
+                self.hub.publish("device", d)
+
+    def _save_moves(self) -> None:
+        self.db.set_meta("moved_macs", json.dumps(self._moved))
+        self.db.set_meta("not_same_macs", json.dumps(self._rejected))
+
+    def not_same(self, mac: str, old: str) -> dict:
+        self._rejected.setdefault(mac, []).append(old)
+        self._save_moves()
+        self.look_for_moved()
+        return self.devices[mac]
+
+    async def same(self, mac: str, old: str) -> dict:
+        """The user says that mac is the device we know as old. Raises ValueError when that can't be true."""
+        d, o = self.devices.get(mac), self.devices.get(old)
+        if not d or not o or mac == old:
+            raise ValueError("Unknown device")
+        if {d.get("ip"), o.get("ip")} & {self.local_ip, self.gateway_ip}:
+            raise ValueError("The main router and this server can't be changed here")
+        if o not in candidates(d, [o], time.time(), self.LEFT_S):
+            raise ValueError("Both have been connected at the same time, so they are two different devices")
+        self._move(old, mac)
+        await asyncio.to_thread(self.db.move_history, old, mac)
+        return self.devices[mac]
+
+    def _move(self, old: str, mac: str) -> None:
+        """Name, approval and choices follow to the new address, and the old entry goes away."""
+        d, o = self.devices[mac], self.devices.pop(old)
+        for k in ("name", "trusted", "watch", "share"):
+            d[k] = o.get(k)
+        d["hostname"] = d.get("hostname") or o.get("hostname")
+        d["first_seen"] = min(d.get("first_seen") or time.time(), o.get("first_seen") or time.time())
+        for k in ("maybe", "suggest"):
+            d.pop(k, None)
+        self._present.pop(old, None)
+        if d["watch"]:
+            self._present[mac] = self._online(d)
+        self._moved = {k: mac if v == old else v for k, v in self._moved.items() if k != mac} | {old: mac}
+        self._rejected.pop(mac, None)
+        self._rejected.pop(old, None)
+        self._save(d)
+        self.db.device_delete(old)
+        self._save_moves()
+        for fn in self.on_move:
+            try:
+                fn(old, mac)
+            except Exception:
+                log.exception("Could not move settings to the new address")
+        self.hub.publish("device_removed", {"mac": old, "now": mac})
+        name = d.get("name") or d.get("hostname") or d.get("vendor") or mac
+        self.events.emit("system", "info", f"{name} has a new address", f"{old} → {mac}", mac)
+        self.look_for_moved()
+
+    def _returned(self, d: dict) -> bool:
+        """An address that a known device used before is back. True when this is that device again."""
+        cur = self.devices.get(self._moved.get(d["mac"], ""))
+        if not cur:
+            return False
+        self.devices[d["mac"]] = d
+        if self._online(cur):  # both are here (one phone on two Wi-Fi names, or two devices after all)
+            d["name"], d["trusted"] = cur.get("name"), cur.get("trusted")
+            self._moved.pop(d["mac"])
+            self._save(d)
+            self._save_moves()
+            return True
+        old = cur["mac"]
+        self._move(old, d["mac"])
+        asyncio.get_running_loop().create_task(asyncio.to_thread(self.db.move_history, old, d["mac"]))
+        return True
 
     # ---------- suggested names ----------
     async def run_names(self) -> None:
@@ -211,10 +303,20 @@ class Inventory:
             d = {"mac": mac, "ip": ip, "hostname": hostname, "vendor": self.oui.lookup(mac), "name": name,
                  "trusted": 1 if (self.in_baseline or name) else 0, "randomized": int(is_randomized(mac)),
                  "first_seen": now, "last_seen": now}
+            if self._returned(d):
+                return
             self.devices[mac] = d
+            g = guess(d, self.devices.values(), now, self.LEFT_S, sure=True)
+            if g:
+                d["maybe"] = g
             self._save(d)
             if not d["trusted"]:
-                self.events.emit("security", "warning", "New device on the network", self.describe(d), ip, kind="new_device")
+                text = self.describe(d)
+                if g:
+                    o = self.devices[g["mac"]]
+                    text += (f"\nIt may be {o.get('name') or o.get('hostname')} with a new address. "
+                             "Open the device in NetMaster to answer.")
+                self.events.emit("security", "warning", "New device on the network", text, ip, kind="new_device")
             if not hostname and self.gateway_ip:
                 asyncio.get_running_loop().create_task(self._resolve_name(mac))
             return
@@ -295,6 +397,9 @@ class Inventory:
         if self.devices.pop(mac, None) is None:
             return False
         self.db.device_delete(mac)
+        self._moved = {k: v for k, v in self._moved.items() if v != mac}
+        self._rejected.pop(mac, None)
+        self._save_moves()
         self.hub.publish("device_removed", {"mac": mac})
         return True
 

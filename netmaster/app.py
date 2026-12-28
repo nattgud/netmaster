@@ -99,6 +99,7 @@ async def lifespan(app: FastAPI):
     s.services = Services(cfg, events)
     from .hostchecks import HostChecks
     s.checks = HostChecks(db, events, inventory, net)
+    inventory.on_move = [s.checks.move, push.move]
     from .hostflows import HostFlows
     from .geo import Geo
     s.geo = Geo(db)
@@ -239,6 +240,20 @@ def forget_device(request: Request, mac: str):
     for c in [c for c in request.app.state.checks.checks if c["mac"] == mac.lower()]:
         request.app.state.checks.remove(c["id"])
     return {"ok": True}
+
+
+@app.post("/api/devices/{mac}/same")
+async def same_device(request: Request, mac: str, body: dict = Body(...)):
+    """Answers whether this is a device we know with a new MAC address: {"old": mac, "same": bool}."""
+    inv, mac, old = request.app.state.inventory, mac.lower(), str(body.get("old") or "").lower()
+    if mac not in inv.devices or old not in inv.devices:
+        raise HTTPException(404, "Unknown device")
+    if not body.get("same"):
+        return inv.not_same(mac, old)
+    try:
+        return await inv.same(mac, old)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.post("/api/devices/{mac}/investigate")

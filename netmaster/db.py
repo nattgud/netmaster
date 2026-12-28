@@ -296,6 +296,13 @@ class Database:
         with self._lock, self._conn:
             self._conn.execute("DELETE FROM devices WHERE mac = ?", (mac,))
 
+    def move_history(self, old: str, new: str) -> None:
+        """A device has changed MAC address: its history follows."""
+        with self._lock:
+            for sql in ("UPDATE usage SET mac = ? WHERE mac = ?", "UPDATE wifi SET mac = ? WHERE mac = ?",
+                        "UPDATE events SET source = ? WHERE source = ?"):
+                self._write(sql, (new, old), lazy=False)
+
     # --- push-prenumerationer ---
     def push_subs(self) -> list[dict]:
         with self._lock:

@@ -555,6 +555,9 @@ body.sheet-open { overflow: hidden; }
 .banner.note { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .banner.note > div { min-width: 0; overflow-wrap: anywhere; }
 .banner.note button { flex: none; }
+.banner.maybe > div > .muted { display: block; margin-top: 3px; }
+.banner.maybe .row { flex: none; gap: 6px; }
+@media (max-width: 560px) { .banner.maybe { flex-direction: column; align-items: stretch; } }
 .sheet-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 8px; }
 .act { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 6px; text-align: center; }
 .act svg { width: 20px; height: 20px; }

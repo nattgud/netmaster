@@ -964,6 +964,36 @@ $('#dev-sheet').addEventListener('click', (e) => { if (e.target.id === 'dev-shee
 
 const switchRow = (attr, on, title, help, disabled = false) => `<label class="switch-row${disabled ? ' off' : ''}"><span><b>${title}</b><span class="muted small">${help}</span></span>
   <input type="checkbox" class="switch" ${attr} ${on ? 'checked' : ''} ${disabled ? 'disabled' : ''}></label>`;
+// A new device may be one we know that has changed its MAC address (private Wi-Fi address).
+const MAYBE_WHY = { name: 'They have the same name on the network.', kind: 'They call themselves something similar.',
+  time: 'One left at about the time the other appeared.', ip: 'They have used the same IP address.' };
+function maybeHtml(d) {
+  const o = d.maybe && state.devices.get(d.maybe.mac);
+  if (!o) return '';
+  return `<div class="banner note warn maybe"><div><b>${esc(`Is this ${deviceLabel(o)} with a new address?`)}</b>
+    <span class="muted small">${d.maybe.why.map((w) => `<span>${MAYBE_WHY[w]}</span>`).join(' ')} <span>If you say yes, its name, history and choices follow along.</span></span></div>
+    <span class="row"><button type="button" class="primary" data-act="same-yes">Yes, same device</button><button type="button" class="ghost" data-act="same-no">No</button></span></div>`;
+}
+// Devices that were gone before this one appeared, so they could be the same one.
+const earlier = (d) => d.name ? [] : [...state.devices.values()].filter((o) => o.mac !== d.mac && o.trusted && Date.now() / 1000 - o.last_seen > ONLINE_S
+  && o.last_seen <= d.first_seen + 900).sort((a, b) => b.last_seen - a.last_seen);
+async function sameDevice(mac, old, same) {
+  const o = state.devices.get(old), ls = lists();
+  const ip = o?.ip && ![...state.devices.values()].some((x) => x.mac !== old && x.ip === o.ip && x.mac !== mac) ? o.ip : null;
+  const wasPaused = state.status?.router?.blocked?.includes(old);
+  const d = await api(`/api/devices/${mac}/same`, 'POST', { old, same });
+  state.devices.set(mac, d);
+  if (same) {
+    state.devices.delete(old);
+    for (const key of ['routers', 'protect']) {  // these choices are kept by IP address
+      if (ip && d.ip && ip !== d.ip && ls[key][ip] !== undefined) await editList(key, (m) => { m[d.ip] = m[ip]; delete m[ip]; });
+    }
+    for (const k of ['hist', 'wifiHist', 'devMods']) delete state[k]?.[mac];
+    if (state.openDev === mac) openDevice(mac);
+    if (wasPaused) alert('Internet was paused for the old address. Pause it again here if it should stay paused.');
+  }
+  renderDevices();
+}
 const ROUTER_TEXT = ['Router or access point', 'Watched all the time, with an alert if it stops answering. Its name is also used for its logs.'];
 const PROTECT_TEXT = ['Never pause the internet', 'For things that must always be online, such as an alarm or a home server.'];
 function sheetParts(d) {
@@ -985,7 +1015,8 @@ function sheetParts(d) {
 
   const note = (warn, text, act, btn, primary) => `<div class="banner note${warn ? ' warn' : ''}"><div>${text}</div><button type="button" class="${primary ? 'primary' : 'ghost'}" data-act="${act}">${btn}</button></div>`;
   parts.push(['note', [
-    d.trusted ? '' : note(true, '<b>This device is not approved.</b> <span>Do you recognise it? If not, investigate it.</span>', 'trust', 'Approve', true),
+    maybeHtml(d),
+    d.trusted || maybeHtml(d) ? '' : note(true, '<b>This device is not approved.</b> <span>Do you recognise it? If not, investigate it.</span>', 'trust', 'Approve', true),
     !d.name && calls && state.renaming !== mac ? note(false, `<span>It calls itself</span> <b>${esc(calls)}</b>`, 'name-ok', 'Use as name') : '',
     paused ? note(true, '<b>Internet is paused for this device.</b>', 'unblock', 'Turn on again', true) : '',
   ].join('')]);
@@ -1022,6 +1053,7 @@ function sheetParts(d) {
     ['Open ports', portHtml], ['First seen', d.first_seen ? fmtTime(d.first_seen) : '–']].filter(([, v]) => v);
   parts.push(['facts', `<h3 class="sub-h">Details</h3><dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${devModsHtml(state.devMods?.[mac]?.data)}`]);
   parts.push(['end', `<div class="sheet-end">${d.trusted ? '<button type="button" class="link small" data-act="untrust">Remove the approval</button>' : ''}
+    ${!d.maybe && earlier(d).length ? '<button type="button" class="link small" data-act="same-pick">This is a device I already have</button>' : ''}
     <button type="button" class="link small danger-text" data-act="forget">Forget this device</button></div>`]);
   return parts;
 }
@@ -1381,6 +1413,7 @@ function devNameHtml(d, c) {
     d.watch ? ' <span class="badge" title="You get a notification when it comes online or goes offline">🔔</span>' : ''}${checkBadges(d.mac)}${
     d.share && smartHome() ? ` <span class="badge" title="Shown in ${esc(smartHome())}">🏠</span>` : ''}${
     c.risky.length ? ` <span class="badge bad" title="Risky open ports">${c.risky.map((p) => esc(c.pr.names[p])).join(', ')}</span>` : ''}${c.sub ? `<span class="host">${esc(c.sub)}</span>` : ''}${
+    d.maybe && state.devices.get(d.maybe.mac) ? `<span class="host"><b class="warn-text">${esc(`Is this ${deviceLabel(state.devices.get(d.maybe.mac))}?`)}</b></span>` : ''}${
     d.suggest && !d.name ? `<span class="host"><span>It calls itself</span> <b>${esc(d.suggest)}</b> · <button type="button" class="link small" data-act="name-ok">Use as name</button></span>` : ''}`;
 }
 // On a phone each device is one tappable row: name, status and address. Everything else is in its panel.
@@ -1591,6 +1624,20 @@ async function devAction(btn, mac) {
   }
   if (act === 'rename-cancel') { state.renaming = state.editing = null; renderSheet(true); return; }
   if (act === 'name-ok') { setName(mac, dev.suggest || dev.hostname); return; }
+  if (act === 'same-yes' || act === 'same-no') {
+    btn.disabled = true;
+    try { await sameDevice(mac, dev.maybe.mac, act === 'same-yes'); } catch (err) { alert(err.message); btn.disabled = false; }
+    return;
+  }
+  if (act === 'same-pick') {
+    formDialog({
+      title: 'Which device is it?', submit: 'Same device',
+      html: `<p class="muted small">Phones and computers can change their address, and then look new. Choose the one it was before. Its name, history and choices follow along, and the old entry goes away.</p>
+        <label class="cfg-row"><span>Device</span><select name="old">${earlier(dev).map((o) => `<option value="${o.mac}">${esc(deviceLabel(o))} (${esc(fmtTime(o.last_seen))})</option>`).join('')}</select></label>`,
+      ok: (f) => sameDevice(mac, f.elements.old.value, true),
+    });
+    return;
+  }
   if (act === 'inv-close') { delete state.inv[mac]; renderSheet(); return; }
   if (act === 'investigate') { investigateDevice(mac); return; }
   if (act === 'router' || act === 'protect') {
@@ -2688,6 +2735,7 @@ function connect() {
       renderDevices();
     } else if (type === 'device_removed') {
       state.devices.delete(data.mac);
+      if (data.now && state.openDev === data.mac) openDevice(data.now);
       renderDevices();
     } else if (type === 'syslog' && state.logsLoaded) {
       state.logs.unshift(data);

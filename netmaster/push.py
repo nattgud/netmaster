@@ -173,6 +173,12 @@ class Push:
         self.db.set_meta("push_prefs", json.dumps(p))
         return p
 
+    def move(self, old: str, new: str) -> None:
+        """A device has changed MAC address: rules that silence it follow."""
+        muted = self.prefs()["muted"]
+        if any(r.get("device") == old for r in muted):
+            self.set_prefs(muted=[r | {"device": new} if r.get("device") == old else r for r in muted])
+
     def _ids(self, source: str) -> set[str]:
         """The event's source plus the same device's other address (MAC <-> IP), so a rule on a device always matches."""
         src = (source or "").strip().lower()
