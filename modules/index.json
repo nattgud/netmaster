@@ -164,6 +164,29 @@
       }
     },
     {
+      "id": "house_map",
+      "name": "House map (alpha)",
+      "version": "0.1.0",
+      "author": "NetMaster",
+      "description": "First step towards a map of your home that is drawn from sensors: teaches NetMaster how your phone sounds in each room. Start tracking, press the room you walk into, and the module tells you how often it finds the right room by itself. Uses the ESPresense receivers you already have in Home Assistant, and only reads from them. It listens only while you track.",
+      "provides": [],
+      "requires": [],
+      "netmaster": "0.2.29",
+      "description_i18n": {
+        "sv": "Första steget mot en karta över ditt hem som ritas från sensorer: lär NetMaster hur din mobil hörs i varje rum. Starta spårning, tryck på rummet du går in i, så berättar modulen hur ofta den hittar rätt rum på egen hand. Använder ESPresense-mottagarna du redan har i Home Assistant och läser bara från dem. Den lyssnar bara medan du spårar.",
+        "zh": "由传感器绘制家庭地图的第一步：让 NetMaster 学习您的手机在每个房间中的信号。开始跟踪，按下您走进的房间，模块会告诉您它自己找对房间的频率。使用您在 Home Assistant 中已有的 ESPresense 接收器，并且只读取数据。仅在您跟踪时监听。",
+        "hi": "सेंसरों से बनने वाले घर के नक्शे की ओर पहला कदम: NetMaster को सिखाता है कि हर कमरे में आपका फ़ोन कैसा सुनाई देता है। ट्रैकिंग शुरू करें, जिस कमरे में जाएँ उसे दबाएँ, और मॉड्यूल बताएगा कि वह खुद कितनी बार सही कमरा पहचानता है। Home Assistant में पहले से मौजूद ESPresense रिसीवर इस्तेमाल करता है और उनसे केवल पढ़ता है। यह केवल ट्रैकिंग के दौरान सुनता है।",
+        "es": "Primer paso hacia un mapa de tu casa dibujado a partir de sensores: enseña a NetMaster cómo se recibe tu teléfono en cada habitación. Inicia el seguimiento, pulsa la habitación en la que entras y el módulo te dice con qué frecuencia acierta la habitación por sí solo. Usa los receptores ESPresense que ya tienes en Home Assistant y solo lee de ellos. Escucha únicamente durante el seguimiento.",
+        "ar": "الخطوة الأولى نحو خريطة لمنزلك تُرسم من المستشعرات: يعلّم NetMaster كيف يُلتقط هاتفك في كل غرفة. ابدأ التتبع واضغط على الغرفة التي تدخلها، وستخبرك الوحدة كم مرة تجد الغرفة الصحيحة بنفسها. تستخدم مستقبلات ESPresense الموجودة لديك في Home Assistant وتقرأ منها فقط. ولا تستمع إلا أثناء التتبع.",
+        "fr": "Première étape vers un plan de votre maison dessiné à partir de capteurs : apprend à NetMaster comment votre téléphone est capté dans chaque pièce. Démarrez le suivi, appuyez sur la pièce où vous entrez, et le module vous dit à quelle fréquence il trouve seul la bonne pièce. Utilise les récepteurs ESPresense que vous avez déjà dans Home Assistant et ne fait que les lire. Il n'écoute que pendant le suivi."
+      },
+      "sha256": {
+        "module.json": "be8f4f4eb25784fba346f3c6d6ec5843bbc018ff3d5eb813260efd13bec76425",
+        "module.py": "68cb94961799d2b847e74bc5f059a686e9f65b2c44d72c3eeb0eeebf3d8f43fd",
+        "strings.tsv": "4a93c4a58671c85da4f298cf63b6702b3478417d38e56a0cd21390e5081fc0db"
+      }
+    },
+    {
       "id": "jellyfin",
       "name": "Jellyfin",
       "version": "1.0.1",

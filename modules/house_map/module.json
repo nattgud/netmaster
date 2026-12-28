@@ -1,0 +1,24 @@
+{
+  "id": "house_map",
+  "name": "House map (alpha)",
+  "version": "0.1.0",
+  "netmaster": "0.2.29",
+  "author": "NetMaster",
+  "description": "First step towards a map of your home that is drawn from sensors: teaches NetMaster how your phone sounds in each room. Start tracking, press the room you walk into, and the module tells you how often it finds the right room by itself. Uses the ESPresense receivers you already have in Home Assistant, and only reads from them. It listens only while you track.",
+  "provides": [],
+  "requires": [],
+  "files": ["module.py", "strings.tsv"],
+  "settings": [
+    {"key": "url", "label": "Home Assistant address", "type": "text", "default": "", "help": "Leave empty when NetMaster runs as an add-on in Home Assistant. Otherwise for example http://192.168.1.20:8123"},
+    {"key": "token", "label": "Long-lived access token", "type": "password", "help": "Leave empty when NetMaster runs as an add-on in Home Assistant. Otherwise create one under your profile in Home Assistant → Security. It must belong to an administrator."}
+  ],
+  "actions": [
+    {"id": "look", "label": "Look for phones", "panel_only": true},
+    {"id": "phone", "label": "Choose", "panel_only": true},
+    {"id": "start", "label": "Start tracking", "panel_only": true},
+    {"id": "stop", "label": "Stop", "panel_only": true},
+    {"id": "here", "label": "I am here", "panel_only": true},
+    {"id": "undo", "label": "Undo the last press", "panel_only": true},
+    {"id": "clear", "label": "Delete all measurements", "panel_only": true}
+  ]
+}
