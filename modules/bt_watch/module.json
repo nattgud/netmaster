@@ -1,0 +1,43 @@
+{
+  "id": "bt_watch",
+  "name": "Bluetooth watch (ESPresense)",
+  "version": "1.0.0",
+  "author": "NetMaster",
+  "description": "Alerts when an unknown Bluetooth device, such as a phone, a watch or headphones, comes close to your home and stays. Uses the ESPresense receivers you already have in Home Assistant. A phone with Bluetooth off, or one that does not send anything, is never seen, so use it as an extra clue and not as a burglar alarm. Also has a guide that calibrates the receivers.",
+  "provides": [],
+  "requires": [],
+  "files": ["module.py", "strings.tsv"],
+  "settings": [
+    {"key": "url", "label": "Home Assistant address", "type": "text", "default": "", "help": "Leave empty when NetMaster runs as an add-on in Home Assistant. Otherwise for example http://192.168.1.20:8123"},
+    {"key": "token", "label": "Long-lived access token", "type": "password", "help": "Leave empty when NetMaster runs as an add-on in Home Assistant. Otherwise create one under your profile in Home Assistant → Security. It must belong to an administrator."},
+    {"key": "when", "label": "Alert", "type": "select", "default": "always", "options": [
+      {"value": "always", "label": "Always"},
+      {"value": "night", "label": "Only at night"},
+      {"value": "away", "label": "Only when nobody is home"},
+      {"value": "night_away", "label": "At night and when nobody is home"}],
+      "help": "Who is home comes from the persons in Home Assistant."},
+    {"key": "night_from", "label": "Night starts (hour)", "type": "number", "default": 23},
+    {"key": "night_to", "label": "Night ends (hour)", "type": "number", "default": 6},
+    {"key": "near_m", "label": "How close (metres)", "type": "number", "default": 5, "help": "The distance to a receiver is a rough estimate, above all through walls. A receiver never reports anything beyond its own limit in ESPresense."},
+    {"key": "stay_min", "label": "How long it must stay (minutes)", "type": "number", "default": 2, "help": "At least 1. A longer time gives fewer alerts about people who only walk past."},
+    {"key": "quiet_min", "label": "At most one alert every (minutes)", "type": "number", "default": 30, "help": "A visitor often carries several devices. Those that come within this time are listed but give no alert of their own."},
+    {"key": "learn_days", "label": "Learn what is normal for (days)", "type": "number", "default": 2, "help": "No alerts during this time. Best without visitors."},
+    {"key": "skip_usual", "label": "Ignore kinds of devices that are usual at home", "type": "bool", "default": true, "help": "Many devices change address all the time and cannot be told apart. With this on, a kind that often showed up in a room while learning gives no alert there. Off: more alerts, also about your own devices."}
+  ],
+  "actions": [
+    {"id": "mine", "label": "It is mine", "panel_only": true},
+    {"id": "forget", "label": "Remove", "panel_only": true},
+    {"id": "learned", "label": "Finish learning now", "panel_only": true},
+    {"id": "cal_phone", "label": "Choose", "panel_only": true},
+    {"id": "cal_stop", "label": "Change", "panel_only": true},
+    {"id": "cal_scale", "label": "Make them equal", "panel_only": true},
+    {"id": "cal_measure", "label": "Measure", "panel_only": true},
+    {"id": "cal_apply", "label": "Save", "panel_only": true},
+    {"id": "cal_limit", "label": "Change", "panel_only": true},
+    {"id": "cal_undo", "label": "Put back", "panel_only": true},
+    {"id": "relearn", "label": "Learn again", "help": "Forgets what is normal at home and starts over. The devices you marked as yours are kept."}
+  ],
+  "notifications": [
+    {"id": "unknown", "group": "Bluetooth", "label": "Unknown Bluetooth device nearby", "desc": "An unknown phone, watch or other device came close and stayed.", "match": "^Unknown Bluetooth device near ", "default": true}
+  ]
+}
