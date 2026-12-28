@@ -634,6 +634,10 @@ body.sheet-open { overflow: hidden; }
 .mod-panels { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); align-items: start; }
 #mod-panels-devices { margin-top: 12px; }
 .mod-panel .panel-head .link { margin-left: auto; }
+.mod-set { overflow-wrap: break-word; }
+.mod-set .panel-head { display: none; }
+.mod-set .mp-sec .mp-sec { margin-left: 12px; }
+.mod-own:not(:empty) { margin: 6px 0; border-bottom: 1px solid var(--border); }
 .mod-panels[hidden] { display: none; }
 .mp-img { overflow-x: auto; margin: 4px 0 8px; }
 .mp-img img { display: block; width: 100%; min-width: 560px; height: auto; }

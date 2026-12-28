@@ -560,10 +560,18 @@ class Module(ModuleBase):
                 "value": f"{TEXT[x['state']]} · {time.strftime('%Y-%m-%d %H:%M', time.localtime(x['start']))} · "
                          + (self.span(x["end"] - x["start"]) if x.get("end") else "still going on")} for x in self.st["log"]]
         sections.append({"id": "log", "title": "Latest problems", "badge": str(len(log)), "rows": log, **({} if log else {"note": "None so far."})})
-        sections.append({"id": "choose", "title": "Choose services", "filter": True,
-                         "note": "Follow a whole service or only parts of it. Add other status pages in the module's settings.",
-                         "rows": [r for k, v in {**CATALOG, **self.pages()}.items() for r in self.choice(k, v, k in items)]})
-        return {"title": "Service status", "rows": rows, "sections": sections}
+        return {"panels": [{"id": "main", "title": "Service status", "rows": rows, "sections": sections,
+                            "link": {"tab": "settings", "label": "Choose services", "panel": "choose"}}, self.choose_panel(items)]}
+
+    def choose_panel(self, items: dict) -> dict:
+        """Under Settings → Modules: which services, and which parts of them, to follow."""
+        every, sections = {**CATALOG, **self.pages()}, []
+        for g in GROUPS:
+            mine = {k: v for k, v in every.items() if v[1] == g}
+            sections.append({"id": "choose_" + g.lower().replace(" ", "_"), "title": g, "badge": f"{sum(k in items for k in mine)} of {len(mine)} followed",
+                             "rows": [r for k, v in mine.items() for r in self.choice(k, v, k in items)]})
+        return {"id": "choose", "tab": "settings", "title": "Choose services", "open": True, "sections": sections,
+                "note": "Follow a whole service or only parts of it. Add other status pages in the field below."}
 
     def choice(self, k: str, v: tuple, on: bool) -> list:
         """The rows of a service in the list where you choose: the service, and its parts when they are shown."""

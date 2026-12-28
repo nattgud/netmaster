@@ -380,6 +380,6 @@ class Module(ModuleBase):
         if agent and self.newer and not self.updating:
             agent[0]["actions"] = [{"id": "update", "label": "Update", "style": "primary"}]
         going = {"progress": {"label": "Updating the server agent", "started": self.updating, "seconds": 60}} if self.updating else {}
-        return {"title": "Server guard", "subtitle": "" if alerts else "No alerts yet", "rows": agent, **going,
-                "sections": [{"id": "alerts", "title": "Latest alerts", "badge": len(alerts), "open": bool(alerts), "rows": alerts},
-                             {"id": "approved", "title": "Approved addresses", "badge": len(ok), "open": False, "rows": ok}]}
+        return {"panels": [{"id": "main", "title": "Server guard", "subtitle": "" if alerts else "No alerts yet", "rows": agent, **going,
+                            "sections": [{"id": "alerts", "title": "Latest alerts", "badge": len(alerts), "open": bool(alerts), "rows": alerts}]},
+                           {"id": "approved", "tab": "settings", "title": "Approved addresses", "rows": ok, "note": "" if ok else "None yet"}]}

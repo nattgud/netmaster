@@ -1,7 +1,7 @@
 {
   "id": "server_guard",
   "name": "Server guard",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "NetMaster",
   "description": "Alerts from an agent on a server on the internet: new logins, risky containers, changed files and open ports. It also alerts when the server goes silent. NetMaster fetches the alerts, so nothing at home is opened. The alerts are in Swedish.",
   "provides": [],

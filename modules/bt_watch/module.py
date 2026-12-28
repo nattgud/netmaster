@@ -356,10 +356,11 @@ class Module(ModuleBase):
         now = now or time.time()
         if not self.connected:
             return None
-        main = self.main_panel(now)
-        return {**main, "panels": [{**main, "id": "watch", "link": {"tab": "tools", "label": "Calibrate", "panel": "calibrate"}}, self.cal_panel(now)]}
+        main, own = self.main_panel(now)
+        return {"panels": [{**main, "id": "watch", "link": {"tab": "settings", "label": "Settings", "panel": "own"}}, own, self.cal_panel(now)]}
 
-    def main_panel(self, now: float) -> dict:
+    def main_panel(self, now: float) -> tuple[dict, dict]:
+        """What goes on (the Overview), and your devices (Settings)."""
         st = self.st
         here = sorted((t for t in self.tracks.values() if now - t.last < 120 and not t.followed), key=lambda t: t.since)
         unknown, own, home = [], [], []
@@ -381,11 +382,11 @@ class Module(ModuleBase):
         shown = {t.key for t in here}
         own += [{"label": n, "value": "Not nearby now", "actions": [{"id": "forget", "label": "Remove", "value": k}]}
                 for k, n in st["mine"].items() if k not in shown]
-        learning = not st["learned"]
+        learning, setup = not st["learned"], []
         left = st["learn_from"] + self.learn_s - now
         if learning:
-            head = {"label": "Status", "value": f"Learning what is normal · no alerts for another {max(1, round(left / 3600))} h", "state": "degraded",
-                    "actions": [{"id": "learned", "label": "Finish learning now"}]}
+            head = {"label": "Status", "value": f"Learning what is normal · no alerts for another {max(1, round(left / 3600))} h", "state": "degraded"}
+            setup = [{**head, "actions": [{"id": "learned", "label": "Finish learning now"}]}]
         elif unknown:
             head = {"label": "Status", "value": "Unknown device nearby", "state": "down" if any(r["state"] == "down" for r in unknown) else "degraded"}
         else:
@@ -403,27 +404,13 @@ class Module(ModuleBase):
                          "rows": [{"label": time.strftime("%Y-%m-%d %H:%M", time.localtime(x["ts"])),
                                    "value": " · ".join(v for v in (x["kind"], x["name"], x["room"], f"{x['dist']} m", f"stayed {max(1, (x['until'] - x['ts']) // 60)} min",
                                                                    "" if x["told"] else "no alert of its own") if v)} for x in log]})
-        sections.append({"id": "own", "title": "Your devices", "badge": str(len(own)), "open": False, "rows": own,
-                         "note": "Add your phones and watches in ESPresense (Enroll) so that they are always recognised."})
-        sections.append({"id": "home", "title": "Normal at home", "badge": str(len(home)), "open": False, "rows": home, "note": ""})
-        nodes, short = [], 0
-        for r, n in sorted(self.nodes.items(), key=lambda x: self.room(x[0])):
-            lim, low = n["limit"], False
-            if n["online"] is False:
-                val, state = "Offline", "down"
-            elif lim is None or lim <= 0:
-                val, state = "No limit", "up"
-            else:
-                low = lim < min(SHORT_LIMIT_M, self.near_m)
-                val, state = f"Hears up to {lim:g} m" + (" · short limit" if low else ""), "degraded" if low else "up"
-            short += low
-            nodes.append({"label": self.room(r), "value": val, "state": state})
-        note = ("A receiver with a short limit drops everything further away, so somebody outside is not noticed. Raise \"Max distance\" for the "
-                "receivers by doors and windows. It can change which room your own automations think a device is in.") if short else ""
-        sections.append({"id": "nodes", "title": "Receivers", "badge": str(len(nodes)), "open": False, "rows": nodes, "note": note})
-        if short:
-            rows.append({"label": "Receivers", "value": f"{short} of {len(nodes)} have a short limit", "state": "degraded"})
-        return {"title": "Bluetooth nearby", "rows": rows, "sections": sections}
+        gone = sum(n["online"] is False for n in self.nodes.values())
+        if gone:
+            rows.append({"label": "Receivers", "value": f"{gone} of {len(self.nodes)} are offline", "state": "degraded"})
+        mine = {"id": "own", "tab": "settings", "title": "Your devices", "rows": setup + own,
+                "note": "Add your phones and watches in ESPresense (Enroll) so that they are always recognised.",
+                "sections": [{"id": "home", "title": "Normal at home", "badge": str(len(home)), "open": False, "rows": home, "note": ""}]}
+        return {"title": "Bluetooth nearby", "rows": rows, "sections": sections}, mine
 
     def cal_panel(self, now: float) -> dict:
         st, m = self.st, self.measuring
@@ -469,15 +456,19 @@ class Module(ModuleBase):
                              "rows": [{"label": self.room(r), "value": f"about {d:.1f} m" + (" · closest" if i == 0 else ""), "state": "up" if i == 0 else ""}
                                       for i, (d, r) in enumerate(near)],
                              "note": "Walk around and check that the room you are in is the closest." if near else "Not heard by any receiver."})
-        lim = [{"label": self.room(r), "value": "Offline" if n["online"] is False else "No limit" if not n["limit"] else f"Hears up to {n['limit']:g} m",
+        short = {r for r, n in on.items() if n["limit"] and 0 < n["limit"] < min(SHORT_LIMIT_M, self.near_m)}
+        lim = [{"label": self.room(r), "value": "Offline" if n["online"] is False else "No limit" if not n["limit"] else f"Hears up to {n['limit']:g} m" + (" · short limit" if r in short else ""),
+                "state": "down" if n["online"] is False else "degraded" if r in short else "up",
                 "actions": [] if n["online"] is False or m else [{"id": "cal_limit", "label": "Change", "options": [{"value": f"{r}|{v}", "label": f"{v} m"} for v in sorted(LIMITS, key=lambda v: abs(float(v) - (n["limit"] or OPEN_LIMIT_M)))]}]}
                for r, n in sorted(self.nodes.items(), key=lambda x: self.room(x[0]))]
-        sections.append({"id": "limits", "title": "How far each receiver hears", "badge": str(len(lim)), "open": False, "rows": lim,
-                         "note": "Do this last. About 4 m suits an inner room, and 10 m a receiver by an outer door or a window."})
+        sections.append({"id": "limits", "title": "How far each receiver hears", "badge": f"{len(short)} of {len(lim)} have a short limit" if short else str(len(lim)), "open": False,
+                         "rows": lim, "note": "Do this last. About 4 m suits an inner room, and 10 m a receiver by an outer door or a window."
+                         + (" A receiver with a short limit drops everything further away, so somebody outside is not noticed. "
+                            "A change can affect which room your own automations think a device is in." if short else "")})
         if st["before"]:
             sections.append({"id": "undo", "title": "Undo", "badge": "", "open": False, "note": "Puts back the settings each receiver had before you calibrated here.",
                              "rows": [{"label": self.room(r), "value": "Changed here", "actions": [{"id": "cal_undo", "label": "Put back", "value": r}]} for r in sorted(st["before"])]})
-        out = {"id": "calibrate", "tab": "tools", "title": "Calibrate ESPresense", "rows": rows, "sections": sections,
+        out = {"id": "calibrate", "tab": "settings", "title": "Calibrate ESPresense", "rows": rows, "sections": sections,
                "note": "Hold the phone at chest height one metre from the receiver, with nothing in between, and stand still until it is done."}
         if self.cal_error:
             rows.append({"label": "Last measurement", "value": self.cal_error, "state": "down"})

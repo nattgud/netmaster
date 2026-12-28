@@ -2104,7 +2104,7 @@ function modHtml(m) {
       ${a.options?.length ? `<select aria-label="${esc(a.label)}">${a.options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</select>` : ''}
       <button type="button" class="ghost small">${esc(a.label)}</button>${a.help ? `<div class="muted small">${esc(a.help)}</div>` : ''}<div class="small" data-act-msg></div></div>`).join('')}</div>` : '';
   const body = m.installed_version
-    ? `${acts}<details class="mod-cfg"${state.modOpen === m.id ? ' open' : ''}><summary class="small">Settings</summary><form data-mod-form="${esc(m.id)}">${m.settings.map((s) => modSettingInput(m, s)).join('')}
+    ? `${acts}<details class="mod-cfg"${state.modOpen === m.id ? ' open' : ''}><summary class="small">Settings</summary><div class="mod-own" data-mod-own="${esc(m.id)}"></div><form data-mod-form="${esc(m.id)}">${m.settings.map((s) => modSettingInput(m, s)).join('')}
         <div class="cfg-actions"><button type="submit">Save</button>${m.update && !busy ? `<button type="button" class="ghost" data-mod-install="${esc(m.id)}">Update to ${esc(m.available_version)}</button>` : ''}
         <button type="button" class="ghost danger-text" data-mod-remove="${esc(m.id)}">Uninstall</button></div></form></details>`
     : busy ? '' : `<button class="ghost" data-mod-install="${esc(m.id)}">Install</button>`;
@@ -2122,6 +2122,7 @@ async function renderModules(refresh = false) {
     ${state.mods.source_error ? `<div class="small danger-text">${esc(state.mods.source_error)}</div>` : ''}
     ${avail.length ? avail.map(modHtml).join('') : `<div class="muted small">${q ? 'No module matches.' : 'Everything in the marketplace is installed.'}</div>`}
     <div class="muted small">Modules add support for specific routers and services, and anyone can write one (see the modules folder on GitHub). Only install modules you trust: they run with the same rights as NetMaster. Source: <span class="mono">${esc(state.mods.source)}</span></div>`;
+  for (const m of inst) mpSettings(m.id);
   if (Object.values(state.mods.jobs || {}).some((j) => j.running)) setTimeout(pollJobs, 500);
 }
 async function pollJobs() {
@@ -3438,6 +3439,12 @@ function mpPanelHtml(mid, name, p) {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('.mod-panel [data-goto-tab]');
   if (!b) return;
+  if (b.dataset.gotoTab === 'settings') {  // the module's own card, with the right fold open
+    const mid = b.closest('.mod-panel').dataset.mp;
+    if (b.dataset.gotoPanel) mpOpen[b.dataset.gotoPanel.replace('/', '/set:')] = true;
+    go(`modules:=${mid}`);
+    return;
+  }
   showTab(b.dataset.gotoTab);
   const to = b.dataset.gotoPanel && $(`.mod-panel[data-mp-key="${CSS.escape(b.dataset.gotoPanel)}"]`);
   // a list that starts folded opens when you are sent to it
@@ -3445,11 +3452,31 @@ document.addEventListener('click', (e) => {
   // again after a moment: the tab's own lists (such as the device table) may still be growing
   if (to) for (const ms of [80, 700]) setTimeout(() => to.scrollIntoView({ block: 'start' }), ms); else window.scrollTo({ top: 0 });
 });
+// Panels with "tab": "settings" are the module's own choices. They are drawn in its card under Settings → Modules, each as a
+// fold. That list is redrawn now and then, so the latest content is kept here.
+const mpOwn = {};  // module id → [panel, …]
+function mpSettings(mid) {
+  const box = $(`#mod-panel [data-mod-own="${CSS.escape(mid)}"]`);
+  if (!box) return;
+  const ps = mpOwn[mid] || [], keys = ps.map((p) => `${mid}/${p.id}`);
+  for (const el of [...box.children]) if (!keys.includes(el.dataset.mpKey)) el.remove();
+  ps.forEach((p, i) => {
+    let el = [...box.children].find((x) => x.dataset.mpKey === keys[i]);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'mod-panel mod-set'; el.dataset.mp = mid; el.dataset.mpKey = keys[i];
+      box.append(el);
+    }
+    const k = `${mid}/set:${p.id}`;
+    const html = `<details class="mp-sec" data-mp-open="${esc(k)}"${mpOpen[k] ?? p.open ? ' open' : ''}><summary><b>${esc(p.title)}</b></summary>${mpPanelHtml(mid, '', p)}</details>`;
+    if (el.nmHtml !== html) { el.innerHTML = html; el.nmHtml = html; mpApplyFilter(el); }
+  });
+}
 function renderModPanels(mods) {
   if (!$('#ov-grid')) return;
   const live = (mods || []).filter((m) => m.enabled && m.panel);
   for (const el of $$('.mod-panel[data-mp]')) {
-    if (!live.some((m) => m.id === el.dataset.mp)) { delete modPanelRev[el.dataset.mp]; el.replaceWith(); }
+    if (!live.some((m) => m.id === el.dataset.mp)) { delete modPanelRev[el.dataset.mp]; delete mpOwn[el.dataset.mp]; el.replaceWith(); }
   }
   mpShowBoxes();
   for (const m of live) {
@@ -3457,7 +3484,10 @@ function renderModPanels(mods) {
     modPanelRev[m.id] = m.panel;
     Promise.all([api(`/api/modules/${encodeURIComponent(m.id)}/panel`), mpLoadView(m)]).then(([data]) => {
       const keep = new Set();
+      mpOwn[m.id] = (data.panels || []).filter((p) => p.tab === 'settings');
+      mpSettings(m.id);
       for (const p of data.panels || []) {
+        if (p.tab === 'settings') { keep.add(`${m.id}/${p.id}`); continue; }
         const key = `${m.id}/${p.id || 'main'}`, box = $(MP_BOX[p.tab] || MP_BOX.overview);
         keep.add(key);
         let el = $(`.mod-panel[data-mp-key="${CSS.escape(key)}"]`);

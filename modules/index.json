@@ -27,7 +27,7 @@
     {
       "id": "bt_watch",
       "name": "Bluetooth watch (ESPresense)",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "NetMaster",
       "description": "Alerts when an unknown Bluetooth device, such as a phone, a watch or headphones, comes close to your home and stays. Uses the ESPresense receivers you already have in Home Assistant. A phone with Bluetooth off, or one that does not send anything, is never seen, so use it as an extra clue and not as a burglar alarm. Also has a guide that calibrates the receivers.",
       "provides": [],
@@ -41,9 +41,9 @@
         "fr": "Alerte quand un appareil Bluetooth inconnu, comme un téléphone, une montre ou un casque, s'approche de chez vous et y reste. Utilise les récepteurs ESPresense que vous avez déjà dans Home Assistant. Un téléphone dont le Bluetooth est coupé, ou qui n'émet rien, n'est jamais vu : c'est un indice de plus, pas une alarme antivol. Comprend aussi un guide pour étalonner les récepteurs."
       },
       "sha256": {
-        "module.json": "b133ed7936a2cb9a46d39d4a1f54a0e7aed97ec1c9fa08fa1a90e844d16cc1eb",
-        "module.py": "15f0fa028c8ea59ea28c2d9342bd05701faffbb43ef2074c768abea727be8ade",
-        "strings.tsv": "44d7d64751bce7a1fba37c0894653e289252757b06d9cbced605904c64b78fd2"
+        "module.json": "f0a3e9aa93b3dc5d8e6e5a2ea41dad142a36ac0cfadb71489d2fc6830acb8f90",
+        "module.py": "50303db515c0f6eaa964a3e3c11c4bc2d25644b965e0a9d6059e012c9f5c4d3b",
+        "strings.tsv": "7f86c1659f7ac37edbb370c9ed5f6dd240b0d3e7545660baf638179b859b0daf"
       }
     },
     {
@@ -99,7 +99,7 @@
     {
       "id": "cloud_status",
       "name": "Service status",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "NetMaster",
       "description": "Shows whether the services you depend on work: Swish, BankID, Swedish banks, Google, Microsoft, Facebook, Instagram, GitHub and more. Reads their official status pages and also checks from your home that they answer. No account and no limit on how many.",
       "provides": [
@@ -115,9 +115,9 @@
         "fr": "Indique si les services dont vous dépendez fonctionnent : Swish, BankID, banques suédoises, Google, Microsoft, Facebook, Instagram, GitHub et d'autres. Lit leurs pages d'état officielles et vérifie aussi depuis chez vous qu'ils répondent. Sans compte et sans limite de nombre."
       },
       "sha256": {
-        "module.json": "75250db51c05e4b76786db7da00163c7e5c108e4a3bc7bac51daf30a505ad6dc",
-        "module.py": "f205bb2d9a074c8c0014f687e37a2af1df50218a694622383bfccd51463a8932",
-        "strings.tsv": "0bc5a1a75d4afeff15fa0c2fff982059876143bf6b7b7dde40a161abb2add129"
+        "module.json": "a8dc5a4f499f2aff0ba7a7ad38221ce473b324ba693e47118a3cef3aec7829ba",
+        "module.py": "5d2339221c50ae2fba62e39ac1e741f95308ca859fee61ecde10956f4234bc18",
+        "strings.tsv": "cb3d4755b77cad9e1c6bcc48bb3fb3e30ca2499162d535068dbcfded9f344215"
       }
     },
     {
@@ -218,7 +218,7 @@
     {
       "id": "server_guard",
       "name": "Server guard",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "author": "NetMaster",
       "description": "Alerts from an agent on a server on the internet: new logins, risky containers, changed files and open ports. It also alerts when the server goes silent. NetMaster fetches the alerts, so nothing at home is opened. The alerts are in Swedish.",
       "provides": [],
@@ -232,8 +232,8 @@
         "fr": "Alertes d'un agent sur un serveur internet : nouvelles connexions, conteneurs risqués, fichiers modifiés et ports ouverts. Prévient aussi quand le serveur ne répond plus. NetMaster va chercher les alertes, donc rien n'est ouvert à la maison. Les alertes sont en suédois."
       },
       "sha256": {
-        "module.json": "4a379ede6485c415bd61a70f260e2d326152386f74eed6af05a811fda7857d91",
-        "module.py": "f623367df24c297153a476ccbb686b94458413f9e917b4afb8973b6d42d78a33",
+        "module.json": "3333d1bed320f7375cab5417d8a438471f64a19df80d2f2e416b10b771642c31",
+        "module.py": "8711c5bbb50b308087a0de00b1d7d24d8cd7f802effca1997490067d1ff23368",
         "strings.tsv": "f62fa7d56bf59eb892f3a38bed63aeed090678af52a56e6cda70c46225148f77"
       }
     },

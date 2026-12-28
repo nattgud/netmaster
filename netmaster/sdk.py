@@ -69,6 +69,10 @@ box and a problems-only choice. "countdown": {"seconds", "label"} ticks down on 
 NetMaster 0.2.18+: {"panels": [panel, ...]} shows several boxes. Each has an "id" and a "tab": "overview"
 (default), "devices" or "tools", and may add "filter": true, "link": {"tab", "label", "panel"} and
 "progress": {"label", "step", "of", "started", "seconds"} (a progress bar while the module works; seconds 0: no estimate).
+NetMaster 0.2.29+: "tab": "settings" puts a panel in the module's own card under Settings → Modules, as a fold
+("open": true to start open). Everything that is only a choice belongs there; other panels show what is going on
+and may lead there with "link": {"tab": "settings", "label": "Settings", "panel": id}. An older NetMaster shows
+such a panel on the Overview.
 NetMaster 0.2.25+: the module's own view. List web.js (and web.css) under "files" and "web" in module.json.
 web.js is an ES module: `export default function setup(nm) { return {views: {name: (section) => html}} }`.
 A section with "view": name is then drawn by the module itself; without it (an older NetMaster, or a view
