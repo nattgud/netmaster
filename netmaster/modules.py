@@ -20,7 +20,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from . import host
+from . import __version__, host
 from .config import DATA_DIR, load_settings
 from .sdk import Busy, Context, ModuleBase
 
@@ -77,6 +77,12 @@ def _fetch(url: str, limit: int = 2_000_000) -> bytes:
 
 def _ver(v) -> tuple:
     return tuple(int(x) if x.isdigit() else 0 for x in str(v).split("."))
+
+
+def too_old(meta: dict) -> str | None:
+    """The NetMaster version the module asks for ("netmaster" in module.json) when this one is older, else None."""
+    need = str(meta.get("netmaster") or "")
+    return need if need and _ver(need) > _ver(__version__) else None
 
 
 def validate_meta(meta: dict) -> dict:
@@ -562,7 +568,8 @@ class ModuleManager:
                 "description_i18n": m.get("description_i18n") or {}, "author": m.get("author", ""),
                 "available_version": m["version"] if mid in {x["id"] for x in self._index()} else None,
                 "installed_version": inst[mid]["version"] if mid in inst else None,
-                "update": mid in inst and _ver(m["version"]) > _ver(inst[mid]["version"]),
+                "update": mid in inst and _ver(m["version"]) > _ver(inst[mid]["version"]) and not too_old(m),
+                "needs_netmaster": too_old(m),
                 "provides": m["provides"], "requires": m["requires"],
                 "enabled": bool(state.get(mid, {}).get("enabled")),
                 "settings": [s | {"value": "" if s.get("type") == "password" else values.get(s["key"], s.get("default")),
@@ -599,6 +606,8 @@ class ModuleManager:
         entry = next((m for m in self._index(force=True) if m["id"] == mid), None)
         if not entry:
             raise ValueError("The module is not in the marketplace" + (f" ({self.source_error})" if self.source_error else ""))
+        if need := too_old(entry):
+            raise ValueError(f"Update NetMaster to {need} first")
         tmp = INSTALLED / f".{mid}.tmp"
         shutil.rmtree(tmp, ignore_errors=True)
         tmp.mkdir(parents=True)

@@ -2,6 +2,7 @@
   "id": "cloud_status",
   "name": "Service status",
   "version": "1.1.0",
+  "netmaster": "0.2.29",
   "author": "NetMaster",
   "description": "Shows whether the services you depend on work: Swish, BankID, Swedish banks, Google, Microsoft, Facebook, Instagram, GitHub and more. Reads their official status pages and also checks from your home that they answer. No account and no limit on how many.",
   "provides": ["service"],

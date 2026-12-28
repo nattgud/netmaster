@@ -25,6 +25,7 @@ import urllib.request
 from pathlib import Path
 
 from . import __version__, host
+from .modules import too_old
 
 log = logging.getLogger("netmaster.update")
 REPO = "nattgud/netmaster"
@@ -172,7 +173,8 @@ class Updater:
         if fresh or time.time() - self._mods[0] > 60:
             inst = self.modules.installed()
             out = [{"id": m["id"], "name": m["name"], "installed": inst[m["id"]]["version"], "available": m["version"]}
-                   for m in (self.modules._remote or (0, []))[1] if m["id"] in inst and _ver(m["version"]) > _ver(inst[m["id"]]["version"])]
+                   for m in (self.modules._remote or (0, []))[1] if m["id"] in inst and _ver(m["version"]) > _ver(inst[m["id"]]["version"])
+                   and not too_old(m)]
             self._mods = (time.time(), sorted(out, key=lambda x: x["name"].lower()))
         return self._mods[1]
 

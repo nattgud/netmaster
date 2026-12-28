@@ -32,6 +32,7 @@
       "description": "Alerts when an unknown Bluetooth device, such as a phone, a watch or headphones, comes close to your home and stays. Uses the ESPresense receivers you already have in Home Assistant. A phone with Bluetooth off, or one that does not send anything, is never seen, so use it as an extra clue and not as a burglar alarm. Also has a guide that calibrates the receivers.",
       "provides": [],
       "requires": [],
+      "netmaster": "0.2.29",
       "description_i18n": {
         "sv": "Larmar när en okänd Bluetooth-enhet, till exempel en mobil, klocka eller hörlurar, kommer nära ditt hem och stannar kvar. Använder ESPresense-mottagarna du redan har i Home Assistant. En mobil med Bluetooth avstängt, eller som inte sänder något, syns aldrig, så se det som en extra ledtråd och inte som ett inbrottslarm. Har också en guide som kalibrerar mottagarna.",
         "zh": "当未知蓝牙设备（如手机、手表或耳机）靠近你家并停留时提醒你。使用你在 Home Assistant 中已有的 ESPresense 接收器。关闭蓝牙或不发送信号的手机永远不会被发现，因此请把它当作额外线索，而不是防盗报警器。还提供校准接收器的向导。",
@@ -41,7 +42,7 @@
         "fr": "Alerte quand un appareil Bluetooth inconnu, comme un téléphone, une montre ou un casque, s'approche de chez vous et y reste. Utilise les récepteurs ESPresense que vous avez déjà dans Home Assistant. Un téléphone dont le Bluetooth est coupé, ou qui n'émet rien, n'est jamais vu : c'est un indice de plus, pas une alarme antivol. Comprend aussi un guide pour étalonner les récepteurs."
       },
       "sha256": {
-        "module.json": "f0a3e9aa93b3dc5d8e6e5a2ea41dad142a36ac0cfadb71489d2fc6830acb8f90",
+        "module.json": "936883743a3d9759b24cce73072bc90a2beac5a2c3044f36e5eca54e9004bd69",
         "module.py": "50303db515c0f6eaa964a3e3c11c4bc2d25644b965e0a9d6059e012c9f5c4d3b",
         "strings.tsv": "7f86c1659f7ac37edbb370c9ed5f6dd240b0d3e7545660baf638179b859b0daf"
       }
@@ -106,6 +107,7 @@
         "service"
       ],
       "requires": [],
+      "netmaster": "0.2.29",
       "description_i18n": {
         "sv": "Visar om tjänsterna du är beroende av fungerar: Swish, BankID, svenska banker, Google, Microsoft, Facebook, Instagram, GitHub med flera. Läser deras officiella statussidor och kollar också hemifrån att de svarar. Inget konto och ingen gräns för antalet.",
         "zh": "显示你依赖的服务是否正常：Swish、BankID、瑞典银行、Google、Microsoft、Facebook、Instagram、GitHub 等。读取它们的官方状态页面，并从你家中检查它们是否响应。无需账户，数量不限。",
@@ -115,7 +117,7 @@
         "fr": "Indique si les services dont vous dépendez fonctionnent : Swish, BankID, banques suédoises, Google, Microsoft, Facebook, Instagram, GitHub et d'autres. Lit leurs pages d'état officielles et vérifie aussi depuis chez vous qu'ils répondent. Sans compte et sans limite de nombre."
       },
       "sha256": {
-        "module.json": "a8dc5a4f499f2aff0ba7a7ad38221ce473b324ba693e47118a3cef3aec7829ba",
+        "module.json": "4984b0a380afce9f14904a4e093651cbbda5dc6fe30bf1474fc940949c015139",
         "module.py": "5d2339221c50ae2fba62e39ac1e741f95308ca859fee61ecde10956f4234bc18",
         "strings.tsv": "cb3d4755b77cad9e1c6bcc48bb3fb3e30ca2499162d535068dbcfded9f344215"
       }
@@ -223,6 +225,7 @@
       "description": "Alerts from an agent on a server on the internet: new logins, risky containers, changed files and open ports. It also alerts when the server goes silent. NetMaster fetches the alerts, so nothing at home is opened. The alerts are in Swedish.",
       "provides": [],
       "requires": [],
+      "netmaster": "0.2.29",
       "description_i18n": {
         "sv": "Larm från en agent på en server på internet: nya inloggningar, farliga containrar, ändrade filer och öppna portar. Larmar också när servern tystnar. NetMaster hämtar larmen, så inget öppnas hemma. Larmen är på svenska.",
         "zh": "来自互联网服务器上代理程序的警报：新登录、有风险的容器、被更改的文件和开放端口。服务器失联时也会报警。警报由 NetMaster 主动获取，因此家中无需开放任何端口。警报内容为瑞典语。",
@@ -232,7 +235,7 @@
         "fr": "Alertes d'un agent sur un serveur internet : nouvelles connexions, conteneurs risqués, fichiers modifiés et ports ouverts. Prévient aussi quand le serveur ne répond plus. NetMaster va chercher les alertes, donc rien n'est ouvert à la maison. Les alertes sont en suédois."
       },
       "sha256": {
-        "module.json": "3333d1bed320f7375cab5417d8a438471f64a19df80d2f2e416b10b771642c31",
+        "module.json": "e47d0c542172f67f8d1529a70fa71ab3ab8917f8263fb48d7c1b621f41234347",
         "module.py": "8711c5bbb50b308087a0de00b1d7d24d8cd7f802effca1997490067d1ff23368",
         "strings.tsv": "f62fa7d56bf59eb892f3a38bed63aeed090678af52a56e6cda70c46225148f77"
       }

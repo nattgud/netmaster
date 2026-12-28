@@ -32,7 +32,7 @@ for d in sorted((ROOT / "modules").iterdir()):
     for f in meta["files"]:
         if not (d / f).is_file():
             sys.exit(f"{d.name}: missing file {f}")
-    out.append({k: meta[k] for k in ("id", "name", "version", "author", "description", "provides", "requires") if k in meta}
+    out.append({k: meta[k] for k in ("id", "name", "version", "author", "description", "provides", "requires", "netmaster") if k in meta}
                | ({"description_i18n": i} if (i := translated(d, meta["description"])) else {})
                | {"sha256": {f: hashlib.sha256((d / f).read_bytes()).hexdigest() for f in ["module.json", *meta["files"]]}})
 (ROOT / "modules" / "index.json").write_text(json.dumps({"modules": out}, indent=2, ensure_ascii=False) + "\n", "utf-8")

@@ -2,6 +2,7 @@
   "id": "bt_watch",
   "name": "Bluetooth watch (ESPresense)",
   "version": "1.1.0",
+  "netmaster": "0.2.29",
   "author": "NetMaster",
   "description": "Alerts when an unknown Bluetooth device, such as a phone, a watch or headphones, comes close to your home and stays. Uses the ESPresense receivers you already have in Home Assistant. A phone with Bluetooth off, or one that does not send anything, is never seen, so use it as an extra clue and not as a burglar alarm. Also has a guide that calibrates the receivers.",
   "provides": [],

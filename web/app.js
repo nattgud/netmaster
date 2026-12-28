@@ -2096,7 +2096,7 @@ function updateModStatus() {
 function modHtml(m) {
   const busy = state.mods?.jobs?.[m.id]?.running;
   const st = modStatus(m);
-  const tags = [...m.provides, ...(m.requires.length ? [`needs ${m.requires.join(', ')}`] : [])].map((t) => `<span class="tag">${esc(t)}</span>`).join('');
+  const tags = [...m.provides, ...(m.requires.length ? [`needs ${m.requires.join(', ')}`] : []), ...(m.needs_netmaster ? [`needs NetMaster ${m.needs_netmaster}`] : [])].map((t) => `<span class="tag">${esc(t)}</span>`).join('');
   const head = `<div class="mod-head"><b>${esc(m.name)}</b> <span class="muted small">${esc(m.installed_version || m.available_version || '')}${m.author ? ` · ${esc(m.author)}` : ''}</span>
     ${m.installed_version ? `<input type="checkbox" class="switch" title="On/off" data-mod-toggle="${esc(m.id)}" ${m.enabled ? 'checked' : ''}>` : ''}</div>`;
   const cardActs = (m.actions || []).filter((a) => !a.panel_only);
@@ -2107,7 +2107,7 @@ function modHtml(m) {
     ? `${acts}<details class="mod-cfg"${state.modOpen === m.id ? ' open' : ''}><summary class="small">Settings</summary><div class="mod-own" data-mod-own="${esc(m.id)}"></div><form data-mod-form="${esc(m.id)}">${m.settings.map((s) => modSettingInput(m, s)).join('')}
         <div class="cfg-actions"><button type="submit">Save</button>${m.update && !busy ? `<button type="button" class="ghost" data-mod-install="${esc(m.id)}">Update to ${esc(m.available_version)}</button>` : ''}
         <button type="button" class="ghost danger-text" data-mod-remove="${esc(m.id)}">Uninstall</button></div></form></details>`
-    : busy ? '' : `<button class="ghost" data-mod-install="${esc(m.id)}">Install</button>`;
+    : busy || m.needs_netmaster ? '' : `<button class="ghost" data-mod-install="${esc(m.id)}">Install</button>`;
   return `<div class="mod" data-mod="${esc(m.id)}">${head}<div class="muted small">${esc(m.description_i18n?.[window.i18n?.lang] || m.description)}</div><div class="tags">${tags}</div><div class="small" data-mod-st="${esc(m.id)}">${st}</div>${modJob(m)}${body}</div>`;
 }
 async function renderModules(refresh = false) {
