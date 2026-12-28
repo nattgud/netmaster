@@ -1,0 +1,30 @@
+{
+  "id": "cloud_status",
+  "name": "Service status",
+  "version": "1.0.0",
+  "author": "NetMaster",
+  "description": "Shows whether the services you depend on work: Swish, BankID, Swedish banks, Google, Microsoft, Facebook, Instagram, GitHub and more. Reads their official status pages and also checks from your home that they answer. No account and no limit on how many.",
+  "provides": ["service"],
+  "requires": [],
+  "files": ["module.py", "strings.tsv"],
+  "settings": [
+    {"key": "interval_min", "label": "Check every (minutes)", "type": "number", "default": 5, "help": "At least 2. A possible problem is checked again after a minute before you get an alert."},
+    {"key": "probe", "label": "Also check from home that the services answer", "type": "bool", "default": true, "help": "Finds outages that nobody has reported yet. Only asks each service's start page for an answer and never logs in."},
+    {"key": "pages", "label": "More status pages", "type": "text", "default": "", "help": "Name and address, with a comma between them. Example: Discord https://discordstatus.com, Zoom https://status.zoom.us. Works for the many status pages that are built with Statuspage."}
+  ],
+  "actions": [
+    {"id": "check", "label": "Check now", "help": "Asks all the services right away."},
+    {"id": "follow", "label": "Follow", "panel_only": true},
+    {"id": "unfollow", "label": "Stop following", "panel_only": true},
+    {"id": "parts", "label": "Choose parts", "panel_only": true},
+    {"id": "part_add", "label": "Include", "panel_only": true},
+    {"id": "part_drop", "label": "Leave out", "panel_only": true},
+    {"id": "part_only", "label": "Only this", "panel_only": true},
+    {"id": "part_all", "label": "Follow all parts", "panel_only": true}
+  ],
+  "notifications": [
+    {"id": "outage", "group": "Websites and services", "label": "A service has an outage", "desc": "A service you follow, such as Swish or Google, does not work.", "match": "^Service status: .+ (?:has|have) an outage$", "default": true},
+    {"id": "problems", "group": "Websites and services", "label": "A service has problems", "desc": "A part of a service you follow does not work as it should.", "match": "^Service status: .+ (?:has|have) problems$", "default": true},
+    {"id": "works", "group": "Websites and services", "label": "A service works again", "desc": "The outage or the problems are over.", "match": "^Service status: .+ works? again$", "default": true}
+  ]
+}

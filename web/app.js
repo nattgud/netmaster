@@ -416,56 +416,224 @@ $('#speed-now').addEventListener('click', (e) => buttonProgress(e.currentTarget,
   async () => { const r = await api('/api/speedtest', 'POST'); await loadSpeed(); return r; },
   (r) => (r.last ? [`${r.last.down_mbps} Mbit/s down`, `${r.last.up_mbps} Mbit/s up`].map((t) => `<span>${t}</span>`).join(' · ') : '')));
 
-// ---------- overview: choose and order panels (saved in the browser) ----------
-const OV_KEY = 'netmaster.overview';
+// ---------- overview: choose, order and size the cards (saved in the browser) ----------
+// The cards lie on 12 columns. A card has a width (12ths, or automatic) and a height (pixels, or as its content
+// needs). They are packed so that a card moves up into a gap it fits in; what is still empty is filled by making
+// the automatic cards next to it wider or taller. Where a card lies is only decided again when the window, the
+// cards or their sizes change: new content just pushes what is below, so nothing jumps while you read.
+const OV_KEY = 'netmaster.overview', OV_GAP = 10;
+const OV_DEFAULT = $$('#ov-grid > .ov-item').map((el) => el.dataset.ov);
+OV_DEFAULT.splice(OV_DEFAULT.indexOf('events'), 0, 'modpanels');  // where the modules' own cards (mp:…) go
+const OV_W = { 0: 'Auto', 3: '1/4', 4: '1/3', 6: '1/2', 8: '2/3', 9: '3/4', 12: 'Full width' };
+const OV_H = { 0: 'Auto', 240: 'Small', 400: 'Medium', 640: 'Large' };
+const ovEl = (id) => $(`#ov-grid > [data-ov="${CSS.escape(id)}"]`);
 function ovLayout() {
-  const all = $$('#ov-grid > .ov-item').map((el) => el.dataset.ov);
-  let saved = [];
-  try { saved = JSON.parse(localStorage.getItem(OV_KEY)) || []; } catch { /* no storage */ }
-  saved = saved.filter((x) => all.includes(x.id));
-  // new panels land in their default place
-  all.forEach((id, i) => { if (!saved.some((x) => x.id === id)) saved.splice(Math.min(i, saved.length), 0, { id, on: true }); });
-  return saved;
+  let lay = [];
+  try { lay = JSON.parse(localStorage.getItem(OV_KEY)) || []; } catch { /* no storage */ }
+  lay = lay.filter((x) => x && typeof x.id === 'string');  // also cards that are not here right now: they keep their size
+  const has = (id) => lay.findIndex((x) => x.id === id);
+  OV_DEFAULT.forEach((id, i) => {
+    if (has(id) >= 0) return;
+    let at = 0;  // a new card lands after the one before it in the default order
+    for (let j = i - 1; j >= 0 && !at; j--) at = has(OV_DEFAULT[j]) + 1;
+    lay.splice(at, 0, { id, on: true });
+  });
+  const on = lay[has('modpanels')].on;
+  for (const id of $$('#ov-grid > [data-ov^="mp:"]').map((el) => el.dataset.ov).sort()) {
+    if (has(id) >= 0) continue;
+    let at = has('modpanels');
+    while (lay[at + 1]?.id.startsWith('mp:')) at++;
+    lay.splice(at + 1, 0, { id, on });
+  }
+  return lay;
 }
-function ovApply(lay = ovLayout()) {
-  const g = $('#ov-grid');
-  lay.forEach(({ id, on }) => { const el = g.querySelector(`[data-ov="${id}"]`); el.classList.toggle('ov-off', !on); g.appendChild(el); });
+const ovHere = (lay) => lay.filter((x) => ovEl(x.id));
+
+let ovPos = [], ovWidth = 0, ovQueued = 0, ovAgain = false;  // ovPos: [{id, x, s}] from the top down
+let ovSettle = Date.now() + 8000;  // while the page fills up the first time, the best place is chosen again
+for (const t of ['pointerdown', 'wheel', 'keydown', 'touchstart']) addEventListener(t, () => { ovSettle = 0; }, { passive: true, capture: true });
+function ovSpan(el, w, W) {
+  if (W < 640) return 12;
+  const least = Math.ceil((300 + OV_GAP) / ((W + OV_GAP) / 12)), n = Math.min(4, Math.max(1, Math.floor((W + OV_GAP) / 350)));
+  if (w) return Math.min(12, Math.max(w, least));
+  const kind = el.dataset.size;
+  if (kind === 'full') return 12;
+  if (kind === 'big') return n < 3 ? 12 : n === 3 ? 8 : 6;
+  if (kind === 'mod') return 12 / Math.min(3, Math.max(1, Math.floor((W + OV_GAP) / 470)));
+  return 12 / n;
+}
+const ovCross = (a, b) => a.x < b.x + b.s && b.x < a.x + a.s;
+function ovPlace(list) {  // each card as high up as it fits, then as far left
+  const done = [];
+  for (const c of list) {
+    const ys = [0, ...done.map((d) => d.y + d.h + OV_GAP)].sort((a, b) => a - b);
+    find: for (const y of ys) {
+      for (let x = 0; x + c.s <= 12; x++) {
+        const t = { x, s: c.s };
+        if (!done.some((d) => ovCross(t, d) && y < d.y + d.h + OV_GAP && d.y < y + c.h + OV_GAP)) { c.x = x; c.y = y; break find; }
+      }
+    }
+    done.push(c);
+  }
+}
+function ovWiden(list) {  // an automatic card takes the empty space beside it
+  for (const c of [...list].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    if (!c.auto) continue;
+    // a neighbour from above that only reaches down a little does not count: this card starts below it instead
+    const beside = list.filter((d) => d !== c && d.y < c.y + c.h && c.y + (d.y < c.y ? c.h * .3 : 0) < d.y + d.h);
+    const left = Math.max(0, ...beside.filter((d) => d.x < c.x).map((d) => d.x + d.s));
+    const right = Math.min(12, ...beside.filter((d) => d.x > c.x).map((d) => d.x));
+    c.x = left; c.s = right - left;
+  }
+}
+function ovPack(anew = false) {
+  const g = $('#ov-grid'), W = g.clientWidth;
+  if (!W) { ovWidth = 0; return; }  // another tab is open
+  const lay = ovHere(ovLayout()), one = W < 640, u = (W + OV_GAP) / 12;
+  for (const x of lay) ovEl(x.id).classList.toggle('ov-off', !x.on);  // also a module's card that just came
+  const list = lay.filter((x) => x.on).map((x) => {
+    const el = ovEl(x.id), fixed = one ? 0 : x.h || 0;
+    return { id: x.id, el, fixed, auto: !x.w, s: ovSpan(el, x.w, W), x: 0, y: 0, h: 0 };
+  });
+  anew = anew || W !== ovWidth || Date.now() < ovSettle || list.length !== ovPos.length || list.some((c) => !ovPos.some((p) => p.id === c.id));
+  ovWidth = W;
+  if (!g.classList.contains('ov-packed')) g.classList.add('ov-packed');  // unchanged must not count as a change
+  const measure = () => {
+    for (const c of list) {
+      const w = `${Math.floor(c.s * u - OV_GAP)}px`;
+      if (c.el.style.width !== w) c.el.style.width = w;
+      c.el.classList.toggle('ov-fixed', !!c.fixed);
+      if (!c.fixed) c.el.style.height = '';
+    }
+    for (const c of list) c.h = c.fixed || c.el.offsetHeight;
+  };
+  if (anew) {
+    measure(); ovPlace(list); ovWiden(list);
+    list.sort((a, b) => a.y - b.y || a.x - b.x);
+    ovPos = list.map(({ id, x, s }) => ({ id, x, s }));
+  } else {
+    for (const c of list) Object.assign(c, ovPos.find((p) => p.id === c.id));
+    list.sort((a, b) => ovPos.findIndex((p) => p.id === a.id) - ovPos.findIndex((p) => p.id === b.id));
+  }
+  measure();
+  list.forEach((c, i) => { c.y = Math.max(0, ...list.slice(0, i).filter((d) => ovCross(c, d)).map((d) => d.y + d.h + OV_GAP)); });
+  const end = Math.max(0, ...list.map((c) => c.y + c.h));
+  list.forEach((c, i) => {
+    if (c.fixed) return;
+    const below = list.slice(i + 1).filter((d) => ovCross(c, d)).map((d) => d.y - OV_GAP);
+    const to = below.length ? Math.min(...below) : end - (c.y + c.h) <= 120 ? end : 0;  // even out the bottom edge
+    c.h = Math.max(c.h, to - c.y);
+  });
+  for (const c of list) {
+    c.el.style.left = `${Math.round(c.x * u)}px`; c.el.style.top = `${c.y}px`; c.el.style.height = `${c.h}px`;
+    const grip = ovGrip(c.id);
+    grip.hidden = one;
+    grip.style.left = `${Math.round(c.x * u) + Math.floor(c.s * u - OV_GAP) - 20}px`; grip.style.top = `${c.y + c.h - 20}px`;
+  }
+  for (const b of $$('#ov-grid > .ov-grip')) if (!list.some((c) => c.id === b.dataset.for)) b.remove();
+  g.style.height = `${end}px`;
+}
+function ovQueue(anew = false) {
+  ovAgain = ovAgain || anew;
+  if (!ovQueued) ovQueued = requestAnimationFrame(() => { ovQueued = 0; const a = ovAgain; ovAgain = false; ovPack(a); });
+}
+function ovApply() {
+  for (const { id } of ovHere(ovLayout())) $('#ov-grid').append(ovEl(id));  // the same order for the keyboard and screen readers
+  ovPack(true);
 }
 function ovSave(lay) {
-  try { if (lay) localStorage.setItem(OV_KEY, JSON.stringify(lay)); else localStorage.setItem(OV_KEY, '[]'); } catch { /* no storage */ }
-  ovApply(lay || undefined);
-  ovEditor(lay || undefined);
+  try { localStorage.setItem(OV_KEY, JSON.stringify(lay)); } catch { /* no storage */ }
+  ovApply();
+  if (!$('#ov-editor').hidden) ovEditor();
 }
-function ovEditor(lay = ovLayout()) {
-  const label = (id) => $(`#ov-grid [data-ov="${id}"]`).dataset.label;
+function ovSet(id, change) {
+  const lay = ovLayout();
+  Object.assign(lay.find((x) => x.id === id), change);
+  ovSave(lay);
+}
+
+// The corner of a card: drag it to change the size, double-click for the automatic size.
+function ovGrip(id) {
+  let b = $(`#ov-grid > .ov-grip[data-for="${CSS.escape(id)}"]`);
+  if (!b) {
+    b = document.createElement('span');
+    b.className = 'ov-grip'; b.dataset.for = id; b.title = 'Drag to change the size. Double-click for automatic size.';
+    $('#ov-grid').append(b);
+  }
+  return b;
+}
+$('#ov-grid').addEventListener('dblclick', (e) => {
+  const b = e.target.closest('.ov-grip');
+  if (b) ovSet(b.dataset.for, { w: 0, h: 0 });
+});
+$('#ov-grid').addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('.ov-grip');
+  if (!b || e.button) return;
+  e.preventDefault();
+  const g = $('#ov-grid'), id = b.dataset.for, el = ovEl(id), u = (g.clientWidth + OV_GAP) / 12;
+  const x0 = e.clientX, y0 = e.clientY + scrollY, w0 = el.offsetWidth, h0 = el.offsetHeight, change = {};
+  const least = ovSpan(el, 1, g.clientWidth);
+  const box = document.createElement('div');
+  box.className = 'ov-ghost';
+  box.style.left = el.style.left; box.style.top = el.style.top;
+  const draw = (dx, dy) => {
+    if (Math.abs(dx) > 12) {
+      const want = (w0 + dx + OV_GAP) / u, sizes = Object.keys(OV_W).map(Number).filter((s) => s >= least);
+      change.w = sizes.reduce((a, s) => (Math.abs(s - want) < Math.abs(a - want) ? s : a), 12);
+    } else delete change.w;
+    if (Math.abs(dy) > 12) change.h = Math.max(120, Math.round((h0 + dy) / 10) * 10); else delete change.h;
+    box.style.width = `${change.w ? change.w * u - OV_GAP : w0}px`; box.style.height = `${change.h || h0}px`;
+    box.textContent = [change.w && OV_W[change.w], change.h && `${change.h} px`].filter(Boolean).join(' · ');
+  };
+  draw(0, 0);
+  g.append(box);
+  b.setPointerCapture(e.pointerId);
+  const move = (ev) => draw(ev.clientX - x0, ev.clientY + scrollY - y0);
+  const stop = (ev) => {
+    b.removeEventListener('pointermove', move); b.removeEventListener('pointerup', stop); b.removeEventListener('pointercancel', stop);
+    box.remove();
+    if (ev.type === 'pointerup' && Object.keys(change).length) ovSet(id, change);
+  };
+  b.addEventListener('pointermove', move); b.addEventListener('pointerup', stop); b.addEventListener('pointercancel', stop);
+});
+
+function ovEditor() {
+  const lay = ovHere(ovLayout());
+  const pick = (what, label, opts, v) => `<label class="ov-size"><span class="muted small">${label}</span> <select data-ov-size="${what}">${
+    Object.entries(v && !opts[v] ? { ...opts, [v]: `${v} px` } : opts).map(([k, t]) => `<option value="${k}"${+k === (v || 0) ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
   $('#ov-editor').innerHTML = `<div class="panel-head"><h2>Customize overview</h2><button class="ghost small" id="ov-done">Done</button></div>
-    <div class="muted small">Tick the panels you want to see. Move them with the arrows. Saved on this device.</div>
-    <ul class="ov-list">${lay.map((x, i) => `<li data-i="${i}">
-      <label><input type="checkbox" ${x.on ? 'checked' : ''}> ${esc(label(x.id))}</label>
-      <span><button class="ghost small" data-mv="-1" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="ghost small" data-mv="1" ${i < lay.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button></span></li>`).join('')}</ul>
+    <div class="muted small">Tick the cards you want to see. On a wider screen you can also choose their size here, or drag the corner of a card. Saved on this device.</div>
+    <ul class="ov-list">${lay.map((x, i) => `<li data-id="${esc(x.id)}">
+      <label><input type="checkbox" ${x.on ? 'checked' : ''}> <span>${esc(ovEl(x.id).dataset.label)}</span></label>
+      <span class="ov-ctl">${pick('w', 'Width', OV_W, x.w)}${pick('h', 'Height', OV_H, x.h)}
+      <button class="ghost small" data-mv="-1" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="ghost small" data-mv="1" ${i < lay.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button></span></li>`).join('')}</ul>
     <button class="link small" id="ov-reset">Reset to default</button>`;
 }
-$('#ov-edit').addEventListener('click', () => { const e = $('#ov-editor'); e.hidden = !e.hidden; if (!e.hidden) ovEditor(); });
+function ovEdit(on) {
+  $('#ov-editor').hidden = !on;
+  $('#ov-grid').classList.toggle('ov-editing', on);
+  if (on) ovEditor();
+}
+$('#ov-edit').addEventListener('click', () => ovEdit($('#ov-editor').hidden));
 $('#ov-editor').addEventListener('click', (e) => {
-  if (e.target.id === 'ov-done') { $('#ov-editor').hidden = true; return; }
-  if (e.target.id === 'ov-reset') {
-    const def = $$('#ov-grid > .ov-item').map((el) => el.dataset.ov).sort((a, b) => OV_DEFAULT.indexOf(a) - OV_DEFAULT.indexOf(b));
-    ovSave(def.map((id) => ({ id, on: true })));
-    return;
-  }
+  if (e.target.id === 'ov-done') { ovEdit(false); return; }
+  if (e.target.id === 'ov-reset') { ovSave([]); return; }
   const b = e.target.closest('[data-mv]');
   if (!b) return;
-  const lay = ovLayout(), i = +b.closest('li').dataset.i, j = i + +b.dataset.mv;
-  [lay[i], lay[j]] = [lay[j], lay[i]];
+  const lay = ovLayout(), here = ovHere(lay), i = here.findIndex((x) => x.id === b.closest('li').dataset.id);
+  const a = lay.indexOf(here[i]), z = lay.indexOf(here[i + +b.dataset.mv]);
+  [lay[a], lay[z]] = [lay[z], lay[a]];
   ovSave(lay);
 });
 $('#ov-editor').addEventListener('change', (e) => {
-  const li = e.target.closest('li'), lay = ovLayout();
-  lay[+li.dataset.i].on = e.target.checked;
-  ovSave(lay);
+  const id = e.target.closest('li').dataset.id, what = e.target.dataset.ovSize;
+  ovSet(id, what ? { [what]: +e.target.value } : { on: e.target.checked });
 });
-const OV_DEFAULT = $$('#ov-grid > .ov-item').map((el) => el.dataset.ov);
 ovApply();
+// Follow the content: new rows, folds that open, pictures that load, the window's width.
+new MutationObserver(() => ovQueue()).observe($('#ov-grid'), { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['open', 'hidden', 'class'] });
+$('#ov-grid').addEventListener('load', () => ovQueue(), true);
+new ResizeObserver(() => { if ($('#ov-grid').clientWidth !== ovWidth) ovQueue(true); }).observe($('#ov-grid'));
 
 // ---------- samtalskvalitet ----------
 const GRADE = { good: ['ok', 'Good'], fair: ['warn', 'Fair'], poor: ['bad', 'Poor'] };
@@ -1011,6 +1179,8 @@ $$('#range button').forEach((b) => b.addEventListener('click', () => {
   loadChart();
 }));
 window.addEventListener('resize', () => renderChart());
+{ let was = '';  // its card can change size
+  new ResizeObserver(() => { const el = $('#chart'), now = `${el.clientWidth}x${el.clientHeight}`; if (el.clientWidth && now !== was) { was = now; renderChart(); } }).observe($('#chart')); }
 
 // ---------- events ----------
 const NEW_PROG = 'New program on the server is using the internet: ';
@@ -2901,7 +3071,7 @@ document.addEventListener('click', (e) => {
 // A module with panel() gets one or more boxes: on the Overview, or under Devices ("tab": "devices").
 // The status only carries a number that changes with the content; the panels are fetched when that
 // number changes, so the live status stays small.
-const MP_BOX = { overview: '#mod-panels', devices: '#mod-panels-devices', tools: '#mod-panels-tools' };
+const MP_BOX = { overview: '#ov-grid', devices: '#mod-panels-devices', tools: '#mod-panels-tools' };
 const modPanelRev = {};
 const mpActMsg = {};  // "module/action" → {html, cls, t}: a button's answer, kept a while when the panel is drawn again
 const mpOpen = {};    // "module/section" or "module/row key" → open, kept while the panel updates
@@ -2960,7 +3130,7 @@ async function mpLoadView(m) {
 }
 const mpListeners = new Set();  // [module id, type] already wired
 function mpHelpers(mid) {
-  const mine = (t) => t.closest(`.mod-panels > [data-mp="${CSS.escape(mid)}"]`) || (t.closest('#mp-sheet') && mpSheetFor === mid);
+  const mine = (t) => t.closest(`.mod-panel[data-mp="${CSS.escape(mid)}"]`) || (t.closest('#mp-sheet') && mpSheetFor === mid);
   return {
     esc, parts: mpParts,
     // the module's buttons, wired by NetMaster (pressing, confirming, answers)
@@ -3076,14 +3246,14 @@ document.addEventListener('click', async (e) => {
   try {
     const r = await api(`/api/modules/${encodeURIComponent(mid)}/action/${box.dataset.actId}`, 'POST',
       { value: box.querySelector('select')?.value ?? (box.dataset.actVal || null) });
-    msg.className = 'small ok-text'; msg.innerHTML = `✓ <span>${esc(r.message)}</span>`;
+    msg.className = 'small ok-text'; msg.innerHTML = r.message.trim() ? `✓ <span>${esc(r.message)}</span>` : '';  // a blank answer: the panel itself shows it
     mpActMsg[`${mid}/${box.dataset.actId}/${box.dataset.actVal}`] = { html: msg.innerHTML, cls: msg.className, t: Date.now() };
     b.disabled = false;
     refreshModPanel(mid);  // at once, so the panel shows what started (and its progress)
   } catch (err) { msg.className = 'small danger-text'; msg.textContent = err.message; b.disabled = false; }
 });
 function mpShowBoxes() {
-  for (const sel of Object.values(MP_BOX)) { const b = $(sel); if (b) b.hidden = !b.querySelector('[data-mp]'); }
+  for (const sel of [MP_BOX.devices, MP_BOX.tools]) { const b = $(sel); if (b) b.hidden = !b.querySelector('[data-mp]'); }
 }
 
 // ---------- progress: a bar, the step going on and the time, for everything the user starts ----------
@@ -3221,16 +3391,16 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('.mod-panel [data-goto-tab]');
   if (!b) return;
   showTab(b.dataset.gotoTab);
-  const to = b.dataset.gotoPanel && $(`.mod-panels > [data-mp-key="${CSS.escape(b.dataset.gotoPanel)}"]`);
+  const to = b.dataset.gotoPanel && $(`.mod-panel[data-mp-key="${CSS.escape(b.dataset.gotoPanel)}"]`);
   // a list that starts folded opens when you are sent to it
   to?.querySelectorAll('details.mp-sec[data-mp-open$="/all"]').forEach((d) => { d.open = true; mpOpen[d.dataset.mpOpen] = true; });
   // again after a moment: the tab's own lists (such as the device table) may still be growing
   if (to) for (const ms of [80, 700]) setTimeout(() => to.scrollIntoView({ block: 'start' }), ms); else window.scrollTo({ top: 0 });
 });
 function renderModPanels(mods) {
-  if (!$('#mod-panels')) return;
+  if (!$('#ov-grid')) return;
   const live = (mods || []).filter((m) => m.enabled && m.panel);
-  for (const el of $$('.mod-panels > [data-mp]')) {
+  for (const el of $$('.mod-panel[data-mp]')) {
     if (!live.some((m) => m.id === el.dataset.mp)) { delete modPanelRev[el.dataset.mp]; el.replaceWith(); }
   }
   mpShowBoxes();
@@ -3242,14 +3412,17 @@ function renderModPanels(mods) {
       for (const p of data.panels || []) {
         const key = `${m.id}/${p.id || 'main'}`, box = $(MP_BOX[p.tab] || MP_BOX.overview);
         keep.add(key);
-        let el = $(`.mod-panels > [data-mp-key="${CSS.escape(key)}"]`);
+        let el = $(`.mod-panel[data-mp-key="${CSS.escape(key)}"]`);
         if (el && el.parentElement !== box) { el.remove(); el = null; }
-        if (!el) { el = document.createElement('div'); el.className = 'panel mod-panel'; el.dataset.mp = m.id; el.dataset.mpKey = key; box.append(el); }
+        if (!el) { el = document.createElement('div'); el.className = 'panel mod-panel'; el.dataset.mp = m.id; el.dataset.mpKey = key;
+          if (box.id === 'ov-grid') { el.classList.add('ov-item'); el.dataset.ov = `mp:${key}`; el.dataset.size = 'mod'; }
+          box.append(el); }
+        el.dataset.label = p.title || m.name;
         el.innerHTML = mpPanelHtml(m.id, m.name, p);
         mpApplyFilter(el);
       }
       mpRenderSheet();  // an open details sheet follows the new data
-      for (const el of $$(`.mod-panels > [data-mp="${CSS.escape(m.id)}"]`)) if (!keep.has(el.dataset.mpKey)) el.remove();
+      for (const el of $$(`.mod-panel[data-mp="${CSS.escape(m.id)}"]`)) if (!keep.has(el.dataset.mpKey)) el.remove();
       mpShowBoxes();
       mpTick();
     }).catch(() => { delete modPanelRev[m.id]; });

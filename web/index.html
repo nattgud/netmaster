@@ -40,7 +40,7 @@
 
   <main>
     <section id="tab-overview" class="tab">
-      <div class="ov-bar"><button class="link small" id="ov-edit" title="Choose which panels to show and in what order">&#9881; Customize</button></div>
+      <div class="ov-bar"><button class="link small" id="ov-edit" title="Choose which cards to show, their size and order">&#9881; Customize</button></div>
       <div class="panel" id="ov-editor" hidden></div>
       <div class="ov-update" id="ov-update" hidden></div>
 
@@ -51,7 +51,7 @@
       </div>
 
       <div class="ov-grid" id="ov-grid">
-        <div class="ov-item ov-wide" data-ov="cards" data-label="Summary cards">
+        <div class="ov-item" data-size="full" data-ov="cards" data-label="Summary cards">
           <div class="cards" id="cards"></div>
           <div class="okbar" id="okbar"></div>
         </div>
@@ -75,7 +75,7 @@
           <div class="panel-head"><h2>Data usage <span class="muted small">speed now · last 5 min · 24 h</span></h2><button class="link" data-goto="devices">All devices</button></div>
           <ul class="top-devs" id="usage"></ul>
         </div>
-        <div class="panel ov-item ov-wide" data-ov="response" data-label="Response times">
+        <div class="panel ov-item" data-size="big" data-ov="response" data-label="Response times">
           <div class="panel-head">
             <h2>Response times</h2>
             <div class="seg" id="range">
@@ -97,8 +97,7 @@
             </table>
           </div>
         </details>
-        <div class="ov-item ov-wide mod-panels" id="mod-panels" data-ov="modpanels" data-label="Panels from modules" hidden></div>
-        <div class="panel ov-item" data-ov="events" data-label="Recent events">
+        <div class="panel ov-item" data-size="full" data-ov="events" data-label="Recent events">
           <div class="panel-head"><h2>Recent events</h2><button class="link" data-goto="events">Show all</button></div>
           <ul class="events" id="recent-events"></ul>
         </div>

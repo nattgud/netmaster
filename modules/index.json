@@ -97,6 +97,30 @@
       }
     },
     {
+      "id": "cloud_status",
+      "name": "Service status",
+      "version": "1.0.0",
+      "author": "NetMaster",
+      "description": "Shows whether the services you depend on work: Swish, BankID, Swedish banks, Google, Microsoft, Facebook, Instagram, GitHub and more. Reads their official status pages and also checks from your home that they answer. No account and no limit on how many.",
+      "provides": [
+        "service"
+      ],
+      "requires": [],
+      "description_i18n": {
+        "sv": "Visar om tjänsterna du är beroende av fungerar: Swish, BankID, svenska banker, Google, Microsoft, Facebook, Instagram, GitHub med flera. Läser deras officiella statussidor och kollar också hemifrån att de svarar. Inget konto och ingen gräns för antalet.",
+        "zh": "显示你依赖的服务是否正常：Swish、BankID、瑞典银行、Google、Microsoft、Facebook、Instagram、GitHub 等。读取它们的官方状态页面，并从你家中检查它们是否响应。无需账户，数量不限。",
+        "hi": "दिखाता है कि जिन सेवाओं पर आप निर्भर हैं वे चल रही हैं या नहीं: Swish, BankID, स्वीडिश बैंक, Google, Microsoft, Facebook, Instagram, GitHub और अन्य। उनके आधिकारिक स्थिति पृष्ठ पढ़ता है और आपके घर से भी जाँचता है कि वे जवाब देती हैं। कोई खाता नहीं, संख्या की कोई सीमा नहीं।",
+        "es": "Muestra si funcionan los servicios de los que dependes: Swish, BankID, bancos suecos, Google, Microsoft, Facebook, Instagram, GitHub y más. Lee sus páginas de estado oficiales y también comprueba desde tu casa que responden. Sin cuenta y sin límite de cantidad.",
+        "ar": "يعرض ما إذا كانت الخدمات التي تعتمد عليها تعمل: Swish وBankID والبنوك السويدية وGoogle وMicrosoft وFacebook وInstagram وGitHub وغيرها. يقرأ صفحات الحالة الرسمية ويتحقق أيضاً من منزلك أنها تستجيب. بلا حساب وبلا حد للعدد.",
+        "fr": "Indique si les services dont vous dépendez fonctionnent : Swish, BankID, banques suédoises, Google, Microsoft, Facebook, Instagram, GitHub et d'autres. Lit leurs pages d'état officielles et vérifie aussi depuis chez vous qu'ils répondent. Sans compte et sans limite de nombre."
+      },
+      "sha256": {
+        "module.json": "75250db51c05e4b76786db7da00163c7e5c108e4a3bc7bac51daf30a505ad6dc",
+        "module.py": "f205bb2d9a074c8c0014f687e37a2af1df50218a694622383bfccd51463a8932",
+        "strings.tsv": "0bc5a1a75d4afeff15fa0c2fff982059876143bf6b7b7dde40a161abb2add129"
+      }
+    },
+    {
       "id": "ha_mqtt",
       "name": "Home Assistant (MQTT)",
       "version": "1.3.0",

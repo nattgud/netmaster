@@ -53,7 +53,6 @@ Checked every 30 s. You get an alert when one stops answering.	Kontrolleras var 
 Checking…	Kontrollerar…	检查中…	जाँच हो रही है…	Comprobando…	جارٍ الفحص…	Vérification…
 Choose what to filter. It applies to that name and everything under it	Välj vad som ska filtreras. Det gäller namnet och allt under det	选择要过滤的内容。适用于该名称及其所有子域	चुनें कि क्या फ़िल्टर करना है। यह उस नाम और उसके नीचे सब पर लागू होता है	Elige qué filtrar. Se aplica a ese nombre y a todo lo que hay debajo	اختر ما تريد تصفيته. ينطبق على هذا الاسم وكل ما تحته	Choisissez quoi filtrer. Cela s'applique à ce nom et à tout ce qui en dépend
 Choose which columns to show, and their order.	Välj vilka kolumner som visas och i vilken ordning.	选择要显示的列及其顺序。	चुनें कि कौन-से कॉलम और किस क्रम में दिखें।	Elige qué columnas mostrar y su orden.	اختر الأعمدة المعروضة وترتيبها.	Choisissez les colonnes affichées et leur ordre.
-Choose which panels to show and in what order	Välj vilka paneler som visas och i vilken ordning	选择要显示的面板及顺序	चुनें कि कौन-से पैनल और किस क्रम में दिखें	Elige qué paneles mostrar y en qué orden	اختر اللوحات المعروضة وترتيبها	Choisissez les panneaux affichés et leur ordre
 Collecting data…	Samlar data…	正在收集数据…	डेटा एकत्र हो रहा है…	Recopilando datos…	جارٍ جمع البيانات…	Collecte des données…
 Columns	Kolumner	列	कॉलम	Columnas	الأعمدة	Colonnes
 Connecting…	Ansluter…	连接中…	कनेक्ट हो रहा है…	Conectando…	جارٍ الاتصال…	Connexion…
@@ -327,7 +326,6 @@ This browser does not support push notifications (requires HTTPS, e.g. via Tails
 This computer and the main router are always protected.	Den här datorn och huvudroutern är alltid skyddade.	这台电脑和主路由器始终受保护。	यह कंप्यूटर और मुख्य राउटर हमेशा सुरक्षित रहते हैं।	Este ordenador y el router principal siempre están protegidos.	هذا الكمبيوتر والموجّه الرئيسي محميان دائماً.	Cet ordinateur et le routeur principal sont toujours protégés.
 This device	Den här enheten	此设备	यह डिवाइस	Este dispositivo	هذا الجهاز	Cet appareil
 Thresholds	Gränsvärden	阈值	सीमाएँ	Umbrales	العتبات	Seuils
-Tick the panels you want to see. Move them with the arrows. Saved on this device.	Bocka för panelerna du vill se. Flytta dem med pilarna. Sparas på den här enheten.	勾选要显示的面板，用箭头调整顺序。保存在此设备上。	जो पैनल देखने हैं उन्हें चुनें। तीरों से खिसकाएँ। इस डिवाइस पर सहेजा जाता है।	Marca los paneles que quieres ver. Muévelos con las flechas. Se guarda en este dispositivo.	حدّد اللوحات التي تريدها وحرّكها بالأسهم. تُحفظ على هذا الجهاز.	Cochez les panneaux à afficher. Déplacez-les avec les flèches. Enregistré sur cet appareil.
 Time	Tid	时间	समय	Hora	الوقت	Heure
 Tip: open NetMaster on your phone and choose "Add to home screen", then press "Enable notifications".	Tips: öppna NetMaster på mobilen och välj "Lägg till på hemskärmen", tryck sedan "Aktivera notiser".	提示：在手机上打开 NetMaster，选择“添加到主屏幕”，然后点击“启用通知”。	सुझाव: फ़ोन पर NetMaster खोलें, "होम स्क्रीन पर जोड़ें" चुनें, फिर "सूचनाएँ चालू करें" दबाएँ।	Consejo: abre NetMaster en el móvil, elige "Añadir a la pantalla de inicio" y pulsa "Activar notificaciones".	نصيحة: افتح NetMaster على هاتفك واختر "أضف إلى الشاشة الرئيسية"، ثم اضغط "تفعيل الإشعارات".	Astuce : ouvrez NetMaster sur votre téléphone, choisissez « Ajouter à l'écran d'accueil », puis « Activer les notifications ».
 Top sites	Toppsajter	热门网站	शीर्ष साइटें	Sitios principales	أكثر المواقع	Sites principaux
@@ -1057,3 +1055,15 @@ Looking up where each step is	Slår upp var varje steg finns	正在查找每一�
 Sending the wake-up packet	Skickar väckningspaketet	正在发送唤醒数据包	जगाने वाला पैकेट भेज रहा है	Enviando el paquete de activación	جارٍ إرسال حزمة الإيقاظ	Envoi du paquet de réveil
 All devices on the network	Alla enheter i nätverket	网络中的所有设备	नेटवर्क के सभी डिवाइस	Todos los dispositivos de la red	كل الأجهزة على الشبكة	Tous les appareils du réseau
 all approved	alla godkända	全部已批准	सभी स्वीकृत	todos aprobados	كلها معتمدة	tous approuvés
+Auto	Auto	自动	स्वतः	Auto	تلقائي	Auto
+Width	Bredd	宽度	चौड़ाई	Ancho	العرض	Largeur
+Height	Höjd	高度	ऊँचाई	Alto	الارتفاع	Hauteur
+Full width	Hela bredden	全宽	पूरी चौड़ाई	Ancho completo	العرض الكامل	Pleine largeur
+Small	Liten	小	छोटा	Pequeño	صغير	Petit
+Medium	Mellan	中	मध्यम	Mediano	متوسط	Moyen
+Large	Stor	大	बड़ा	Grande	كبير	Grand
+Drag to change the size. Double-click for automatic size.	Dra för att ändra storlek. Dubbelklicka för automatisk storlek.	拖动以更改大小。双击恢复自动大小。	आकार बदलने के लिए खींचें। स्वतः आकार के लिए डबल-क्लिक करें।	Arrastra para cambiar el tamaño. Doble clic para el tamaño automático.	اسحب لتغيير الحجم. انقر مرتين للحجم التلقائي.	Faites glisser pour changer la taille. Double-cliquez pour la taille automatique.
+Tick the cards you want to see. On a wider screen you can also choose their size here, or drag the corner of a card. Saved on this device.	Bocka för korten du vill se. På en bredare skärm kan du också välja storlek här, eller dra i hörnet på ett kort. Sparas på den här enheten.	勾选要显示的卡片。在较宽的屏幕上，还可以在此选择大小，或拖动卡片的角。保存在此设备上。	जो कार्ड देखने हैं उन पर टिक करें। चौड़ी स्क्रीन पर यहाँ उनका आकार भी चुन सकते हैं, या कार्ड का कोना खींच सकते हैं। इस डिवाइस पर सहेजा जाता है।	Marca las tarjetas que quieres ver. En una pantalla más ancha también puedes elegir aquí su tamaño o arrastrar la esquina de una tarjeta. Se guarda en este dispositivo.	حدد البطاقات التي تريد رؤيتها. على شاشة أعرض يمكنك أيضاً اختيار حجمها هنا أو سحب زاوية البطاقة. يُحفظ على هذا الجهاز.	Cochez les cartes à afficher. Sur un écran plus large, vous pouvez aussi choisir leur taille ici ou faire glisser le coin d'une carte. Enregistré sur cet appareil.
+Choose which cards to show, their size and order	Välj vilka kort som visas, deras storlek och ordning	选择显示哪些卡片及其大小和顺序	चुनें कौन से कार्ड दिखें, उनका आकार और क्रम	Elige qué tarjetas mostrar, su tamaño y orden	اختر البطاقات المعروضة وحجمها وترتيبها	Choisissez les cartes à afficher, leur taille et leur ordre
+Summary cards	Sammanfattning	摘要卡片	सारांश कार्ड	Tarjetas de resumen	بطاقات الملخص	Cartes de résumé
+Programs on the server	Program på servern	服务器上的程序	सर्वर पर प्रोग्राम	Programas en el servidor	البرامج على الخادم	Programmes sur le serveur
