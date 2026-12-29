@@ -11,7 +11,7 @@ Blockerar, stänger och ändrar aldrig något på servern, utom sig själv när 
 import collections, datetime, glob, hashlib, hmac, http.server, ipaddress, json, os, pwd, queue, re
 import shutil, socket, subprocess, sys, threading, time, urllib.parse
 
-VERSION = "1.1.0"  # höj även AGENT i module.py: det är så NetMaster vet att det finns en ny
+VERSION = "1.2.0"  # höj även AGENT i module.py: det är så NetMaster vet att det finns en ny
 NAME = "netmaster-server-guard"
 CONF = os.environ.get("GUARD_CONF", "/etc/%s/config.json" % NAME)
 DATA = os.environ.get("GUARD_DATA", "/var/lib/" + NAME)
@@ -261,20 +261,97 @@ def docker_text(line):
         return ""
 
 
-def count(kind, ip=""):
+def count(kind, ip="", n=1):
     with lock:
         d = day().setdefault("fails", {})
-        d[kind] = d.get(kind, 0) + 1
+        d[kind] = d.get(kind, 0) + n
         if ip:
             t = day().setdefault("fail_ips", {})
             if ip in t or len(t) < 2000:
-                t[ip] = t.get(ip, 0) + 1
+                t[ip] = t.get(ip, 0) + n
 
 
 # Förankrade i radens början: ett användarnamn som någon provar får innehålla vad som helst, även "Accepted ...".
 SSHD = r"^(?:\S+ +\d+ [\d:]+|\d{4}-\S+) \S+ sshd(?:-session)?\[\d+\]: "
 SSH_OK = re.compile(SSHD + r"Accepted (\S+) for (\S+) from (\S+) port \d+ ssh2(?:: \S+ (SHA256:\S+))?")
-SSH_BAD = re.compile(SSHD + r"Failed \S+ for (?:invalid user )?.* from (\S+) port \d+")
+SSH_BAD = re.compile(SSHD + r"(?:message repeated (\d+) times: \[ )?Failed \S+ for (invalid user )?(.*) from (\S+) port \d+")
+NAMES = {  # vad angriparen hoppas att servern är, utifrån vilka namn som provas
+    "databaser": "postgres mysql oracle redis mongo mongodb elastic elasticsearch mssql mariadb",
+    "utvecklingsverktyg": "git gitlab jenkins docker deploy deployer ansible hadoop spark tomcat nginx www www-data dev developer runner",
+    "kryptonoder": "sol solana solv validator eth ethereum node miner bitcoin btc",
+    "småprylar och routrar": "pi ubnt support service tech cisco mikrotik camera dvr",
+    "spelservrar": "steam minecraft csgo ark valheim factorio teamspeak ts3",
+}
+NAMES = {n: kind for kind, names in NAMES.items() for n in names.split()}
+
+
+def count_name(name, exists, ip, n):
+    """Räknar SSH-försöken per namn, adress och timme. Lösenorden syns aldrig i loggen."""
+    # någon kan råka skriva sitt lösenord som namn, så bara sådant som ser ut som ett kontonamn sparas
+    name = name if re.fullmatch(r"[a-z_][a-z0-9_.-]{0,31}", name) and (exists or not re.search(r"\d{3}", name)) else ""
+    with lock:
+        d = day().setdefault("ssh", {"namn": {}, "ip": {}, "timme": {}, "finns": []})
+        for t, k, room in ((d["namn"], name, 500), (d["ip"], ip, 2000), (d["timme"], time.strftime("%H"), 24)):
+            k = k if k in t or len(t) < room else ""
+            t[k] = t.get(k, 0) + n
+        if exists and name and name not in d["finns"]:
+            d["finns"].append(name)
+
+
+def ssh_analysis(d):
+    """Vad för slags angrepp SSH-försöken ser ut att vara, i vanliga ord."""
+    total = sum(d.get("namn", {}).values())
+    if total < 20:
+        return ""
+    top = lambda t: max(((v, k) for k, v in t.items() if k), default=(0, ""))
+    names, ips = d["namn"], d["ip"]
+    n_names, n_ips = len([x for x in names if x]), len([x for x in ips if x])
+    worst, name = top(names)
+    if worst >= .7 * total:
+        out = ["Nästan alla gissar på samma konto (%s)" % name]
+    elif n_names >= 20 and total <= 4 * n_names:
+        out = ["Många namn med få försök var: letar troligen efter konton med enkla lösenord"]
+    elif n_names >= 3:
+        out = ["Ordlista: ett antal namn provas om och om igen"]
+    else:
+        out = ["Inget tydligt mönster bland namnen"]
+    common = sorted(((v, k) for k, v in names.items() if k and v >= 3), reverse=True)[:4]
+    if common:
+        out.append("Vanligast: " + ", ".join("%s %d" % (k, v) for v, k in common))
+    kinds = collections.Counter()
+    for k, v in names.items():
+        kinds[NAMES.get(k, "")] += v
+    v, kind = top(kinds)
+    if v >= .2 * total:
+        out.append("Siktar på " + kind)
+    nets = collections.Counter()
+    for ip, v in ips.items():
+        nets[ip.rsplit(".", 1)[0] if "." in ip else ip_key(ip)] += v
+    big, ip = top(ips)
+    if n_ips == 1:
+        out.append("Allt kommer från en adress (%s)" % ip)
+    elif big >= .6 * total:
+        out.append("%d adresser, men %d %% kommer från en (%s)" % (n_ips, 100 * big // total, ip))
+    elif top(nets)[0] >= .6 * total:
+        out.append("%d adresser, de flesta försöken från samma nät (%s.x)" % (n_ips, top(nets)[1]) if "." in top(nets)[1] else "%d adresser, de flesta försöken från samma nät" % n_ips)
+    elif n_ips >= 20 and total <= 15 * n_ips:
+        out.append("Utspritt på %d adresser med få försök var, troligen ett botnät" % n_ips)
+    else:
+        out.append("%d adresser utan tydlig huvudkälla" % n_ips)
+    v, hour = top(d.get("timme", {}))
+    if v >= .5 * total:
+        out.append("Mest mellan kl %s och %02d" % (hour, (int(hour) + 1) % 24))
+    own = [x for x in d.get("finns", []) if x != "root" and person(x)]
+    if own:
+        out.append("OBS: provar konton som finns på servern (%s)" % ", ".join(own[:3]))
+    return "\nSSH-försöken: " + ". ".join(out) + "."
+
+
+def person(name):
+    try:
+        return pwd.getpwnam(name).pw_uid >= 1000
+    except KeyError:
+        return False
 
 
 def on_ssh(line):
@@ -282,7 +359,9 @@ def on_ssh(line):
     if not m:
         m = SSH_BAD.match(line)
         if m:
-            count("SSH", norm_ip(m.group(1)))
+            n, ip = min(int(m.group(1) or 1), 1000), norm_ip(m.group(4))
+            count("SSH", ip, n)
+            count_name(m.group(3), not m.group(2), ip, n)
         return
     how, user, ip, fp = m.group(1), m.group(2), norm_ip(m.group(3)), m.group(4)
     new_ip, new_key = not trusted(ip), bool(fp) and fp not in base.get("keys", {})
@@ -765,7 +844,7 @@ def summary_text(d, hist):
     f, ips = d.get("fails", {}), d.get("fail_ips", {})
     out = ["Misslyckade inloggningar: " + (", ".join("%s %d" % x for x in sorted(f.items())) or "inga")]
     if ips:
-        out[0] += " från %d adresser" % len(ips)
+        out[0] += " från %d adress%s" % (len(ips), "er" if len(ips) > 1 else "")
     if d.get("cpu_min"):
         out.append("Hög belastning i %d minuter (%s)" % (d["cpu_min"], ", ".join(sorted(set(d.get("cpu_top", []))))))
     gb, mean = d.get("tx", 0) / 1e9, sum(hist) / len(hist) / 1e9 if hist else 0
@@ -778,7 +857,7 @@ def summary_text(d, hist):
     out.append("Ändringar: %d" % len(ch) if ch else "Inga ändringar")
     if d.get("gap"):
         out.append("Övervakningen var av i %d minuter" % (d["gap"] // 60))
-    return ". ".join(out) + "."
+    return ". ".join(out) + "." + ssh_analysis(d.get("ssh", {}))
 
 
 def summary_if_due(force=False):

@@ -26,7 +26,7 @@ from netmaster.sdk import HttpSession, ModuleBase
 PREFIX, ACTION = "Servern: ", "NM_SERVER_OK_"
 WAIT_S = 25            # how long the server may hold a request
 DOWN_S = 45            # the web server answers but the agent does not: longer than a normal restart
-AGENT = "1.1.0"        # the agent in server/: the same as VERSION in agent.py
+AGENT = "1.2.0"        # the agent in server/: the same as VERSION in agent.py
 UPDATE_S = 180         # an update stops the agent for a short while: no alert about that
 UPDATE_ERRORS = {
     "hamta": "The server could not download the new version. Try again later.",

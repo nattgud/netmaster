@@ -243,7 +243,7 @@
     {
       "id": "server_guard",
       "name": "Server guard",
-      "version": "1.1.1",
+      "version": "1.2.0",
       "author": "NetMaster",
       "description": "Alerts from an agent on a server on the internet: new logins, risky containers, changed files and open ports. It also alerts when the server goes silent. NetMaster fetches the alerts, so nothing at home is opened. The alerts are in Swedish.",
       "provides": [],
@@ -258,8 +258,8 @@
         "fr": "Alertes d'un agent sur un serveur internet : nouvelles connexions, conteneurs risqués, fichiers modifiés et ports ouverts. Prévient aussi quand le serveur ne répond plus. NetMaster va chercher les alertes, donc rien n'est ouvert à la maison. Les alertes sont en suédois."
       },
       "sha256": {
-        "module.json": "e47d0c542172f67f8d1529a70fa71ab3ab8917f8263fb48d7c1b621f41234347",
-        "module.py": "8711c5bbb50b308087a0de00b1d7d24d8cd7f802effca1997490067d1ff23368",
+        "module.json": "25c4ee016f323f127b0f248c9d26006b54f0997787696edf2a162789402fa423",
+        "module.py": "ef5fc1721cc381bc3ceb7ca66424690374703c6862299572b8b2d792e1a66f2e",
         "strings.tsv": "f62fa7d56bf59eb892f3a38bed63aeed090678af52a56e6cda70c46225148f77"
       }
     },

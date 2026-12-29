@@ -36,7 +36,7 @@ Before 1.1.0 the program had another name and could not update itself. Fetch and
 - new containers with wide access or an unknown image (when Docker is installed)
 - Dockge and Hestia logins, and calls to a docker-socket-proxy (when they are installed)
 - that the agent itself is stopped or changed
-- once a day: failed logins, high load and outgoing traffic
+- once a day: failed logins and what kind of attack the SSH attempts look like (never the passwords), high load and outgoing traffic
 
 The alert texts are in Swedish.
 
