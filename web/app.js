@@ -138,9 +138,10 @@ function go(to) {
   }
   if (kind === 'watch') { state.wOpen = id || null; showTab('watch', 'watched'); if (id) scroll(`#watch-list [data-w="${CSS.escape(id)}"]`, 'center'); else window.scrollTo({ top: 0 }); return; }
   if (kind === 'modules') {  // modules:router = search for that kind, modules:=certs = that module's own page
-    const one = id[0] === '=';
+    const one = id[0] === '=', [mid, host] = one ? id.slice(1).split('@') : [];
     state.modQuery = one ? '' : id;
-    openSetting(one ? `mod:${id.slice(1)}` : 'modules');
+    if (host) openModDevice(mid, host);
+    openSetting(one ? `mod:${mid}` : 'modules');
     if (!one && id) setTimeout(() => scroll('#mod-panel .mod-market'), 300);
     return;
   }
@@ -1074,7 +1075,7 @@ function modCharts(mid) {
   const data = state.modMetrics?.[mid]?.data;
   if (!data) return '';
   return Object.values(data).filter((c) => c.points?.length).map((c) =>
-    `<div class="mod-chart"><div class="small"><b>${esc(c.label)}</b> <span class="muted">· 24 h</span></div>${
+    `<div class="mod-chart"><div class="small"><b>${esc(c.label)}</b>${c.device ? ` <span translate="no">· ${esc(c.device)}</span>` : ''} <span class="muted">· 24 h</span></div>${
       spark([{ name: c.label, cls: 's-down', pts: c.points }], unitFmt(c.unit), '', `u:${c.unit || ''}`).replace('class="sparkbox"', 'class="sparkbox short"')}</div>`).join('');
 }
 // ---------- uptime checks (ping or a TCP port) per device ----------
@@ -1502,6 +1503,7 @@ const logName = (l) => {
   const st = state.status || {};
   return st.syslog?.sources.find((s) => s.host === l.host)?.name
     || (st.router?.host === l.host && (st.router.model || 'Main router'))
+    || st.modules?.flatMap((m) => m.devices || []).find((d) => d.host === l.host)?.name
     || st.modules?.find((m) => m.host === l.host)?.label || l.host;
 };
 const LOG_COLS = [
@@ -1522,7 +1524,7 @@ function renderLogs() {
 function logSources() {
   const st = state.status || {}, sl = st.syslog, out = [];
   const src = (name, ok, text) => out.push({ name, ok, text });
-  (st.modules || []).filter((m) => m.enabled && m.provides.includes('logs')).forEach((m) => src(m.label || m.name,
+  (st.modules || []).filter((m) => m.enabled && m.provides.includes('logs')).flatMap((m) => m.devices || [m]).forEach((m) => src(m.label || m.name,
     !m.last_error && !!m.last_ok, m.last_error ? esc(m.last_error) : m.last_ok ? `read directly · ${fmtAgo(m.last_ok)} ago` : 'connecting…'));
   (sl?.sources || []).forEach((s) => src(s.name || s.host, true, 'sends syslog'));
   return out;
@@ -1727,11 +1729,11 @@ function apOf(d) {
   return { name: maybe.length === 1 ? `Cable or ${maybe[0].name}` : 'Cable or another access point', cable: true, band: '', signal: '', sure: false };
 }
 const apHtml = (a) => (a ? `<span${a.sure ? '' : ' class="muted"'}>${esc(a.name)}</span>${a.band || a.signal ? `<span class="host">${[a.band, a.signal].filter(Boolean).join(' · ').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span>` : ''}` : '<span class="muted">–</span>');
-// The module that can ask a router of that make.
+// The module that can ask a router of that make, with its settings open for that router (a new one if it is not there yet).
 function moduleFor(ip) {
   const v = `${devByIp(ip)?.vendor || ''} ${routerName(ip)}`;
   const m = state.status?.modules?.find((x) => { try { return x.recognizes && new RegExp(x.recognizes, 'i').test(v); } catch { return false; } });
-  return m ? `modules:=${m.id}` : 'modules:router';
+  return m ? `modules:=${m.id}@${ip}` : 'modules:router';
 }
 // Columns in the device list. "v" is what the column is sorted by.
 const DEV_COLS = [
@@ -2379,6 +2381,8 @@ function showSetPage() {
   if (one) home.dataset.one = one; else delete home.dataset.one;
   home.closest('.set-page').classList.toggle('one-mod', !!one);
   $$('#mod-panel > .mod').forEach((c) => c.classList.toggle('is-one', c.dataset.mod === one));
+  const cfg = one && $(`#mod-panel > .mod[data-mod="${CSS.escape(one)}"] .mod-cfg`);
+  if (cfg) cfg.open = true;  // a module's own page is its settings: never folded there
   $$('#set-wrap [data-set-go]').forEach((b) => b.setAttribute('aria-current', b.dataset.setGo === id ? 'page' : 'false'));
   store.set('nm-set', state.setPage);
 }
@@ -2451,8 +2455,8 @@ function renderSettings() {
 }
 
 // ---------- modules ----------
-function modSettingInput(m, s) {
-  const id = `mod-${m.id}-${s.key}`, help = s.help ? `<div class="muted small">${esc(s.help)}</div>` : '';
+function modSettingInput(m, s, dev = '') {
+  const id = `mod-${m.id}-${dev ? `${dev}-` : ''}${s.key}`, help = s.help ? `<div class="muted small">${esc(s.help)}</div>` : '';
   let input;
   if (s.type === 'bool') input = `<input type="checkbox" class="switch" id="${id}" data-key="${esc(s.key)}" ${s.value ? 'checked' : ''}>`;
   else if (s.type === 'password') input = `<input type="password" id="${id}" data-key="${esc(s.key)}" autocomplete="new-password" placeholder="${s.is_set ? '•••••• (saved, leave empty to keep)' : ''}">`;
@@ -2467,15 +2471,62 @@ function modJob(m) {
   if (j?.error) return `<div class="small danger-text">Installation failed: ${esc(j.error)}</div>`;
   return '';
 }
+// Modules for routers, servers and so on can have several: a list on the module's own page, each with its own settings.
+const devState = (d, on) => (!on ? '' : d?.last_error ? 'down' : d?.last_ok ? 'up' : '');
+const stateLine = (x) => (x?.last_error ? `<span class="danger-text">${esc(x.last_error)}</span>`
+  : x?.last_ok ? `<span class="ok-text">working · ${fmtAgo(x.last_ok)} ago</span>` : '<span class="muted">starting…</span>');
+const modDevices = (m) => { const live = (state.status?.modules || []).find((x) => x.id === m.id); return { live, on: live ? live.enabled : m.enabled, list: live?.devices || [] }; };
+function modDevHead(m, d) {
+  const { on, list } = modDevices(m), x = list.find((y) => y.id === d.id), name = x?.name || d.name;
+  return `<i class="sdot ${devState(x, on)}"></i><b translate="no">${esc(name)}</b>${x?.host && x.host !== name ? ` <span class="muted small mono">${esc(x.host)}</span>` : ''}<span class="small mod-dev-st">${on ? stateLine(x) : '<span class="muted">off</span>'}</span>`;
+}
+function modDevForm(m, d) {
+  const isNew = !d, host = isNew && state.devNew?.mid === m.id ? state.devNew.host : '';
+  const fields = (d ? d.settings : m.settings).map((s) => (isNew && s.key === m.device_by ? { ...s, value: host || '', help: '' } : s));
+  return `<form data-mod-form="${esc(m.id)}" data-dev="${esc(d?.id ?? 'new')}">${fields.map((s) => modSettingInput(m, s, d?.id ?? 'new')).join('')}
+    <div class="cfg-actions"><button type="submit">${isNew ? 'Add' : 'Save'}</button>${isNew ? `<button type="button" class="ghost" data-dev-cancel>Cancel</button>`
+      : m.devices.length > 1 ? `<button type="button" class="ghost danger-text" data-dev-remove="${esc(d.id)}">Remove from the list</button>` : ''}</div></form>`;
+}
+function modDevicesHtml(m) {
+  const only = m.devices.length === 1;
+  return `<div class="mod-devs" data-mod-devs="${esc(m.id)}">${m.devices.map((d) => `<details class="mod-dev" data-dev-id="${esc(d.id)}"${(state.devOpen[`${m.id}/${d.id}`] ?? only) ? ' open' : ''}><summary data-dev-head>${modDevHead(m, d)}</summary>${modDevForm(m, d)}</details>`).join('')}
+    ${state.devNew?.mid === m.id ? `<div class="mod-dev is-new"><b>${esc(m.add_label)}</b>${modDevForm(m, null)}</div>` : `<button type="button" class="ghost" data-dev-add="${esc(m.id)}">+ <span>${esc(m.add_label)}</span></button>`}</div>`;
+}
+state.devOpen = {};    // "module/device" → is it unfolded
+state.devNew = null;   // {mid, host}: the empty form for one more
+function openModDevice(mid, host) {
+  const has = (state.status?.modules || []).find((m) => m.id === mid)?.devices, d = has?.find((x) => x.host === host);
+  if (d) state.devOpen[`${mid}/${d.id}`] = true; else if (has) state.devNew = { mid, host };
+}
+document.addEventListener('toggle', (e) => {
+  const d = e.target.closest?.('.mod-dev[data-dev-id]');
+  if (d && e.target === d) state.devOpen[`${d.closest('[data-mod-devs]').dataset.modDevs}/${d.dataset.devId}`] = d.open;
+}, true);
+document.addEventListener('click', async (e) => {
+  const add = e.target.closest('[data-dev-add]'), rm = e.target.closest('[data-dev-remove]');
+  if (add) { state.devNew = { mid: add.dataset.devAdd, host: '' }; await renderModules(); $('.mod-dev.is-new input')?.focus(); return; }
+  if (e.target.closest('[data-dev-cancel]')) { state.devNew = null; renderModules(); return; }
+  if (!rm) return;
+  const mid = rm.closest('[data-mod-form]').dataset.modForm, name = rm.closest('.mod-dev').querySelector('summary b').textContent;
+  if (!confirm(`${window.i18n?.t('Remove from the list') || 'Remove from the list'}: ${name}?`)) return;
+  rm.disabled = true;
+  try { await api(`/api/modules/${mid}/devices/${encodeURIComponent(rm.dataset.devRemove)}/remove`, 'POST'); } catch (err) { alert(err.message); }
+  renderModules();
+});
+// What is typed but not saved stays when the list is drawn again.
+const unsaved = (root) => [...root.querySelectorAll('[data-mod-form] [data-key]')].filter((i) => i.id && (i.type === 'checkbox' ? i.checked !== i.defaultChecked
+  : i.tagName === 'SELECT' ? ![...i.options].some((o) => o.selected && o.defaultSelected) && i.selectedIndex > 0 : i.value !== i.defaultValue)).map((i) => [i.id, i.type === 'checkbox' ? i.checked : i.value]);
+function putBack(list) {
+  for (const [id, v] of list) { const i = document.getElementById(id); if (i) { if (i.type === 'checkbox') i.checked = v; else i.value = v; } }
+}
 // A module's state line. Updated in place on every status message, so it is always current.
 function modStatus(m) {
   const live = (state.status?.modules || []).find((x) => x.id === m.id);
   const enabled = live ? live.enabled : m.enabled;
   const line = !m.installed_version ? '' : !enabled ? '<span class="muted">off</span>'
-    : live?.last_error ? `<span class="danger-text">${esc(live.last_error)}</span>`
-    : live?.last_ok ? `<span class="ok-text">working · ${fmtAgo(live.last_ok)} ago</span>` : '<span class="muted">starting…</span>';
+    : live?.devices?.length > 1 ? `<div class="mod-dev-list">${live.devices.map((d) => `<div><b translate="no">${esc(d.name)}</b> ${stateLine(d)}${d.rows.length ? modRowsHtml(d.rows) : ''}</div>`).join('')}</div>` : stateLine(live);
   // modules can list what they watch (status() → rows)
-  const rows = enabled && live?.rows?.length ? modRowsHtml(live.rows) : '';
+  const rows = enabled && live?.rows?.length && !(live.devices?.length > 1) ? modRowsHtml(live.rows) : '';
   return line + rows + (enabled && live?.charts?.length ? modCharts(m.id) : '');
 }
 function updateModStatus() {
@@ -2484,6 +2535,10 @@ function updateModStatus() {
     if (!el) continue;
     const html = modStatus(m);
     if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+    for (const d of m.devices || []) {
+      const h = document.querySelector(`[data-mod-devs="${m.id}"] [data-dev-id="${d.id}"] > [data-dev-head]`);
+      if (h) redrawBox(h, modDevHead(m, d));
+    }
   }
   renderSetMods();
 }
@@ -2496,13 +2551,13 @@ function modHtml(m) {
   const head = `<div class="mod-head"><b>${esc(m.name)}</b> <span class="muted small">${esc(m.installed_version || m.available_version || '')}${m.author ? ` · ${esc(m.author)}` : ''}</span>
     ${m.installed_version ? `<input type="checkbox" class="switch" title="On/off" data-mod-toggle="${esc(m.id)}" ${m.enabled ? 'checked' : ''}>` : ''}</div>`;
   const cardActs = (m.actions || []).filter((a) => !a.panel_only);
-  const acts = m.installed_version && m.enabled && cardActs.length ? `<div class="mod-acts">${cardActs.map((a) => `<div class="mod-act" data-mod-act="${esc(m.id)}" data-act-id="${esc(a.id)}">
+  const acts = m.installed_version && m.enabled && cardActs.length ? `<div class="mod-acts">${cardActs.map((a) => `<div class="mod-act" data-mod-act="${esc(m.id)}" data-act-id="${esc(a.id)}" data-act-dev="${esc(a.device ?? '')}">
       ${a.options?.length ? `<select aria-label="${esc(a.label)}">${a.options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</select>` : ''}
-      <button type="button" class="ghost small">${esc(a.label)}</button>${a.help ? `<div class="muted small">${esc(a.help)}</div>` : ''}<div class="small" data-act-msg></div></div>`).join('')}</div>` : '';
+      <button type="button" class="ghost small"><span>${esc(a.label)}</span>${a.device_name ? ` <span translate="no">· ${esc(a.device_name)}</span>` : ''}</button>${a.help ? `<div class="muted small">${esc(a.help)}</div>` : ''}<div class="small" data-act-msg></div></div>`).join('')}</div>` : '';
   const body = m.installed_version
-    ? `${acts}<details class="mod-cfg"${state.modOpen === m.id || state.setPage === `mod:${m.id}` ? ' open' : ''}><summary class="small">Settings</summary><div class="mod-own" data-mod-own="${esc(m.id)}"></div><form data-mod-form="${esc(m.id)}">${m.settings.map((s) => modSettingInput(m, s)).join('')}
-        <div class="cfg-actions"><button type="submit">Save</button>${m.update && !busy ? `<button type="button" class="ghost" data-mod-install="${esc(m.id)}">Update to ${esc(m.available_version)}</button>` : ''}
-        <button type="button" class="ghost danger-text" data-mod-remove="${esc(m.id)}">Uninstall</button></div></form></details>`
+    ? `${acts}<details class="mod-cfg"${state.modOpen === m.id || state.setPage === `mod:${m.id}` ? ' open' : ''}><summary class="small">Settings</summary><div class="mod-own" data-mod-own="${esc(m.id)}"></div>${m.devices ? `${modDevicesHtml(m)}<div>` : `<form data-mod-form="${esc(m.id)}">${m.settings.map((s) => modSettingInput(m, s)).join('')}`}
+        <div class="cfg-actions">${m.devices ? '' : '<button type="submit">Save</button>'}${m.update && !busy ? `<button type="button" class="ghost" data-mod-install="${esc(m.id)}">Update to ${esc(m.available_version)}</button>` : ''}
+        <button type="button" class="ghost danger-text" data-mod-remove="${esc(m.id)}">Uninstall</button></div>${m.devices ? '</div>' : '</form>'}</details>`
     : busy || m.needs_netmaster ? '' : `<button class="ghost" data-mod-install="${esc(m.id)}">Install</button>`;
   const page = m.installed_version ? `<button type="button" class="ghost small mod-page" data-set-go="mod:${esc(m.id)}">Settings</button>` : '';
   return `<div class="mod" data-mod="${esc(m.id)}">${head}<div class="muted small">${esc(m.description_i18n?.[window.i18n?.lang] || m.description)}</div><div class="tags">${tags}</div><div class="small" data-mod-st="${esc(m.id)}">${st}</div>${modJob(m)}${page}${body}</div>`;
@@ -2514,11 +2569,13 @@ async function renderModules(refresh = false) {
   const q = (state.modQuery || '').toLowerCase(), mods = state.mods.modules;
   const match = (m) => !q || `${m.name} ${m.description} ${m.description_i18n?.[window.i18n?.lang] || ''} ${m.provides.join(' ')}`.toLowerCase().includes(q);
   const inst = mods.filter((m) => m.installed_version), avail = mods.filter((m) => !m.installed_version && match(m));
+  const typed = unsaved(el);
   el.innerHTML = `<h3 class="sub-h mod-h">Installed</h3>${inst.length ? inst.map(modHtml).join('') : '<div class="muted small">No modules installed yet. Pick the ones for your routers and services below.</div>'}
     <h3 class="sub-h mod-market"><span>Marketplace</span> <input type="search" id="mod-search" placeholder="Search modules" value="${esc(state.modQuery || '')}"> <button class="ghost small" id="mod-refresh">Refresh</button></h3>
     ${state.mods.source_error ? `<div class="small danger-text">${esc(state.mods.source_error)}</div>` : ''}
     ${avail.length ? avail.map(modHtml).join('') : `<div class="muted small">${q ? 'No module matches.' : 'Everything in the marketplace is installed.'}</div>`}
     <div class="muted small mod-about">Modules add support for specific routers and services, and anyone can write one (see the modules folder on GitHub). Only install modules you trust: they run with the same rights as NetMaster. Source: <span class="mono">${esc(state.mods.source)}</span></div>`;
+  putBack(typed);
   for (const m of inst) mpSettings(m.id);
   renderSetMods();
   showSetPage();
@@ -2574,7 +2631,7 @@ document.addEventListener('click', async (e) => {
   b.disabled = true;
   msg.className = 'small muted'; msg.innerHTML = '<span class="spinner"></span> <span>Working…</span>';
   try {
-    const r = await api(`/api/modules/${box.dataset.modAct}/action/${box.dataset.actId}`, 'POST', { value: box.querySelector('select')?.value ?? null });
+    const r = await api(`/api/modules/${box.dataset.modAct}/action/${box.dataset.actId}`, 'POST', { value: box.querySelector('select')?.value ?? null, device: box.dataset.actDev || null });
     msg.className = 'small ok-text'; msg.textContent = r.message;
   } catch (err) { msg.className = 'small danger-text'; msg.textContent = err.message; }
   b.disabled = false;
@@ -2591,8 +2648,17 @@ document.addEventListener('submit', async (e) => {
   e.preventDefault();
   const settings = {};
   f.querySelectorAll('[data-key]').forEach((i) => { settings[i.dataset.key] = i.type === 'checkbox' ? i.checked : i.value; });
-  try { await api(`/api/modules/${f.dataset.modForm}`, 'PUT', { settings, enabled: true }); } catch (err) { alert(err.message); return; }
+  const mid = f.dataset.modForm, dev = f.dataset.dev;
+  try {
+    if (dev === 'new') {
+      const r = await api(`/api/modules/${mid}/devices`, 'POST', { settings });
+      state.devNew = null;
+      state.devOpen[`${mid}/${r.id}`] = false;
+    } else await api(`/api/modules/${mid}`, 'PUT', { settings, enabled: true, ...(dev ? { device: dev } : {}) });
+  } catch (err) { alert(err.message); return; }
+  f.reset();  // saved: nothing here is waiting any more
   state.modOpen = null;
+  if (dev) { renderModules(); return; }
   setTimeout(renderModules, 1500);
 });
 
@@ -2903,7 +2969,7 @@ function renderSecurity() {
   if (ra?.audit) {
     ra.audit.forEach((c, i) => {
       if (c.ok === false) found.push([`audit-${c.id || i}`, window.i18n?.t(c.title) || c.title]);
-      audit.push(secRow(`audit-${c.id || i}`, c.ok === false ? 'warn' : c.ok ? 'ok' : 'off', esc(c.title), esc(c.detail)));
+      audit.push(secRow(`audit-${c.id || i}`, c.ok === false ? 'warn' : c.ok ? 'ok' : 'off', `<span>${esc(c.title)}</span>${c.where ? ` <span class="muted" translate="no">· ${esc(c.where)}</span>` : ''}`, esc(c.detail)));
     });
     audit.push(['ts', `<div class="muted small">${ago(ra.audit_ts)}</div>`]);
   } else {
@@ -3552,22 +3618,22 @@ function mpShared(box, p) {
 // On the module's own page under Settings, unless it names one of NetMaster's pages there ("settings/network").
 const mpOwnPage = (p) => { const [page, part] = mpPlace('', p); return page === 'settings' && !(part && $(`.set-page[data-set="${CSS.escape(part)}"]`)); };
 const modPanelRev = {};
-const mpActMsg = {};  // "module/action" → {html, cls, t}: a button's answer, kept a while when the panel is drawn again
+const mpActMsg = {};  // "module/action/value/device" → {html, cls, t}: a button's answer, kept a while when the panel is drawn again
 const mpOpen = {};    // "module/section" or "module/row key" → open, kept while the panel updates
 const mpFilter = {};  // "module/section" → {q, bad}
-const mpChoice = {};  // "module/action" → the value picked in its list, kept while the panel updates
+const mpChoice = {};  // "module/action/device" → the value picked in its list, kept while the panel updates
 // A module's buttons. "compact" (in a table row): a button with an icon shows only the icon, its label on hover.
 // The icons are the module's own (svg markup by name, given through its view: nm.acts(acts, {compact, icons})).
 function mpActs(mid, acts, compact = false, icons = null) {
   return `<span class="mp-acts">${(acts || []).map((a) => {
     const ico = (a.icon && icons?.[a.icon]) || '', only = compact && ico;
-    return `<span class="mp-act${only ? ' mp-act-ico' : ''}" data-mp-act="${esc(mid)}" data-act-id="${esc(a.id)}" data-act-val="${esc(a.value ?? '')}">
-    ${a.options?.length ? `<select aria-label="${esc(a.label)}">${a.options.map((o) => `<option value="${esc(o.value)}"${mpChoice[`${mid}/${a.id}`] === String(o.value) ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>` : ''}
-    <button type="button" class="${a.style === 'primary' ? 'primary' : 'ghost'} small${a.style === 'danger' ? ' danger-text' : ''}${only ? ' mp-ibtn' : ''}"${only ? ` title="${esc(a.label)}" aria-label="${esc(a.label)}"` : ''}>${ico}${only ? '' : `${ico ? ' ' : ''}${esc(a.label)}`}</button>${mpMsgHtml(mid, a.id, a.value)}</span>`;
+    return `<span class="mp-act${only ? ' mp-act-ico' : ''}" data-mp-act="${esc(mid)}" data-act-id="${esc(a.id)}" data-act-val="${esc(a.value ?? '')}" data-act-dev="${esc(a.device ?? '')}">
+    ${a.options?.length ? `<select aria-label="${esc(a.label)}">${a.options.map((o) => `<option value="${esc(o.value)}"${mpChoice[`${mid}/${a.id}/${a.device ?? ''}`] === String(o.value) ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>` : ''}
+    <button type="button" class="${a.style === 'primary' ? 'primary' : 'ghost'} small${a.style === 'danger' ? ' danger-text' : ''}${only ? ' mp-ibtn' : ''}"${only ? ` title="${esc(a.label)}" aria-label="${esc(a.label)}"` : ''}>${ico}${only ? '' : `${ico ? ' ' : ''}${esc(a.label)}`}</button>${mpMsgHtml(mid, a)}</span>`;
   }).join('')}</span>`;
 }
-function mpMsgHtml(mid, id, val) {  // per button: the same action on two rows (Remove) has its own answer
-  const m = mpActMsg[`${mid}/${id}/${val ?? ''}`];
+function mpMsgHtml(mid, a) {  // per button: the same action on two rows (Remove) has its own answer
+  const m = mpActMsg[`${mid}/${a.id}/${a.value ?? ''}/${a.device ?? ''}`];
   return m && Date.now() - m.t < 10000 ? `<span class="${m.cls}" data-act-msg>${m.html}</span>` : '<span class="small" data-act-msg></span>';
 }
 // Rows as a table: the name with its coloured dot, the value (parts translated one by one), the buttons.
@@ -3717,7 +3783,7 @@ document.addEventListener('toggle', (e) => {
 }, true);
 document.addEventListener('change', (e) => {
   const box = e.target.closest?.('.mod-panel .mp-act, #mp-sheet .mp-act, .dev-mods .mp-act');
-  if (box && e.target.tagName === 'SELECT') mpChoice[`${box.dataset.mpAct}/${box.dataset.actId}`] = e.target.value;
+  if (box && e.target.tagName === 'SELECT') mpChoice[`${box.dataset.mpAct}/${box.dataset.actId}/${box.dataset.actDev}`] = e.target.value;
 });
 document.addEventListener('input', (e) => {
   const fb = e.target.closest('[data-mp-filter]');
@@ -3733,9 +3799,9 @@ document.addEventListener('click', async (e) => {
   msg.className = 'small muted'; msg.innerHTML = '<span class="spinner"></span> <span>Working…</span>';
   try {
     const r = await api(`/api/modules/${encodeURIComponent(mid)}/action/${box.dataset.actId}`, 'POST',
-      { value: box.querySelector('select')?.value ?? (box.dataset.actVal || null) });
+      { value: box.querySelector('select')?.value ?? (box.dataset.actVal || null), device: box.dataset.actDev || null });
     msg.className = 'small ok-text'; msg.innerHTML = r.message.trim() ? `✓ <span>${esc(r.message)}</span>` : '';  // a blank answer: the panel itself shows it
-    mpActMsg[`${mid}/${box.dataset.actId}/${box.dataset.actVal}`] = { html: msg.innerHTML, cls: msg.className, t: Date.now() };
+    mpActMsg[`${mid}/${box.dataset.actId}/${box.dataset.actVal}/${box.dataset.actDev}`] = { html: msg.innerHTML, cls: msg.className, t: Date.now() };
     b.disabled = false;
     const dev = b.closest('.dev-mods') && (b.closest('#dev-menu') ? state.devMenu : state.openDev);
     if (dev) setTimeout(() => loadDevMods(dev, true), 300);

@@ -1,14 +1,15 @@
 {
   "id": "netgear_log",
   "name": "NETGEAR router log",
-  "version": "1.1.0",
-  "netmaster": "0.3.0",
+  "version": "1.2.0",
+  "netmaster": "0.4.0",
   "recognizes": "netgear|nighthawk|orbi",
   "author": "NetMaster",
   "description": "Reads the log from a NETGEAR router or access point that cannot send syslog (tested with R6850). Alerts when it restarts. NETGEAR only lets one admin in at a time, so it never logs out someone who is already logged in. Also tells which devices use its Wi-Fi.",
   "provides": ["logs"],
   "requires": [],
   "files": ["module.py"],
+  "devices": {"add": "Add a router", "by": "host", "unique": true},
   "settings": [
     {"key": "host", "label": "Router IP address", "type": "text", "default": ""},
     {"key": "username", "label": "Username", "type": "text", "default": "admin"},

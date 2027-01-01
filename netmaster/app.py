@@ -309,11 +309,30 @@ def _dns(s, need: str | None = None):
     return d
 
 
+def _all_dns(s, need: str, *args) -> list:
+    """Does the same in every DNS filter, so that a rule holds whichever of them a device asks. Returns all their rules."""
+    _dns(s, need)
+    rules, failed = [], []
+    for d in s.modules.providers("dns"):
+        if not hasattr(d, need):
+            continue
+        try:
+            rules += [r for r in getattr(d, need)(*args) or [] if r not in rules]
+        except ValueError:
+            raise
+        except Exception as e:
+            failed.append(f"{d.ctx.device_name}: {e}" if d.ctx.many else str(e))
+    if failed and (need != "rules" or not rules):       # a list from those that answer is better than none
+        raise RuntimeError("; ".join(failed))
+    return rules
+
+
 @app.get("/api/dnsfilter/rules")
 async def dnsfilter_rules(request: Request):
-    d = _dns(request.app.state, "rules")
     try:
-        return {"rules": await asyncio.to_thread(d.rules)}
+        return {"rules": await asyncio.to_thread(_all_dns, request.app.state, "rules")}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(502, f"DNS filter: {e}")
 
@@ -321,14 +340,14 @@ async def dnsfilter_rules(request: Request):
 @app.post("/api/dnsfilter/rules")
 async def dnsfilter_add_rule(request: Request, body: dict = Body(...)):
     s = request.app.state
-    d = _dns(s, "add_rule")
+    _dns(s, "add_rule")
     client = None
     if body.get("mac"):
         client = (s.inventory.devices.get(str(body["mac"]).lower()) or {}).get("ip")
         if not client:
             raise HTTPException(400, "The device has no IP address")
     try:
-        rules = await asyncio.to_thread(d.add_rule, str(body.get("domain", "")), str(body.get("action", "")), client)
+        rules = await asyncio.to_thread(_all_dns, s, "add_rule", str(body.get("domain", "")), str(body.get("action", "")), client)
     except ValueError as e:
         raise HTTPException(400, str(e))
     except Exception as e:
@@ -338,9 +357,10 @@ async def dnsfilter_add_rule(request: Request, body: dict = Body(...)):
 
 @app.post("/api/dnsfilter/rules/remove")
 async def dnsfilter_remove_rule(request: Request, body: dict = Body(...)):
-    d = _dns(request.app.state, "remove_rule")
     try:
-        return {"rules": await asyncio.to_thread(d.remove_rule, str(body.get("rule", "")))}
+        return {"rules": await asyncio.to_thread(_all_dns, request.app.state, "remove_rule", str(body.get("rule", "")))}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(502, f"DNS filter: {e}")
 
@@ -798,16 +818,12 @@ async def module_install(request: Request, mid: str):
 
 @app.get("/api/modules/{mid}/panel")
 async def module_panel(request: Request, mid: str):
-    inst = request.app.state.modules.instances.get(mid)
-    if not inst:
-        raise HTTPException(404, "The module is not running")
     try:
-        p = await asyncio.to_thread(inst.panel) or {}
+        return await asyncio.to_thread(request.app.state.modules.panel, mid)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
     except Exception as e:
         raise HTTPException(500, f"The module could not draw its panel: {e}"[:300])
-    # passed on as the module wrote it: what it means is up to NetMaster's views and the module's own (web.js)
-    panels = p.get("panels") if isinstance(p.get("panels"), list) else [p] if p else []
-    return {"panels": [q for q in panels if isinstance(q, dict)], "rev": getattr(inst, "panel_rev", 0)}
 
 
 @app.get("/api/modules/{mid}/web/{name}")
@@ -842,7 +858,7 @@ async def module_uninstall(request: Request, mid: str):
 async def module_action(request: Request, mid: str, aid: str, body: dict = Body(default={})):
     """Presses a module's button (declared under "actions" in its module.json)."""
     try:
-        msg = await request.app.state.modules.run_action(mid, aid, (body or {}).get("value"))
+        msg = await request.app.state.modules.run_action(mid, aid, (body or {}).get("value"), (body or {}).get("device"))
     except Exception as e:
         raise HTTPException(400, str(e))
     return {"message": msg}
@@ -870,7 +886,25 @@ def device_module_info(request: Request, mac: str):
 @app.put("/api/modules/{mid}")
 async def module_configure(request: Request, mid: str, body: dict = Body(...)):
     try:
-        request.app.state.modules.configure(mid, body.get("settings"), body.get("enabled"))
+        request.app.state.modules.configure(mid, body.get("settings"), body.get("enabled"), str(body.get("device") or "1"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+@app.post("/api/modules/{mid}/devices")
+async def module_device_add(request: Request, mid: str, body: dict = Body(...)):
+    """One more router, server ... for a module that can have several."""
+    try:
+        return {"ok": True, "id": request.app.state.modules.add_device(mid, body.get("settings") or {})}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/modules/{mid}/devices/{device}/remove")
+async def module_device_remove(request: Request, mid: str, device: str):
+    try:
+        request.app.state.modules.remove_device(mid, device)
     except ValueError as e:
         raise HTTPException(400, str(e))
     return {"ok": True}

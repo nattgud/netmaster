@@ -1,7 +1,7 @@
 {
   "id": "unifi",
   "name": "UniFi",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "recognizes": "ubiquiti|unifi",
   "netmaster": "0.3.0",
   "author": "NetMaster",
@@ -20,6 +20,7 @@
     "web.js",
     "web.css"
   ],
+  "devices": {"add": "Add a controller", "by": "url"},
   "settings": [
     {
       "key": "url",

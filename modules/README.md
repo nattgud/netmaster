@@ -112,6 +112,22 @@ Any module can also list what it watches in its card under Settings → Modules,
 
 Any module can also define `protect() -> {ip: reason}` for devices that must never be paused.
 
+### NetMaster 0.4.0+: several routers, servers ...
+
+Nobody has just one of everything. If your module reads a device or a server, say so in `module.json`, and the user can add as many as they have on the module's page under Settings:
+
+```json
+"devices": {"add": "Add a router", "by": "host", "unique": true}
+```
+
+- `add`: the text on the button. `by`: the setting with the address. `unique`: the same address may not be added twice. `gateway`: an empty address means the internet router.
+- NetMaster runs your `Module` **once per device**, each with its own settings, password, `data_dir`, error and panels. Write the module as if there were only one, and one that is turned off never holds up the others. Keep nothing in globals unless all devices share it.
+- Panels, buttons, alerts and charts get the device's name when there are several, and a button always reaches the device that drew it.
+- `ctx.meta_key("last_ts")`: use it for everything you keep with `db.set_meta`, or the devices overwrite each other. `ctx.named("Jellyfin")`: a name for an alert or a service, with the device's name when there are several. `ctx.device_name`, `ctx.device` (its id), `ctx.siblings()` (the module's other running devices), `ctx.module_dir` (a folder that they share).
+- `"moved": [{"id": "ap", "settings": {"host": "ap_host"}}]`: for a module that used to have its own settings for one more device. They become a device in the list, and the user does not have to write anything again.
+
+Older versions of NetMaster ignore `devices` and run the module once. Only set `"netmaster": "0.4.0"` if you use `ctx.meta_key` or the other new ones.
+
 ### NetMaster 0.3.0+: places, shared lists and working together
 
 NetMaster is a frame: it gives modules places to draw in and lists to add to, and knows no module by name. Put `"netmaster": "0.3.0"` in module.json when your module needs this. Everything is described in full in [`sdk.py`](../netmaster/sdk.py).

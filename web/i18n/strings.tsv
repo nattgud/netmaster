@@ -1144,3 +1144,13 @@ Check that it answers	Kontrollera att den svarar	检查它是否响应	जाँ
 Everything you can do with this device	Allt du kan göra med enheten	可对此设备执行的所有操作	इस डिवाइस के साथ आप जो कुछ कर सकते हैं	Todo lo que puedes hacer con este dispositivo	كل ما يمكنك فعله بهذا الجهاز	Tout ce que vous pouvez faire avec cet appareil
 Show details	Visa detaljer	显示详情	विवरण दिखाएँ	Mostrar detalles	عرض التفاصيل	Afficher les détails
 Last test failed: {0}	Senaste testet misslyckades: {0}	上次测试失败：{0}	पिछला परीक्षण विफल रहा: {0}	La última prueba falló: {0}	فشل الاختبار الأخير: {0}	Le dernier test a échoué : {0}
+Remove from the list	Ta bort från listan	从列表中移除	सूची से हटाएँ	Quitar de la lista	إزالة من القائمة	Retirer de la liste
+Add a router	Lägg till en router	添加路由器	राउटर जोड़ें	Añadir un router	إضافة راوتر	Ajouter un routeur
+Add a server	Lägg till en server	添加服务器	सर्वर जोड़ें	Añadir un servidor	إضافة خادم	Ajouter un serveur
+Add a controller	Lägg till en styrenhet	添加控制器	कंट्रोलर जोड़ें	Añadir un controlador	إضافة وحدة تحكم	Ajouter un contrôleur
+Add a receiver	Lägg till en mottagare	添加接收方	प्राप्तकर्ता जोड़ें	Añadir un receptor	إضافة مستقبِل	Ajouter un destinataire
+Write its address	Skriv dess adress	请填写其地址	इसका पता लिखें	Escribe su dirección	اكتب عنوانه	Indiquez son adresse
+That address is already in the list	Den adressen finns redan i listan	该地址已在列表中	यह पता सूची में पहले से है	Esa dirección ya está en la lista	هذا العنوان موجود في القائمة بالفعل	Cette adresse est déjà dans la liste
+It is not in the list	Den finns inte i listan	它不在列表中	यह सूची में नहीं है	No está en la lista	غير موجود في القائمة	Absent de la liste
+This module can only have one	Den här modulen kan bara ha en	此模块只能有一个	इस मॉड्यूल में केवल एक हो सकता है	Este módulo solo puede tener uno	يمكن لهذه الوحدة أن تحتوي على واحد فقط	Ce module ne peut en avoir qu'un
+Turn the module off or uninstall it instead	Stäng av eller avinstallera modulen i stället	请改为关闭或卸载该模块	इसके बजाय मॉड्यूल बंद करें या अनइंस्टॉल करें	Apaga o desinstala el módulo en su lugar	أوقف الوحدة أو أزل تثبيتها بدلاً من ذلك	Désactivez ou désinstallez plutôt le module

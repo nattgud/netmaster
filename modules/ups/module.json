@@ -1,7 +1,8 @@
 {
   "id": "ups",
   "name": "UPS (NUT)",
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "netmaster": "0.4.0",
   "author": "NetMaster",
   "description": "Alerts when the power goes out and your UPS runs on battery, when the battery is low or needs replacing, and when the power is back. Reads a NUT server: a Synology or QNAP NAS, a Raspberry Pi, pfSense/OPNsense or Home Assistant's NUT add-on with the UPS connected by USB.",
   "provides": [
@@ -12,6 +13,7 @@
     "module.py",
     "strings.tsv"
   ],
+  "devices": {"add": "Add a server", "by": "host"},
   "settings": [
     {
       "key": "host",

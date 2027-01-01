@@ -1,12 +1,13 @@
 {
   "id": "webhook",
   "name": "Webhook",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "NetMaster",
   "description": "Sends NetMaster's alerts to another system as they happen: ticket and on-call systems (ServiceNow, PagerDuty, Opsgenie, Jira), automation (n8n, Power Automate, Zapier, Home Assistant) or chat (Microsoft Teams, Slack, Discord).",
   "provides": ["service"],
   "requires": [],
   "files": ["module.py", "strings.tsv"],
+  "devices": {"add": "Add a receiver", "by": "url"},
   "settings": [
     {"key": "url", "label": "Webhook address", "type": "text", "default": "", "help": "The address the other system gave you, starting with https://. In Teams: the channel's ⋯ → Workflows → \"Post to a channel when a webhook request is received\"."},
     {"key": "format", "label": "Format", "type": "select", "default": "json", "options": [

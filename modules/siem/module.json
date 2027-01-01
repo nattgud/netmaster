@@ -1,12 +1,13 @@
 {
   "id": "siem",
   "name": "SIEM / syslog",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "NetMaster",
   "description": "Sends NetMaster's alerts (new devices, attacks, open ports, outages ...) to your log server or SIEM as syslog, CEF or JSON: Microsoft Sentinel, Splunk, Wazuh, Graylog, Elastic, QRadar, ArcSight, rsyslog and others.",
   "provides": ["service"],
   "requires": [],
   "files": ["module.py", "strings.tsv"],
+  "devices": {"add": "Add a receiver", "by": "host"},
   "settings": [
     {"key": "host", "label": "Log server address", "type": "text", "default": "", "help": "The IP or name of the log server or the SIEM's collector."},
     {"key": "port", "label": "Port", "type": "number", "default": 514, "help": "Usually 514 for UDP and TCP, 6514 for TLS."},

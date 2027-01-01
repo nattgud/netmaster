@@ -689,10 +689,10 @@ body.sheet-open { overflow: hidden; }
 #account-panel .cfg-row, #backup-panel .cfg-row { max-width: 460px; }
 input::file-selector-button { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; margin-right: 10px; cursor: pointer; }
 .cfg-sec .sub-h { margin: 8px 0 2px; }
-.cfg-grid, .mod-cfg > form { align-items: start; }
+.cfg-grid, :is(.mod-cfg, .mod-dev) > form { align-items: start; }
 .cfg-grid { display: grid; gap: 0 20px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); align-items: start; }
-.mod-cfg > form { display: grid; gap: 0 20px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
-.mod-cfg > form > :not(.cfg-row) { grid-column: 1 / -1; }
+:is(.mod-cfg, .mod-dev) > form { display: grid; gap: 0 20px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+:is(.mod-cfg, .mod-dev) > form > :not(.cfg-row) { grid-column: 1 / -1; }
 .nt-groups { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); align-items: start; }
 #mod-home .mods { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); align-items: start; }
 #mod-home .mods > :not(.mod) { grid-column: 1 / -1; }
@@ -785,3 +785,14 @@ th[aria-sort="descending"] .th-sort::after { content: "↓"; opacity: 1; }
   #dev-menu { inset: auto 0 0 0 !important; width: auto; max-width: none; max-height: 78vh !important; border-radius: 16px 16px 0 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 0 0 100vmax rgb(0 0 0 / .5); }
   #dev-menu > button { min-height: 46px; font-size: 15px; }
 }
+
+/* Modules with several routers, servers ...: one fold each on the module's page */
+.mod-devs { display: grid; gap: 8px; margin: 10px 0 14px; justify-items: start; }
+.mod-dev { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 10px; padding: 0 12px; }
+.mod-dev > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 11px 0; }
+.mod-dev > summary::after { content: "▾"; margin-left: auto; color: var(--muted); transition: transform .15s; }
+.mod-dev[open] > summary::after { transform: rotate(180deg); }
+.mod-dev > form { padding-bottom: 12px; }
+.mod-dev.is-new { padding-top: 11px; }
+.mod-dev-list { display: grid; gap: 4px; }
+#mod-home[data-one] .mod:has(.mod-devs) .mod-dev-list > div:not(:has(table)) { display: none; }   /* the folds already say it */

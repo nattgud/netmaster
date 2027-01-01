@@ -3,13 +3,14 @@
     {
       "id": "adguard",
       "name": "AdGuard Home",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "author": "NetMaster",
       "description": "Shows which sites each device looks up and what was blocked, and alerts when a device reaches a malware site, a newly registered or random-looking domain, a mining pool or a criminal network. Lets you block or allow sites per device or for everyone. Works with AdGuard Home and its Home Assistant add-on.",
       "provides": [
         "dns"
       ],
       "requires": [],
+      "netmaster": "0.4.0",
       "description_i18n": {
         "sv": "Visar vilka sajter varje enhet slår upp och vad som blockerades, och larmar när en enhet når en sajt med skadeprogram, en nyregistrerad eller slumpmässig domän, en miningpool eller ett kriminellt nät. Du kan blockera eller tillåta sajter per enhet eller för alla. Fungerar med AdGuard Home och dess tillägg för Home Assistant.",
         "zh": "显示每台设备查询了哪些网站以及拦截了什么，并在设备访问恶意软件网站、新注册或看似随机的域名、矿池或犯罪网络时发出警报。可按设备或为所有人拦截或允许网站。适用于 AdGuard Home 及其 Home Assistant 加载项。",
@@ -19,8 +20,8 @@
         "fr": "Montre quels sites chaque appareil recherche et ce qui a été bloqué, et alerte lorsqu'un appareil atteint un site malveillant, un domaine récemment enregistré ou au nom aléatoire, un pool de minage ou un réseau criminel. Permet de bloquer ou d'autoriser des sites par appareil ou pour tous. Fonctionne avec AdGuard Home et son module Home Assistant."
       },
       "sha256": {
-        "module.json": "afadcdde1b0a6c59ce5a82280c692ba0ca61ee8febc9270c348f4fe21d835193",
-        "module.py": "258cf95adb24344d3f640f7a8b56674074da22ee74255cb975fa50875edcdd71",
+        "module.json": "f51a3be10d44f92c5539e7faea8e8cbc15db6ec3d7110a4ca14740a25fa9ffad",
+        "module.py": "8294c8fbad10db49942a713537ffff799bfa2f4f4ba63bfbc64dcfcfe432cc87",
         "strings.tsv": "32a44a64f67d90f5764d97976db8fbf3728e1b8255933903ec85aa6e85496cbe"
       }
     },
@@ -157,7 +158,7 @@
     {
       "id": "home_assistant",
       "name": "Home Assistant",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "author": "NetMaster",
       "description": "Alerts when Home Assistant stops answering, shows its version and pending updates, and makes sure its computer can never be paused (it often runs your DNS filter or smart home).",
       "provides": [
@@ -165,14 +166,14 @@
       ],
       "requires": [],
       "sha256": {
-        "module.json": "0541d95821eaf9285800129dd214d4f0509bacfc970305941012fc4c8c8d45eb",
+        "module.json": "924cc9ac8acb876b47f65dc9beba065d080144204d0211dac5799b3d210d2ca2",
         "module.py": "617477a459330e6ce1153bb9dd2def95fa76cde9c7411c380e48684b7ff035d9"
       }
     },
     {
       "id": "jellyfin",
       "name": "Jellyfin",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "author": "NetMaster",
       "description": "Alerts when your Jellyfin media server stops answering, and shows who is streaming right now (useful when the network feels slow).",
       "provides": [
@@ -180,14 +181,14 @@
       ],
       "requires": [],
       "sha256": {
-        "module.json": "8df9ed61ad89afb01ea4ce87f9baaf08b53f5ce6905a72edfe183414b8c061c2",
+        "module.json": "2598f40667372fd36da2df555f595b9fd5587b8e3b3810468ab4c50bc10a2dc8",
         "module.py": "59b366c8d966eb99ad4f8f535882619e9113db1201aecf3115594009a9114e96"
       }
     },
     {
       "id": "netgear_log",
       "name": "NETGEAR router log",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "author": "NetMaster",
       "description": "Reads the log from a NETGEAR router or access point that cannot send syslog (tested with R6850). Alerts when it restarts. NETGEAR only lets one admin in at a time, so it never logs out someone who is already logged in. Also tells which devices use its Wi-Fi.",
       "provides": [
@@ -195,10 +196,10 @@
       ],
       "recognizes": "netgear|nighthawk|orbi",
       "requires": [],
-      "netmaster": "0.3.0",
+      "netmaster": "0.4.0",
       "sha256": {
-        "module.json": "90f24a88067fe7370645003cc8279babcdf54b7f0c9944e57a13cff68033a8f1",
-        "module.py": "d870db4df76614ab2e073ab2f6b384d365719a740971b1a5cb5575fe1bf13057"
+        "module.json": "b8231a8aad89cd620060b03133459d733e77a8b44b4f2f2ae2765112979acaf6",
+        "module.py": "dbd891a4715149d522df2b3c091f2daa084258ad3cfcfcbc40cb1d834b22085c"
       }
     },
     {
@@ -251,7 +252,7 @@
     {
       "id": "siem",
       "name": "SIEM / syslog",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "NetMaster",
       "description": "Sends NetMaster's alerts (new devices, attacks, open ports, outages ...) to your log server or SIEM as syslog, CEF or JSON: Microsoft Sentinel, Splunk, Wazuh, Graylog, Elastic, QRadar, ArcSight, rsyslog and others.",
       "provides": [
@@ -267,7 +268,7 @@
         "fr": "Envoie les alertes de NetMaster (nouveaux appareils, attaques, ports ouverts, pannes ...) à votre serveur de journaux ou SIEM en syslog, CEF ou JSON : Microsoft Sentinel, Splunk, Wazuh, Graylog, Elastic, QRadar, ArcSight, rsyslog et d'autres."
       },
       "sha256": {
-        "module.json": "33b1dde4bcc1785b78388e8c25ea8ee96be056af4a1a708f5ee6893e7fbd5c28",
+        "module.json": "a87909384be2f82f62895bdd3a3be068b90c5ed982736e3a865f4c3b1776b184",
         "module.py": "144ac6d7f0a9619893d7be6379c4757307aeb28e0d3a8396a3385280b452a508",
         "strings.tsv": "b7344d075dfe80c0c3dd1f4609862b3207ce148bb24079a3d2e19bab5126fab0"
       }
@@ -299,7 +300,7 @@
     {
       "id": "tplink_router",
       "name": "TP-Link router",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "author": "NetMaster",
       "description": "Reads the system log, connected clients and live traffic from a TP-Link router (Archer and Deco models supported by tplinkrouterc6u). Adds a security check of the router's settings and lets you pause a device's internet, turn the Wi-Fi off for a while and restart the router. With the module Wi-Fi health it can also choose better Wi-Fi channels. Never logs you out: if you are logged in to the router's web page, it waits.",
       "provides": [
@@ -311,7 +312,7 @@
       "requires": [
         "tplinkrouterc6u>=5.0"
       ],
-      "netmaster": "0.3.0",
+      "netmaster": "0.4.0",
       "description_i18n": {
         "sv": "Läser systemloggen, anslutna enheter och trafik i realtid från en TP-Link-router (Archer- och Deco-modeller som stöds av tplinkrouterc6u). Kontrollerar routerns säkerhetsinställningar och låter dig pausa internet för en enhet, stänga av wifi en stund och starta om routern. Loggar aldrig ut dig: är du inloggad på routerns webbsida så väntar den. Med modulen Wi-Fi health kan den också välja bättre wifikanaler.",
         "zh": "读取 TP-Link 路由器（tplinkrouterc6u 支持的 Archer 和 Deco 型号）的系统日志、已连接设备和实时流量。检查路由器的安全设置，并可暂停设备上网、暂时关闭 Wi-Fi 和重启路由器。绝不会让你退出登录：如果你已登录路由器网页，它会等待。 配合 Wi-Fi health 模块还可选择更好的 Wi-Fi 信道。",
@@ -321,15 +322,15 @@
         "fr": "Lit le journal système, les appareils connectés et le trafic en direct d'un routeur TP-Link (modèles Archer et Deco pris en charge par tplinkrouterc6u). Vérifie la sécurité de ses réglages et permet de suspendre Internet pour un appareil, de couper le Wi-Fi un moment et de redémarrer le routeur. Ne vous déconnecte jamais : si vous êtes connecté à la page du routeur, il attend. Avec le module Wi-Fi health, il peut aussi choisir de meilleurs canaux."
       },
       "sha256": {
-        "module.json": "f32d5da79e7d17f1b123d293a01aa428d8faad96dc60c45d44a2331b4b0bb1b1",
-        "module.py": "0fcf23f1332aabec1fe0ef1c9d1f96955321a8ccdf135dc7226f2000412e99f7",
-        "strings.tsv": "4690e44a5a24118e1ebd0596b5873702bdb5403ff0ef1f6fe281a6c0a2ae0e48"
+        "module.json": "9a418a59d3c0d899cb39507af21208c1d5a01fba1ddb03eced42f82589115670",
+        "module.py": "d6eb5c20075277913e3b03bfab635148db04f8d5bcb9357d47a2f9c36b43e9bc",
+        "strings.tsv": "975cefee0b0b9408f0eeeab5ffd0cb3fc1560a4643d040c6a065c922fa8cf6c2"
       }
     },
     {
       "id": "unifi",
       "name": "UniFi",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "author": "NetMaster",
       "description": "Reads your UniFi access points and Wi-Fi from the UniFi controller: a UniFi OS console (Cloud Key, Dream Machine, Cloud Gateway, Express) or your own UniFi Network application. Shows every access point with its clients, channels, how busy each channel is and its firmware, and every Wi-Fi device with its access point, band, signal and experience. Finds problems such as a busy channel, overlapping channels, weak devices and access points that stop responding. Blink an access point's light to find it, restart it, reconnect or block a device. Adds signal and access point to NetMaster's device list.",
       "provides": [
@@ -347,7 +348,7 @@
         "fr": "Lit vos points d'accès UniFi et votre Wi-Fi depuis le contrôleur UniFi : une console UniFi OS (Cloud Key, Dream Machine, Cloud Gateway, Express) ou votre propre application UniFi Network. Affiche chaque point d'accès avec ses appareils, ses canaux, l'occupation de chaque canal et son firmware, et chaque appareil Wi-Fi avec son point d'accès, sa bande, son signal et son expérience. Repère les problèmes comme un canal saturé, des canaux qui se chevauchent, des appareils au signal faible et des points d'accès qui ne répondent plus. Faites clignoter le voyant d'un point d'accès pour le trouver, redémarrez-le, reconnectez ou bloquez un appareil. Ajoute le signal et le point d'accès à la liste des appareils de NetMaster."
       },
       "sha256": {
-        "module.json": "498eca78dbc80e7db9ec47c720dd0e29f32548b9cf4b085ac50a14ec07519f04",
+        "module.json": "da89dc8ab06192484ae8016c3750d9fba1666dc82909290cd56baf49338c1679",
         "module.py": "32964f25e8412adbea333ee509294f46f0024e61c8422963638a997db128d9a6",
         "strings.tsv": "3ea1e22b68d891781ac437e5e52da2fffa7b7e3322dc4d1a7af1139d4e7360eb",
         "web.js": "55530394356c115e890830d160792ed1f6dcafa5ddd4e72c8c3a495c479dd511",
@@ -357,13 +358,14 @@
     {
       "id": "ups",
       "name": "UPS (NUT)",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "NetMaster",
       "description": "Alerts when the power goes out and your UPS runs on battery, when the battery is low or needs replacing, and when the power is back. Reads a NUT server: a Synology or QNAP NAS, a Raspberry Pi, pfSense/OPNsense or Home Assistant's NUT add-on with the UPS connected by USB.",
       "provides": [
         "service"
       ],
       "requires": [],
+      "netmaster": "0.4.0",
       "description_i18n": {
         "sv": "Larmar när strömmen går och din UPS går på batteri, när batteriet är nästan slut eller behöver bytas, och när strömmen är tillbaka. Läser en NUT-server: en Synology- eller QNAP-NAS, en Raspberry Pi, pfSense/OPNsense eller Home Assistants NUT-tillägg med UPS:en ansluten via USB.",
         "zh": "在停电且 UPS 使用电池供电、电池电量低或需要更换以及恢复供电时提醒你。读取 NUT 服务器：通过 USB 连接 UPS 的 Synology 或 QNAP NAS、树莓派、pfSense/OPNsense 或 Home Assistant 的 NUT 加载项。",
@@ -373,15 +375,15 @@
         "fr": "Alerte quand le courant est coupé et que l'onduleur passe sur batterie, quand la batterie est faible ou à remplacer, et quand le courant revient. Lit un serveur NUT : un NAS Synology ou QNAP, un Raspberry Pi, pfSense/OPNsense ou le module NUT de Home Assistant avec l'onduleur branché en USB."
       },
       "sha256": {
-        "module.json": "70253ea102d4f4cdaf284579f0c9e6cef9beec536efd325b3dc0530b83835372",
-        "module.py": "40707860afb4ec6eca08bfc13048a1d945ebd179c71b63bf389ed49b1e838bb1",
+        "module.json": "ac3da3a162947d1eb670c90d1c790b2b8584126a324b934fb5260db57ff1b789",
+        "module.py": "c91535cc8008a300fc573fdf9ca1a778a4fc52f6729ea57dcdcc9318bdf551ee",
         "strings.tsv": "6c756931ac8cb20e884866586019941bc7a05d07f0c0c34915e80b954931c9ba"
       }
     },
     {
       "id": "webhook",
       "name": "Webhook",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "NetMaster",
       "description": "Sends NetMaster's alerts to another system as they happen: ticket and on-call systems (ServiceNow, PagerDuty, Opsgenie, Jira), automation (n8n, Power Automate, Zapier, Home Assistant) or chat (Microsoft Teams, Slack, Discord).",
       "provides": [
@@ -397,7 +399,7 @@
         "fr": "Envoie les alertes de NetMaster à un autre système dès qu'elles surviennent : tickets et astreintes (ServiceNow, PagerDuty, Opsgenie, Jira), automatisation (n8n, Power Automate, Zapier, Home Assistant) ou messagerie (Microsoft Teams, Slack, Discord)."
       },
       "sha256": {
-        "module.json": "4a365761c291d1bb6051dbc55642d66233344ff5e0be76bfdf116642825ed89f",
+        "module.json": "08c9d4908aa04a8f24aa3f784eb36cabf78a9343035ddca77475a969f4623303",
         "module.py": "bb512411f64eb93c56c66641206f08c0e1588c5e42db2a06624011ac3e71b315",
         "strings.tsv": "dd99780a4ccc2a5977332a7f40d4a804ed0df719fd84c0ad783fa0460f10f7bc"
       }

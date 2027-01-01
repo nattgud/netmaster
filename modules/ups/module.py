@@ -167,8 +167,8 @@ class Module(ModuleBase):
         v = u["vars"]
         model = " ".join(x for x in (v.get("device.mfr") or v.get("ups.mfr"), v.get("device.model") or v.get("ups.model")) if x).strip()
         if not model:
-            return f"UPS {name}"
-        return f"UPS {model}" + (f" ({name})" if len(self.upses) > 1 else "")
+            return self.ctx.named(f"UPS {name}")
+        return self.ctx.named(f"UPS {model}" + (f" ({name})" if len(self.upses) > 1 else ""))
 
     def _alerts(self, name: str, u: dict) -> None:
         if u["error"] or not u["vars"]:

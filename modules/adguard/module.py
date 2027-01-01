@@ -248,13 +248,18 @@ class Module(ModuleBase):
              ("drop_v4.json", "https://www.spamhaus.org/drop/drop_v4.json", 86400, DROP),
              ("rdap_dns.json", "https://data.iana.org/rdap/dns.json", 30 * 86400, REGISTRIES))
 
+    # Several AdGuard servers see the same devices, so what is known about the sites is shared between them.
+    _alerted: set[tuple] | None = None          # (device MAC, site, kind) already told about, kept in the database
+    _known: dict[str, set[str]] | None = None
+    _since: dict[str, float] = {}
+    rep: dict[str, dict] | None = None          # site -> {"blocked", "registered", "cf_ts", "rd_ts"}, from dns_rep
+    _loaded: dict[str, float] = {}
+
     def __init__(self, ctx, settings, meta):
         super().__init__(ctx, settings, meta)
         self.db = ctx.db
-        self._alerted: set[tuple] | None = None  # (device MAC, site, kind) already told about, kept in the database
-        self._known: dict[str, set[str]] | None = None
         self.url = (settings.get("url") or "").strip().rstrip("/")
-        self._last_ts = float(self.db.get_meta("adguard_last_ts") or 0)
+        self._last_ts = float(self.db.get_meta(ctx.meta_key("adguard_last_ts")) or 0)
         self._ctx = ssl.create_default_context()
         if not settings.get("verify_tls", True):   # e.g. the Home Assistant add-on's own certificate
             self._ctx.check_hostname = False
@@ -262,14 +267,12 @@ class Module(ModuleBase):
         with self.db._lock, self.db._conn:
             self.db._conn.executescript(SCHEMA)
         self.online = bool(settings.get("check_online", True))
-        self.rep: dict[str, dict] | None = None   # site -> {"blocked", "registered", "cf_ts", "rd_ts"}, from dns_rep
         self.todo: dict[str, list] = {}           # site -> [(ip, name, ips)] waiting for its lookups
         self.geo: dict[str, str] = {}             # flagged address -> "country · owner"
         self.ip_hits: list[tuple] = []            # (ip, name, address, network) waiting for the owner lookup
         self.nx: dict[str, dict[str, float]] = {} # device -> random names that did not exist -> when
         self._rd_pause = 0.0
         self._lists_ts = 0.0
-        self._loaded: dict[str, float] = {}
         self.checked = 0
 
     @property
@@ -334,7 +337,7 @@ class Module(ModuleBase):
                         "ON CONFLICT(hour, ip, domain) DO UPDATE SET n = n + excluded.n, blocked = blocked + excluded.blocked",
                         [(h, ip, dom, n, b) for (h, ip, dom), (n, b) in agg.items()])
         self._last_ts = max(r[0] for r in rows)
-        self.db.set_meta("adguard_last_ts", str(self._last_ts))
+        self.db.set_meta(self.ctx.meta_key("adguard_last_ts"), str(self._last_ts))
 
     async def run(self) -> None:
         while True:
@@ -373,7 +376,7 @@ class Module(ModuleBase):
         """True the first time a device does this with a site; never again for that device, also after restarts
         and when it gets another IP address."""
         if self._alerted is None:
-            self._alerted = {(r["dev"], r["domain"], r["kind"]) for r in self.db.query("SELECT dev, domain, kind FROM dns_alerted")}
+            Module._alerted = {(r["dev"], r["domain"], r["kind"]) for r in self.db.query("SELECT dev, domain, kind FROM dns_alerted")}
         key = (self._dev(ip)[0], base, kind)
         if key in self._alerted:
             return False
@@ -386,7 +389,7 @@ class Module(ModuleBase):
 
     def _load_known(self) -> None:
         """Which sites each device contacted in the last 30 days, and since when we have data for it."""
-        self._known, self._since = {}, {}
+        Module._known, Module._since = {}, {}
         for r in self.db.query("SELECT ip, domain, MIN(hour) AS first FROM dnsq GROUP BY ip, domain"):
             self._known.setdefault(r["ip"], set()).add(base_domain(r["domain"]))
             self._since[r["ip"]] = min(self._since.get(r["ip"], r["first"]), r["first"])
@@ -405,7 +408,7 @@ class Module(ModuleBase):
         if self._known is None:
             self._load_known()
         if self.rep is None:
-            self.rep = {r["domain"]: dict(r) for r in self.db.query("SELECT * FROM dns_rep")}
+            Module.rep = {r["domain"]: dict(r) for r in self.db.query("SELECT * FROM dns_rep")}
         for ts, ip, name, blocked, reason, status, ips in sorted(rows):
             if not real_name(name):
                 continue  # tests and the home network's own names: never a sign of anything
@@ -497,7 +500,7 @@ class Module(ModuleBase):
     # ---------- lookups (in a thread) ----------
     def _refresh_lists(self) -> None:
         """The suffix list (monthly) and Spamhaus DROP (daily), kept in the module's folder."""
-        folder = self.ctx.data_dir
+        folder = self.ctx.module_dir
         folder.mkdir(parents=True, exist_ok=True)
         for fname, url, max_age, target in self.LISTS:
             f = folder / fname

@@ -179,7 +179,7 @@ class Module(ModuleBase):
 
     def _handle(self, rows: list[tuple[float, str]]) -> None:
         db = self.ctx.db
-        last = float(db.get_meta("netgear_last_ts") or 0)
+        last = float(db.get_meta(self.ctx.meta_key("netgear_last_ts")) or 0)
         first = last == 0
         name = self.ctx.router_name(self.host)
         for ts, msg in rows:
@@ -194,7 +194,7 @@ class Module(ModuleBase):
             elif msg.startswith("[Time synchronized") and not any(abs(ts - t) < 120 for t in self.resyncs):
                 self.resyncs.append(ts)
         if rows:
-            db.set_meta("netgear_last_ts", str(max(last, rows[-1][0])))
+            db.set_meta(self.ctx.meta_key("netgear_last_ts"), str(max(last, rows[-1][0])))
         if first:
             self.resyncs = [ts for ts, msg in rows if msg.startswith("[Time synchronized")]
         self.resyncs = [t for t in self.resyncs if time.time() - t < 7 * 86400][-200:]

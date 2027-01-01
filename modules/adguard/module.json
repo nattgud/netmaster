@@ -1,7 +1,8 @@
 {
   "id": "adguard",
   "name": "AdGuard Home",
-  "version": "1.1.0",
+  "version": "1.2.0",
+  "netmaster": "0.4.0",
   "author": "NetMaster",
   "description": "Shows which sites each device looks up and what was blocked, and alerts when a device reaches a malware site, a newly registered or random-looking domain, a mining pool or a criminal network. Lets you block or allow sites per device or for everyone. Works with AdGuard Home and its Home Assistant add-on.",
   "provides": [
@@ -12,6 +13,7 @@
     "module.py",
     "strings.tsv"
   ],
+  "devices": {"add": "Add a server", "by": "url", "unique": true},
   "settings": [
     {
       "key": "url",

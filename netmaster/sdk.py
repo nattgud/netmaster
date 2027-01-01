@@ -152,14 +152,39 @@ class Busy(Exception):
 class Context:
     """What NetMaster gives a module. Use these instead of reaching into NetMaster's internals."""
 
-    def __init__(self, manager, module_id: str, data_dir: Path):
+    def __init__(self, manager, module_id: str, data_dir: Path, device: str = "1", place: str | None = None):
         self._m = manager
         self.id = module_id
+        # A module with "devices" in its module.json runs once per router, server ... the user has added.
+        self.device = device              # which one this is: "1" for the first, and never used again for another
+        self.many = place is not None     # does the user have more than one
+        self._place = place
+        self.key = module_id if device == "1" else f"{module_id}@{device}"
         self.data_dir = data_dir          # a private folder the module may write to
-        self.log = logging.getLogger(f"netmaster.module.{module_id}")
+        self.module_dir = data_dir.parent / module_id   # the folder all devices of the module share
+        self.log = logging.getLogger(f"netmaster.module.{self.key}")
         self.db = manager.db              # Database: query(sql, args), execute(sql, rows), get_meta/set_meta
         self.cfg = manager.cfg            # NetMaster's settings (read only)
         self._listeners: list = []
+
+    # --- one of several devices ---
+    def meta_key(self, name: str) -> str:
+        """The key to use with db.get_meta/set_meta for something that is kept per device. NetMaster 0.4.0+."""
+        return name if self.device == "1" else f"{name}@{self.device}"
+
+    def siblings(self) -> list:
+        """The module's other running devices. NetMaster 0.4.0+."""
+        return [m for m in self._m.of(self.id) if m.ctx is not self]
+
+    @property
+    def device_name(self) -> str:
+        """What this device is called: the user's name for it, what it says it is ("name" in status()), or its
+        address. Two devices never have the same name. NetMaster 0.4.0+."""
+        return self._m.device_names(self.id).get(self.device, self.id)
+
+    def named(self, name: str) -> str:
+        """The name, with the device's own name after it when the user has several: "Jellyfin (Attic)". NetMaster 0.4.0+."""
+        return f"{name} ({self._m._own_name(self._place) or self._place})" if self._place else name
 
     # --- the network ---
     @property
@@ -290,7 +315,7 @@ class Context:
     def record(self, key: str, value: float, label: str = "", unit: str = "") -> None:
         """A measurement to keep history for (at most one per minute is stored, kept 30 days). Every key gets
         a small graph in the module's card. key: a fixed id such as "battery"; label: what the user sees."""
-        self._m.record(self.id, key, value, label, unit)
+        self._m.record(self.id, self.meta_key(key), value, label, unit)
 
     def add_log(self, line: str, host: str, alarm: bool = True, ts: float | None = None) -> None:
         """One log line from a device. alarm=False stores it without raising alerts (use for old history)."""
@@ -302,7 +327,7 @@ class Context:
         For a device on this router's or access point's own Wi-Fi, also "ap_ip" (the access point's IP address, or
         "ap": its name when it has none) and "ap_conn" ("host_2g", "host_5g" ...): the device list then shows
         which access point each device uses. Call access_point_read(ip) too."""
-        self._m.report_clients(self.id, clients)
+        self._m.report_clients(self.key, clients)
 
     def access_point_read(self, ip: str) -> None:
         """Call when the router or access point with this IP address has told which devices use its Wi-Fi, so that
@@ -435,7 +460,7 @@ class ServiceWatch:
     FAILS_BEFORE_ALERT = 2  # a single miss is not an alert
 
     def __init__(self, ctx: "Context", name: str, url: str):
-        self.ctx, self.name, self.url = ctx, name, url
+        self.ctx, self.name, self.url = ctx, ctx.named(name), url
         self.state, self.ms, self.since, self.error, self.fails = "unknown", None, None, None, 0
 
     async def check(self, probe) -> bool:
