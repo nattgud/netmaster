@@ -288,6 +288,13 @@ class ModuleManager:
         meta = self.installed().get(mid)
         if not meta or not meta.get("devices"):
             raise ValueError("This module can only have one")
+        by = meta["devices"].get("by")
+        if by and str(settings.get(by) or "").strip():
+            # a module that was just installed has an empty place waiting: fill that one first
+            empty = next((d for d in self.device_ids(mid, meta) if not self._host(mid, d, meta)), None)
+            if empty:
+                self.configure(mid, settings, True, empty)
+                return empty
         state = self._state()
         entry = state.setdefault(mid, {"enabled": False, "settings": {}})
         n = max([int(entry.get("last_device") or 1), *(int(d) for d in entry.get("devices") or [] if d.isdigit())]) + 1
@@ -872,7 +879,8 @@ class ModuleManager:
                 # for a module that can have several: one set of settings per device, and an empty one for the next
                 "settings": self._form(mid, meta, None if many or mid not in inst else FIRST),
                 "devices": [{"id": d, "name": names[d], "settings": self._form(mid, meta, d)} for d in ids] if many else None,
-                "add_label": meta["devices"]["add"] if many else None, "device_by": meta["devices"].get("by") if many else None,
+                "add_label": meta["devices"]["add"] if many else None, "device_by": (meta.get("devices") or {}).get("by"),
+                "recognizes": meta.get("recognizes") or "",
                 "actions": acts,
             })
         return out

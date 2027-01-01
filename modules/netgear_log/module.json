@@ -1,7 +1,7 @@
 {
   "id": "netgear_log",
   "name": "NETGEAR router log",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "netmaster": "0.4.0",
   "recognizes": "netgear|nighthawk|orbi",
   "author": "NetMaster",

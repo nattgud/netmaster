@@ -216,5 +216,5 @@ class Module(ModuleBase):
 
     def status(self) -> dict:
         return {"host": self.host, "name": self.ctx.router_name(self.host),
-                "rows": [] if self.clients is None else [{"label": "Devices on its Wi-Fi", "value": str(sum(1 for c in self.clients if c["conn"])), "state": "up"}],
+                "rows": [{"label": "Devices on its Wi-Fi", "value": "the login works, but it does not tell", "state": ""}] if self.clients is None and self.last_ok else [] if self.clients is None else [{"label": "Devices on its Wi-Fi", "value": str(sum(1 for c in self.clients if c["conn"])), "state": "up"}],
                 "resyncs_24h": sum(1 for t in self.resyncs if time.time() - t < 86400)}

@@ -138,14 +138,14 @@ function go(to) {
   }
   if (kind === 'watch') { state.wOpen = id || null; showTab('watch', 'watched'); if (id) scroll(`#watch-list [data-w="${CSS.escape(id)}"]`, 'center'); else window.scrollTo({ top: 0 }); return; }
   if (kind === 'modules') {  // modules:router = search for that kind, modules:=certs = that module's own page
-    const one = id[0] === '=', [mid, host] = one ? id.slice(1).split('@') : [];
+    const one = id[0] === '=';
     state.modQuery = one ? '' : id;
-    if (host) openModDevice(mid, host);
-    openSetting(one ? `mod:${mid}` : 'modules');
+    openSetting(one ? `mod:${id.slice(1)}` : 'modules');
     if (!one && id) setTimeout(() => scroll('#mod-panel .mod-market'), 300);
     return;
   }
   if (kind === 'settings') { openSetting(id || null); return; }
+  if (kind === 'login') { routerLogin(id); return; }
   if (kind === 'sec') { showTab('security'); scroll(`#tab-security [data-sec="${id}"]`, 'center'); return; }
   if (kind === 'mod') {  // a module's box: mod:wifi_health/main
     const el = $(`.mod-panel[data-mp-key="${CSS.escape(id)}"]`) || $(`.mod-panel[data-mp="${CSS.escape(id.split('/')[0])}"]`);
@@ -1729,11 +1729,22 @@ function apOf(d) {
   return { name: maybe.length === 1 ? `Cable or ${maybe[0].name}` : 'Cable or another access point', cable: true, band: '', signal: '', sure: false };
 }
 const apHtml = (a) => (a ? `<span${a.sure ? '' : ' class="muted"'}>${esc(a.name)}</span>${a.band || a.signal ? `<span class="host">${[a.band, a.signal].filter(Boolean).join(' · ').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span>` : ''}` : '<span class="muted">–</span>');
-// The module that can ask a router of that make, with its settings open for that router (a new one if it is not there yet).
-function moduleFor(ip) {
-  const v = `${devByIp(ip)?.vendor || ''} ${routerName(ip)}`;
-  const m = state.status?.modules?.find((x) => { try { return x.recognizes && new RegExp(x.recognizes, 'i').test(v); } catch { return false; } });
-  return m ? `modules:=${m.id}@${ip}` : 'modules:router';
+// The modules that can log in to a router or access point, installed or not, and the one for the make of this router.
+const routerModules = () => (state.mods?.modules || []).filter((m) => m.recognizes && m.device_by === 'host' && !m.needs_netmaster);
+const makeOf = (ip, mods) => { const v = `${devByIp(ip)?.vendor || ''} ${routerName(ip)}`; return mods.find((m) => { try { return new RegExp(m.recognizes, 'i').test(v); } catch { return false; } }); };
+// The entry for a router in the module that logs in to it: {m, d}. Undefined when NetMaster has no login for it.
+const loginOf = (ip) => { for (const m of state.status?.modules || []) { const d = m.enabled && m.devices?.find((x) => x.host === ip); if (d) return { m, d }; } };
+// Why a router does not say who uses its Wi-Fi, and what helps. A login that works is never asked for again.
+function silentWhy(ip) {
+  const x = loginOf(ip), link = (t, tip = '') => `<button type="button" class="link small" data-go="login:${esc(ip)}" title="${esc(tip)}">${t}</button>`;
+  return !x ? link('Enter its login to see them') : x.d.last_error ? link('Could not read it', x.d.last_error)
+    : x.d.last_ok ? '<span class="muted small" title="The login works, but this router does not say who uses its Wi-Fi">It does not tell</span>' : '<span class="muted small">starting…</span>';
+}
+// "Enter its login": the settings of that router if a module has it, else the form to add it.
+async function routerLogin(ip) {
+  const m = loginOf(ip)?.m;
+  if (m) { openModDevice(m.id, ip); openSetting(`mod:${m.id}`); return; }
+  addRouter(ip);
 }
 // Columns in the device list. "v" is what the column is sorted by.
 const DEV_COLS = [
@@ -1785,7 +1796,7 @@ const ROUTER_COLS = [
   { id: 'loss', label: 'Loss', first: -1, cell: (r) => `${r.loss_pct ?? 0} %`, v: (r) => r.loss_pct || 0 },
   { id: 'g2', label: '2.4 GHz', first: -1, tip: 'Devices on its Wi-Fi now', cell: (r) => (r.tells ? String(r.n['2.4 GHz'] || 0) : ''), v: (r) => (r.tells ? r.n['2.4 GHz'] || 0 : null) },
   { id: 'g5', label: '5 GHz', first: -1, tip: 'Devices on its Wi-Fi now', cell: (r) => (r.tells ? String((r.n['5 GHz'] || 0) + (r.n['6 GHz'] || 0)) : ''), v: (r) => (r.tells ? r.n['5 GHz'] || 0 : null) },
-  { id: 'tells', label: 'Devices on its Wi-Fi', cell: (r) => (r.tells ? `<b>${r.total}</b>` : `<button type="button" class="link small" data-go="${esc(moduleFor(r.host))}">Enter its login to see them</button>`), v: (r) => (r.tells ? r.total : null), first: -1 },
+  { id: 'tells', label: 'Devices on its Wi-Fi', cell: (r) => (r.tells ? `<b>${r.total}</b>` : silentWhy(r.host)), v: (r) => (r.tells ? r.total : null), first: -1 },
 ];
 listDefine('routers', ROUTER_COLS, () => renderRouters());
 function renderRouters() {
@@ -1866,7 +1877,7 @@ function renderDevices() {
   if (body.nmHtml !== html) { body.innerHTML = html; body.nmHtml = html; }
   // Access points that have not told who uses them: say so, and how to fix it.
   const silent = cols.some((c) => c.id === 'ap') ? silentRouters() : [];
-  redrawBox($('#dev-ap'), silent.length ? `<span>NetMaster cannot see who is connected to:</span> ${silent.map((t) => `<b translate="no">${esc(t.name)}</b>`).join(', ')}. <button type="button" class="link small" data-go="${silent.length === 1 ? moduleFor(silent[0].host) : 'network:wifi'}">Enter its login to see them</button>` : '');
+  redrawBox($('#dev-ap'), silent.length ? `<span>NetMaster cannot see who is connected to:</span> ${silent.map((t) => `<b translate="no">${esc(t.name)}</b>`).join(', ')}. ${silent.length === 1 ? silentWhy(silent[0].host) : silent.some((t) => !loginOf(t.host)) ? '<button type="button" class="link small" data-go="network:wifi">Enter its login to see them</button>' : '<button type="button" class="link small" data-go="network:wifi">See why</button>'}` : '');
   renderByHand();
 }
 // Addresses added by hand that do not belong to a device NetMaster has found.
@@ -2295,6 +2306,44 @@ const ADD_KINDS = [
   ['domain', '🌐', 'Domain name', 'A warning before your domain name has to be renewed.'],
   ['cloud', '☁️', 'Cloud service', 'Microsoft 365, GitHub, Cloudflare and others, through StatusGator.'],
 ];
+// A router or access point: watched, and with its login NetMaster can also read it. Which fields is up to the module for that make.
+async function addRouter(ip = '') {
+  if (!state.mods) await loadMods();
+  const mods = routerModules(), name = ip ? routerName(ip) : '', first = ip && makeOf(ip, mods);
+  const fields = (m) => m.settings.filter((s) => s.key !== m.device_by && ['text', 'password'].includes(s.type || 'text')).map((s) => `<label class="cfg-row"><span>${esc(s.label)}</span>
+    <input type="${s.type === 'password' ? 'password' : 'text'}" data-login="${esc(s.key)}" value="${esc(s.type === 'password' ? '' : s.default ?? '')}" autocomplete="${s.type === 'password' ? 'new-password' : 'off'}"${s.type === 'password' ? ' required' : ''}></label>`).join('')
+    + (m.installed_version ? '' : `<p class="muted small"><span>This uses the free module</span> <b>${esc(m.name)}</b><span>. It is installed when you press Add.</span></p>`);
+  const dlg = formDialog({ title: 'Router or access point', submit: 'Add', html: `<label class="cfg-row"><span>IP address</span><input type="text" name="ip" placeholder="192.168.1.2" value="${esc(ip)}" autocomplete="off" required inputmode="decimal"></label>
+    <label class="cfg-row"><span>Name</span><input type="text" name="label" value="${esc(name === ip ? '' : name)}" autocomplete="off" required maxlength="60"></label>
+    ${mods.length ? `<label class="cfg-row"><span>Log in to it</span><select name="make"><option value="">No, only watch that it answers</option>${mods.map((m) => `<option value="${esc(m.id)}"${m === first ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+      <span class="muted small">With its login NetMaster also shows its log and who uses its Wi-Fi.</span></label>` : ''}<div data-login-box></div><div class="small muted" data-dlg-info></div>`,
+    ok: async (f) => {
+      const at = f.elements.ip.value.trim(), mid = f.elements.make?.value;
+      if (!isIp(at)) throw new Error('Enter an IP address, for example 192.168.1.2.');
+      if (mid) {  // first, so that nothing is half added when it fails
+        if (!modInfo(mid)?.installed_version) await installModule(mid, (t) => { f.querySelector('[data-dlg-info]').textContent = t; });
+        const m = modInfo(mid), settings = { [m.device_by]: at };
+        f.querySelectorAll('[data-login]').forEach((i) => { settings[i.dataset.login] = i.value; });
+        const had = m.devices?.find((d) => d.settings.find((s) => s.key === m.device_by)?.value === at);
+        const id = had ? (await api(`/api/modules/${mid}`, 'PUT', { settings, enabled: true, device: had.id }), had.id) : (await api(`/api/modules/${mid}/devices`, 'POST', { settings })).id;
+        state.devOpen[`${mid}/${id}`] = true;
+      }
+      if (at !== state.status?.router?.host) await editList('routers', (m) => { m[at] = f.elements.label.value.trim(); });
+      if (mid) { openSetting(`mod:${mid}`); return; }  // there it shows whether the login works
+      state.wOpen = null; showTab('watch', 'watched'); renderWatch(true);
+      setTimeout(() => $(`#watch-list [data-w="${CSS.escape(`rtr:${at}`)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+    } });
+  const f = dlg.querySelector('form'), make = f.elements.make, box = f.querySelector('[data-login-box]');
+  const show = () => { const m = mods.find((x) => x.id === make?.value); box.innerHTML = m ? fields(m) : ''; };
+  let chosen = false;
+  make?.addEventListener('change', () => { chosen = true; show(); });
+  f.elements.ip.addEventListener('change', () => {  // a known make: its login is asked for at once
+    const m = !chosen && make && makeOf(f.elements.ip.value.trim(), mods);
+    if (m && make.value !== m.id) { make.value = m.id; show(); }
+  });
+  show();
+  if (ip) box.querySelector('input[type=password]')?.focus();
+}
 function addWatch(kind) {
   const inp = (name, label, ph, attrs = '') => `<label class="cfg-row"><span>${label}</span><input type="text" name="${name}" placeholder="${ph}" autocomplete="off" ${attrs}></label>`;
   const added = (id) => { state.wOpen = null; showTab('watch', 'watched'); renderWatch(true); setTimeout(() => $(`#watch-list [data-w="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80); };
@@ -2317,15 +2366,7 @@ function addWatch(kind) {
         added(`chk:${c.id}`);
       } });
   }
-  if (kind === 'router') {
-    return formDialog({ title: 'Router or access point', submit: 'Add', html: `${inp('ip', 'IP address', '192.168.1.2', 'required inputmode="decimal"')}${inp('label', 'Name', '', 'required maxlength="60"')}`,
-      ok: async (f) => {
-        const ip = f.elements.ip.value.trim();
-        if (!isIp(ip)) throw new Error('Enter an IP address, for example 192.168.1.2.');
-        await editList('routers', (m) => { m[ip] = f.elements.label.value.trim(); });
-        added(`rtr:${ip}`);
-      } });
-  }
+  if (kind === 'router') return addRouter();
   const needs = (id, name) => (modInfo(id)?.installed_version || modLive(id) ? '' : `<p class="muted small"><span>This uses the free module</span> <b>${name}</b><span>. It is installed when you press Add.</span></p>`);
   if (kind === 'cert' || kind === 'domain') {
     const cert = kind === 'cert';
@@ -2495,8 +2536,8 @@ function modDevicesHtml(m) {
 state.devOpen = {};    // "module/device" → is it unfolded
 state.devNew = null;   // {mid, host}: the empty form for one more
 function openModDevice(mid, host) {
-  const has = (state.status?.modules || []).find((m) => m.id === mid)?.devices, d = has?.find((x) => x.host === host);
-  if (d) state.devOpen[`${mid}/${d.id}`] = true; else if (has) state.devNew = { mid, host };
+  const d = (state.status?.modules || []).find((m) => m.id === mid)?.devices?.find((x) => x.host === host);
+  if (d) state.devOpen[`${mid}/${d.id}`] = true;
 }
 document.addEventListener('toggle', (e) => {
   const d = e.target.closest?.('.mod-dev[data-dev-id]');
