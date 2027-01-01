@@ -1,12 +1,15 @@
 """TP-Link router: system log, clients, traffic, settings check, pausing devices, Wi-Fi on/off and restart
 (via tplinkrouterc6u). One more TP-Link, used as an access point, can be added for Wi-Fi on/off and restart.
 
-Other modules may use wifi_control(), hold_off(), turn_on() and restart() to test and repair the Wi-Fi.
+Other modules may use wifi_control(), hold_off(), turn_on() and restart() to test and repair the Wi-Fi, and
+wifi_settings(), tune() and restore() for channel, channel width and signal strength. What the router had before the
+first change is kept in a file, so it can always be put back.
 Wi-Fi that is turned off for a while is written to a file first, so it is turned on again even if NetMaster restarts."""
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import inspect
 import json
 import re
 import sys
@@ -37,6 +40,12 @@ def _mac(m) -> str:
 BANDS = {"2g": "2.4 GHz", "5g": "5 GHz"}
 PERIODS = (("120", "for 2 minutes"), ("900", "for 15 minutes"), ("3600", "for 1 hour"), ("0", "until turned on"))
 CONFIRM_S = 20
+BUSY_S = 30             # between tries while someone is logged in to the router's web page
+# what tune() may set, with the router's own names for it
+TUNE = {"channel": ("channel", {"2g": {"auto", *map(str, range(1, 14))}, "5g": {"auto", *map(str, range(36, 65, 4)), *map(str, range(100, 145, 4)), "149", "153", "157", "161", "165"}}),
+        "width": ("htmode", {b: {"auto", "20", "40", "80", "160"} for b in ("2g", "5g")}),
+        "power": ("txpower", {b: {"low", "middle", "high"} for b in ("2g", "5g")})}
+TUNE_WAIT_S = 20        # the router restarts its Wi-Fi after a change
 
 
 class Module(ModuleBase):
@@ -58,6 +67,12 @@ class Module(ModuleBase):
         self.names: dict[str, str] = {}
         self.restarted: dict[str, float] = {}
         self.armed: dict[str, float] = {}   # buttons waiting for a second press
+        self.radio_set: dict[str, dict] = {}    # "main:2g" -> network name, channel, width and power
+        self.before_file = ctx.data_dir / "wifi_before.json"
+        try:
+            self.was = {k: dict(v) for k, v in json.loads(self.before_file.read_text("utf-8")).items()}
+        except (OSError, ValueError, AttributeError, TypeError):
+            self.was = {}                   # "main:2g" -> what tune() changed, as it was before the first change
         self.off_file = ctx.data_dir / "wifi_off.json"
         try:
             self.off_until = {k: float(t) for k, t in json.loads(self.off_file.read_text("utf-8")).items()}
@@ -197,9 +212,9 @@ class Module(ModuleBase):
                     self.ok()
                     self._fails = 0
                 except Busy as e:
-                    # Someone is logged in to the router's web page: don't disturb, wait and retry.
+                    # Someone is logged in to the router's web page: a refused login does not disturb them, so try again soon.
                     self.last_error = str(e)
-                    await self.ctx.sleep(max(0, 300 - interval))
+                    await self.ctx.sleep(max(0, BUSY_S - interval))
                 except Exception as e:
                     self._fails += 1
                     self.error(e)
@@ -288,6 +303,33 @@ class Module(ModuleBase):
             if on is not None and self.radio.get(f"{where}:{band}") != on:
                 self.radio[f"{where}:{band}"] = on
                 self.panel_rev += 1
+            try:
+                got = self._details(r, band)
+            except Exception:
+                got = None
+            if got and got != self.radio_set.get(f"{where}:{band}"):
+                self.radio_set[f"{where}:{band}"] = got
+                self.panel_rev += 1
+
+    @staticmethod
+    def _details(r, band: str) -> dict | None:
+        """Channel and so on, for the models where the library can also change them. Never the password."""
+        if "channel" not in inspect.signature(r.set_wifi).parameters:
+            return None
+        form = f"wireless_{band}"
+        data = r.request(f"admin/wireless?form={form}", "operation=read")
+        if not isinstance(data, dict):
+            return None
+
+        def get(key):
+            v = data.get(f"{form}_{key}", data.get(key))
+            return None if v in (None, "") else str(v)
+        ch, now = get("channel"), get("current_channel")
+        if ch is None:
+            return None
+        return {"ssid": get("ssid"), "hidden": get("hidden"), "encryption": get("encryption"), "channel": ch,
+                "now": int(ch) if ch.isdigit() else int(now) if (now or "").isdigit() and now != "0" else None,
+                "width": get("htmode"), "power": get("txpower")}
 
     def _with(self, where: str, work):
         """Logs in, does the work and logs out. Raises Busy when someone else is logged in."""
@@ -297,6 +339,12 @@ class Module(ModuleBase):
                 return work(r)
             finally:
                 self._logout(r)
+
+    def reach(self) -> None:
+        """Tries the router right now, so nobody has to wait for the next round after logging out. Blocking."""
+        self._with("main", lambda r: self._read_radio(r, "main"))
+        self.last_error = None
+        self.panel_rev += 1
 
     def _read_ap(self) -> None:
         def work(r):
@@ -349,6 +397,98 @@ class Module(ModuleBase):
         own = self._own_wifi()
         return [{"where": w, "name": n, "host": self.host if w == "main" else self.settings["ap_host"].strip(),
                  "bands": [] if own else [b for b in BANDS if self.radio.get(f"{w}:{b}")]} for w, n in self._targets().items()]
+
+    def wifi_settings(self) -> list[dict]:
+        """The bands that are on and can be tuned: [{"where", "band", "name", "host", "ssid", "channel" ("auto" or a number
+        as text), "now" (the channel in use, if known), "width", "power", "changed"}]."""
+        t = self._targets()
+        return [{"where": w, "band": b, "name": t[w], "host": self.host if w == "main" else self.settings["ap_host"].strip(),
+                 "changed": k in self.was, **{x: d[x] for x in ("ssid", "channel", "now", "width", "power")}}
+                for k, d in self.radio_set.items() for w, _, b in [k.partition(":")] if w in t and self.radio.get(k)]
+
+    def tune(self, where: str, band: str, **change: str) -> None:
+        """Changes channel, width or power, and checks that the router took it and kept everything else. Blocking."""
+        for k, v in change.items():
+            if k not in TUNE or v not in TUNE[k][1].get(band, ()):
+                raise ValueError("The router cannot be set like that")
+        self._tune(where, band, change, keep=True)
+
+    def restore(self, where: str, band: str) -> None:
+        """Puts back what the router had before the first change. Blocking."""
+        key = f"{where}:{band}"
+        if key in self.was:
+            self._tune(where, band, self.was[key], keep=False)
+            del self.was[key]
+            self._save_was()
+
+    def _save_was(self) -> None:
+        self.before_file.write_text(json.dumps(self.was), "utf-8")
+        self.panel_rev += 1
+
+    def _tune(self, where: str, band: str, change: dict, keep: bool) -> None:
+        from tplinkrouterc6u import Connection
+        key = f"{where}:{band}"
+        if where not in self._targets() or band not in BANDS:
+            raise ValueError("NetMaster cannot control that router")
+        if self._own_wifi():
+            raise ValueError("NetMaster's own computer uses Wi-Fi, so it could lose contact in the middle. Connect it with a cable first.")
+        conn = Connection.HOST_2G if band == "2g" else Connection.HOST_5G
+
+        def write(r, values: dict) -> None:
+            r.set_wifi(conn, **{TUNE[k][0]: v for k, v in values.items()})
+
+        def took(r, want: dict) -> bool:
+            end = time.monotonic() + TUNE_WAIT_S
+            while True:
+                try:
+                    got = self._details(r, band)
+                    if got:
+                        self.radio_set[key] = got
+                        if all(got[k] == v for k, v in want.items()):
+                            return True
+                except Exception:           # it does not answer while the Wi-Fi restarts
+                    pass
+                if time.monotonic() > end:
+                    return False
+                time.sleep(2)
+
+        def work(r):
+            old = self._details(r, band)
+            if not old:
+                raise ValueError("NetMaster cannot change this on that router")
+            same = {k: old[k] for k in ("ssid", "hidden", "encryption")}
+            todo = {k: v for k, v in change.items() if old[k] is not None and old[k] != v}
+            if not todo:
+                return
+            had = dict(self.was.get(key) or {})
+            if keep:                        # written first, so a crash cannot lose it
+                self.was[key] = {**{k: old[k] for k in todo}, **had}
+                self._save_was()
+            try:
+                write(r, todo)
+                good = took(r, {**same, **todo})
+            except Exception as e:
+                self.ctx.log.warning("tune %s: %s", key, e)
+                good = took(r, {**same, **todo})
+            if good:
+                return
+            try:
+                write(r, {k: old[k] for k in todo})
+                back = took(r, {**same, **{k: old[k] for k in todo}})
+            except Exception:
+                back = False
+            if not back:
+                raise RuntimeError("The router did not accept the change, and it is not certain that everything is as before. Check its Wi-Fi settings.")
+            if keep:
+                self.was.pop(key)
+                if had:
+                    self.was[key] = had
+                self._save_was()
+            raise RuntimeError("The router did not accept the change, so it is as before")
+        try:
+            self._with(where, work)
+        finally:
+            self.panel_rev += 1
 
     def hold_off(self, where: str, band: str, seconds: float) -> None:
         """Turns a band off; it is turned on again after that time, whatever happens. seconds 0: stays off. Blocking."""
@@ -432,6 +572,8 @@ class Module(ModuleBase):
                 if on is None:
                     continue
                 value = "on" if on else "off"
+                if on and (ch := (self.radio_set.get(key) or {}).get("now")):
+                    value += f" · channel {ch}"
                 if not on and until:
                     value += " · " + ("turning on now" if until <= time.time() else f"turns on by itself at {time.strftime('%H:%M:%S', time.localtime(until))}")
                 if not on and key in self.radio_error:

@@ -1,10 +1,10 @@
 {
   "id": "wifi_health",
   "name": "Wi-Fi health",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "netmaster": "0.2.29",
   "author": "NetMaster",
-  "description": "Finds faults that make many devices stop working at once: a whole Wi-Fi band that no longer answers, and devices that flood the network with messages. Shows which devices it is and keeps history. Has tools that find the fault, try to fix it by themselves and show if what you tried helped.",
+  "description": "Finds faults that make many devices stop working at once: a whole Wi-Fi band that no longer answers, and devices that flood the network with messages. Shows which devices it is and keeps history. Has tools that find the fault, try to fix it by themselves and show if what you tried helped, and one that makes the Wi-Fi faster.",
   "provides": [],
   "requires": [],
   "files": ["module.py", "strings.tsv"],
@@ -16,6 +16,9 @@
     {"id": "live", "label": "Measure live for 10 minutes", "help": "Measures all the time, so you see at once what changes when you unplug something."},
     {"id": "find", "label": "Find the fault", "panel_only": true},
     {"id": "fix", "label": "Try to fix it", "panel_only": true},
+    {"id": "look", "label": "See what can be better", "panel_only": true},
+    {"id": "optimize", "label": "Do it for me", "panel_only": true},
+    {"id": "put_back", "label": "Put back how it was", "panel_only": true},
     {"id": "before", "label": "Measure before", "panel_only": true},
     {"id": "after", "label": "Measure again", "panel_only": true}
   ],
