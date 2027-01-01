@@ -107,10 +107,23 @@ Any module can also list what it watches in its card under Settings → Modules,
 - `countdown`: `{"seconds", "label"}`, counted down in the browser every second.
 - In `rows`: `"detail"` (raw text behind a Details click), `"actions"` (buttons on the row) and `"sub": true` (indented under the row above).
 
-**Several boxes, on other tabs (NetMaster 0.2.18+).** Return `{"panels": [panel, ...]}` to show more than one box. Each panel has an `"id"` and a `"tab"`: `"overview"` (default), `"devices"` (under the device list) or `"tools"` (the Tools tab, shown only when a module puts something there). A panel can also have `"filter": true` (search and "Only problems" over its rows) and `"link": {"tab", "label", "panel"}` (a link in its header that opens a tab and scrolls to another of the module's panels). `"progress": {"label", "step", "of", "started", "seconds"}` shows a progress bar with the step going on while the module works (`started` in Unix seconds; `seconds` is an estimate of the whole, 0 for a moving stripe). Bump `panel_rev` when a step changes. Older versions only read the top level, so keep one panel's fields there too.
+**Several boxes, on other tabs (NetMaster 0.2.18+).** Return `{"panels": [panel, ...]}` to show more than one box. Each panel has an `"id"` and a `"tab"`: `"overview"` (default), `"devices"` (under the device list) or `"tools"`. From NetMaster 0.3.0, use `"place"` instead (see below). A panel can also have `"filter": true` (search and "Only problems" over its rows) and `"link": {"tab", "label", "panel"}` (a link in its header that opens a tab and scrolls to another of the module's panels). `"progress": {"label", "step", "of", "started", "seconds"}` shows a progress bar with the step going on while the module works (`started` in Unix seconds; `seconds` is an estimate of the whole, 0 for a moving stripe). Bump `panel_rev` when a step changes. Older versions only read the top level, so keep one panel's fields there too.
 
 
 Any module can also define `protect() -> {ip: reason}` for devices that must never be paused.
+
+### NetMaster 0.3.0+: places, shared lists and working together
+
+NetMaster is a frame: it gives modules places to draw in and lists to add to, and knows no module by name. Put `"netmaster": "0.3.0"` in module.json when your module needs this. Everything is described in full in [`sdk.py`](../netmaster/sdk.py).
+
+- **Place.** A panel says where it belongs: `"place": "network/wifi"`. Pages are `overview`, `devices`, `network`, `security`, `watch` and `settings` (your module's own page); the part after `/` is a tab on that page. A part or page that does not exist is made, named by `"place_label"`. `"wide": true` gives the box the whole width.
+- **Shared boxes.** Panels with the same `"list"` in the same place become one box, each module with its own rows and buttons. Use it when your module does the same kind of thing as another.
+- **Columns in the device list.** `device_columns()` and `device_cells()`. The user chooses and sorts them like the built-in ones.
+- **Actions on a device.** `device_actions(mac, ip)` returns buttons for one device. They show in the device's own menu in the list and in its details. Put everything that concerns one device there.
+- **Attention.** `attention()` returns things the user should deal with. They show at the top of the Overview.
+- **Use other modules.** `self.ctx.provider("wifi")` gives a running module with that word in `"provides"`, whose methods you can call. `contribute()` and `self.ctx.collect("list name")` share items without knowing who reads them.
+- **Recognizes.** `"recognizes": "netgear|orbi"` in module.json: NetMaster leads the user from such a device to your module.
+- **Your own tables.** `nm.table(...)` in web.js makes a list that looks and works like the app's: sort by clicking a heading, choose columns, scroll sideways.
 
 ### NetMaster 0.2.7+: everything a module needs lives in its own folder
 

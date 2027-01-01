@@ -48,7 +48,7 @@ LIST_S = 15           # the device list is drawn again at most this often
 COLUMNS = [
     {"id": "status", "label": "Status"}, {"id": "kind", "label": "Kind"}, {"id": "room", "label": "Closest receiver"},
     {"id": "dist", "label": "Distance"}, {"id": "signal", "label": "Signal", "default": False},
-    {"id": "last", "label": "Last heard"}, {"id": "net", "label": "Network device"}, {"id": "since", "label": "Here for", "default": False},
+    {"id": "last", "label": "Last heard", "first": -1}, {"id": "net", "label": "Network device"}, {"id": "since", "label": "Here for", "default": False},
     {"id": "heard", "label": "Heard by", "default": False}, {"id": "mac", "label": "Address", "default": False},
     {"id": "id", "label": "ID", "default": False}]
 
@@ -408,7 +408,7 @@ class Module(ModuleBase):
                          "net": self.net_facts(*link, now) if link else []})
         here = sum(r["here"] for r in rows)
         cols = [{**c, "default": any(r["cells"]["net"] for r in rows)} if c["id"] == "net" else c for c in COLUMNS]
-        return {"id": "devices", "tab": "devices", "title": "Bluetooth devices", "subtitle": f"{here} nearby now", "rows": [],
+        return {"id": "devices", "place": "devices/bluetooth", "place_label": "Bluetooth", "title": "Bluetooth devices", "subtitle": f"{here} nearby now", "rows": [],
                 "link": {"tab": "settings", "label": "Settings", "panel": "own"},
                 "sections": [{"id": "all", "title": "All Bluetooth devices", "badge": str(len(rows)), "open": True, "view": "devices",
                               "columns": cols, "rows": rows,

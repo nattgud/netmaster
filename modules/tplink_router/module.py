@@ -37,14 +37,50 @@ def _mac(m) -> str:
     return str(m).lower().replace("-", ":")
 
 
-BANDS = {"2g": "2.4 GHz", "5g": "5 GHz"}
+BANDS = {"2g": "2.4 GHz", "5g": "5 GHz", "5g_2": "5 GHz (second)", "6g": "6 GHz"}
+ALWAYS = ("2g", "5g")   # shown even when the router does not answer about them; the others only where they exist
 PERIODS = (("120", "for 2 minutes"), ("900", "for 15 minutes"), ("3600", "for 1 hour"), ("0", "until turned on"))
 CONFIRM_S = 20
+MORE_EVERY_S = 3600      # how often the less common settings are read
+REBOOT_S = 240          # a setting that makes the router restart may take this long
+AP_EVERY_S = 60         # how often the other access point is asked which devices use it
+AP_KEEP_S = 900         # its last answer counts this long, for example while someone is logged in to it
+WIFI = ("host_", "guest_", "iot_", "mlo_")
 BUSY_S = 30             # between tries while someone is logged in to the router's web page
-# what tune() may set, with the router's own names for it
-TUNE = {"channel": ("channel", {"2g": {"auto", *map(str, range(1, 14))}, "5g": {"auto", *map(str, range(36, 65, 4)), *map(str, range(100, 145, 4)), "149", "153", "157", "161", "165"}}),
-        "width": ("htmode", {b: {"auto", "20", "40", "80", "160"} for b in ("2g", "5g")}),
-        "power": ("txpower", {b: {"low", "middle", "high"} for b in ("2g", "5g")})}
+ON = {"on", "off"}
+CH5 = {"auto", *map(str, range(36, 65, 4)), *map(str, range(100, 145, 4)), "149", "153", "157", "161", "165"}
+# What tune() may set: name -> (the router's forms to look in, its names for it, the values allowed). "{b}" is the band;
+# without it the setting is for the whole router, band "all". A setting only counts as there when the router itself
+# answers with it, so nothing is ever sent to a router that does not have it.
+RADIO, SYS, EXTRA = "wireless_{b}", "syspara_{b}", "wireless_addition_setting"
+TUNE = {
+    "channel": ((RADIO,), ("channel",), {"2g": {"auto", *map(str, range(1, 14))}, "5g": CH5, "5g_2": CH5}),
+    "width": ((RADIO,), ("htmode",), {"auto", "20", "40", "80", "160"}),
+    "power": ((RADIO,), ("txpower",), {"low", "middle", "high"}),
+    "mu_mimo": ((RADIO,), ("mu_mimo", "mumimo"), ON),
+    "airtime": ((RADIO, SYS), ("airtime_fairness",), ON),
+    "wmm": ((SYS,), ("wmm",), ON),
+    "shortgi": ((SYS,), ("shortgi",), ON),
+    "beacon": ((SYS,), ("beacon_int",), {"100"}),
+    "dtim": ((SYS,), ("dtim_period",), {"1", "2", "3"}),
+    "rts": ((SYS,), ("rts",), {"2346", "2347"}),
+    "frag": ((SYS,), ("frag",), {"2346"}),
+    "all_wmm": ((EXTRA,), ("wmm",), ON),
+    "all_shortgi": ((EXTRA,), ("shortgi",), ON),
+    "all_airtime": ((EXTRA,), ("airtime_fairness",), ON),
+    "all_beacon": ((EXTRA,), ("beacon_int",), {"100"}),
+    "all_dtim": ((EXTRA,), ("dtim_period",), {"1", "2", "3"}),
+    "all_rts": ((EXTRA,), ("rts",), {"2346", "2347"}),
+    "all_frag": ((EXTRA,), ("frag",), {"2346"}),
+    "zerowait": ((EXTRA,), ("zerowait_dfs",), ON),
+    "ofdma": (("ofdma",), ("enable",), ON),
+    "ofdma_mimo": (("ofdma_mimo",), ("setting",), {"all", "ofdma_only", "disabled"}),
+    "twt": (("twt",), ("enable",), ON),
+    "smart": (("smart_connect",), ("smart_enable", "enable"), set()),       # read only: it renames networks
+    "boost": (("nat?form=setting",), ("boost_enable",), ON),
+}
+# the router's other word for what was asked is no mistake
+VOLATILE = re.compile(r"current|status|time|bssid|survey|list")
 TUNE_WAIT_S = 20        # the router restarts its Wi-Fi after a change
 
 
@@ -67,8 +103,14 @@ class Module(ModuleBase):
         self.names: dict[str, str] = {}
         self.restarted: dict[str, float] = {}
         self.armed: dict[str, float] = {}   # buttons waiting for a second press
-        self.radio_set: dict[str, dict] = {}    # "main:2g" -> network name, channel, width and power
+        self.radio_set: dict[str, dict] = {}    # "main:2g" -> network name, channel, width, power and so on; "main:all"
+        self.band_error: dict[str, str] = {}    # "main:5g" -> why the router did not tell about that band
+        self.absent: set[str] = set()       # "main:6g", "main:form": what this router does not have, so it is asked once
+        self.more_ts: dict[str, float] = {}
         self.before_file = ctx.data_dir / "wifi_before.json"
+        self.main_clients: list[dict] = []
+        self.ap_clients: dict[str, dict] = {}   # MAC → what the other access point says about it
+        self.ap_ts = 0.0
         try:
             self.was = {k: dict(v) for k, v in json.loads(self.before_file.read_text("utf-8")).items()}
         except (OSError, ValueError, AttributeError, TypeError):
@@ -202,11 +244,20 @@ class Module(ModuleBase):
 
     async def _read_loop(self) -> None:
         interval = max(5.0, float(self.settings.get("interval_s") or 10))
+        ap_next = 0.0
         while True:
+            if "ap" in self._targets() and time.time() > ap_next:
+                ap_next = time.time() + AP_EVERY_S
+                try:
+                    await self.ctx.to_thread(self._fetch_ap)
+                    self._report()
+                except Exception as e:
+                    self.ctx.log.info("access point: %s", e)    # shown on its row, see _keep_wifi
             if self.host and self.settings.get("password"):
                 try:
                     rows, devs, audit = await self.ctx.to_thread(self._fetch)
                     self._handle(rows, devs)
+                    self._report()
                     if audit is not None:
                         self._apply_audit(audit)
                     self.ok()
@@ -249,18 +300,53 @@ class Module(ModuleBase):
         if len(self.seen) > 5000:
             self.seen = set(list(self.seen)[-2000:])
         self.first = False
-        clients = []
+        self.main_clients = self._clients(devs, self.host)
+        self._seen_ap(self.host)
+
+    def _seen_ap(self, ip: str) -> None:
+        self.ctx.access_point_read(ip)
+
+    @staticmethod
+    def _clients(devs: list, host: str) -> list[dict]:
+        out = []
         for d in devs:
             conn = getattr(d, "type", None)
-            clients.append({
+            conn = getattr(conn, "value", None) or (str(conn) if conn else None)
+            air = bool(conn) and conn.startswith(WIFI)
+            out.append({
                 "ip": str(getattr(d, "ipaddr", "") or ""), "mac": str(getattr(d, "macaddr", "") or ""),
                 "hostname": getattr(d, "hostname", None),
                 "down": getattr(d, "down_speed", None), "up": getattr(d, "up_speed", None),
                 "usage": getattr(d, "traffic_usage", None), "signal": getattr(d, "signal", None),
                 "online_s": getattr(d, "online_time", None), "ssid": getattr(d, "ssid", None),
-                "conn": getattr(conn, "value", None) or (str(conn) if conn else None),
+                "conn": conn, "ap": getattr(d, "ap_name", None) if air else None,
+                "ap_ip": host if air else None, "ap_conn": conn if air else None,
             })
-        self.ctx.report_clients(clients)
+        return out
+
+    def _report(self) -> None:
+        """The main router's clients, and for those it reaches by cable: which of them are on the access point's Wi-Fi."""
+        if self.ap_clients and time.time() - self.ap_ts > AP_KEEP_S:
+            self.ap_clients = {}
+        out, left = [], dict(self.ap_clients)
+        for c in self.main_clients:
+            a = left.pop(_mac(c["mac"]), None)
+            if a and not c["ap_conn"]:
+                c = {**c, "ap_ip": a["ap_ip"], "ap_conn": a["ap_conn"], "ssid": c["ssid"] or a["ssid"],
+                     "signal": c["signal"] if c["signal"] is not None else a["signal"]}
+            out.append(c)
+        # the access point's own word about the rest, without claiming how the main router sees them
+        out += [{**a, "conn": None, "down": None, "up": None, "usage": None} for a in left.values()]
+        if out:
+            self.ctx.report_clients(out)
+
+    def _fetch_ap(self) -> None:
+        """Which devices use the other access point's Wi-Fi. Blocking."""
+        host = self.settings["ap_host"].strip()
+        devs = self._with("ap", lambda r: list(getattr(r.get_status(), "devices", []) or []))
+        self.ap_clients = {_mac(c["mac"]): c for c in self._clients(devs, host) if c["ap_conn"]}
+        self.ap_ts = time.time()
+        self._seen_ap(host)
 
     # ---------- pausing a device ----------
     def block(self, mac: str, on: bool, name: str = "") -> list[str]:
@@ -292,24 +378,80 @@ class Module(ModuleBase):
         return out
 
     def _read_radio(self, r, where: str) -> None:
-        from tplinkrouterc6u import Connection
+        """Is each band on, and how is it set. A band that the router does not tell about is shown with the reason."""
         if where == "main":
             self._radio_ts = time.time()
-        for band, conn in (("2g", Connection.HOST_2G), ("5g", Connection.HOST_5G)):
-            try:
-                on = r.get_wifi(conn).enable
-            except Exception:
-                continue                    # this model has no such band, or cannot be controlled
-            if on is not None and self.radio.get(f"{where}:{band}") != on:
-                self.radio[f"{where}:{band}"] = on
+        for band in BANDS:
+            key = f"{where}:{band}"
+            if key in self.absent:
+                continue
+            on, why = self._is_on(r, band)
+            if on is None:
+                if band not in ALWAYS:
+                    self.absent.add(key)
+                elif self.band_error.get(key) != why:
+                    self.band_error[key] = why
+                    self.ctx.log.warning("%s: %s", key, why)
+                    self.panel_rev += 1
+                continue
+            if self.band_error.pop(key, None) or self.radio.get(key) != on:
+                self.radio[key] = on
                 self.panel_rev += 1
             try:
                 got = self._details(r, band)
             except Exception:
                 got = None
-            if got and got != self.radio_set.get(f"{where}:{band}"):
-                self.radio_set[f"{where}:{band}"] = got
-                self.panel_rev += 1
+            if got:
+                self._keep(key, got)
+        if time.time() - self.more_ts.get(where, 0) > MORE_EVERY_S:
+            self.more_ts[where] = time.time()
+            for band in [b for b in BANDS if f"{where}:{b}" in self.radio_set] + ["all"]:
+                try:
+                    if more := self._more(r, where, band):
+                        self._keep(f"{where}:{band}", more)
+                except Exception as e:
+                    self.ctx.log.info("more settings %s %s: %s", where, band, e)
+
+    def _keep(self, key: str, got: dict) -> None:
+        new = {**self.radio_set.get(key, {}), **got}
+        if new != self.radio_set.get(key):
+            self.radio_set[key] = new
+            self.panel_rev += 1
+
+    @staticmethod
+    def _conn(band: str):
+        from tplinkrouterc6u import Connection
+        return getattr(Connection, f"HOST_{band.upper()}", None)
+
+    def _is_on(self, r, band: str) -> tuple[bool | None, str]:
+        """(on, why it is not known). Asks in the ways different models understand, one after the other."""
+        why, form, conn = "", f"wireless_{band}", self._conn(band)
+
+        def lib():
+            return r.get_wifi(conn).enable if conn else None
+
+        def ask(op: str):
+            d = r.request(f"admin/wireless?form={form}", f"operation={op}")
+            v = d.get(f"{form}_enable", d.get("enable")) if isinstance(d, dict) else None
+            return {"on": True, "off": False, True: True, False: False, "1": True, "0": False}.get(v)
+
+        def status():
+            return getattr(r.get_status(), f"wifi_{band}_enable", None)
+        for way in (lib, lambda: ask("read"), lambda: ask("read_spf"), *((status,) if band in ALWAYS else ())):
+            try:
+                if (on := way()) is not None:
+                    return bool(on), ""
+            except Exception as e:
+                why = why or str(e).split(" - Response")[0].split("; Request")[0][:160]
+        return None, why or "The router did not say"
+
+    @staticmethod
+    def _path(form: str) -> str:
+        return f"admin/{form}" if "?" in form else f"admin/wireless?form={form}"
+
+    def _read_form(self, r, form: str) -> dict | None:
+        d = r.request(self._path(form), "operation=read")
+        return {k.removeprefix(f"{form}_"): v for k, v in d.items()} if isinstance(d, dict) else None
 
     @staticmethod
     def _details(r, band: str) -> dict | None:
@@ -327,9 +469,45 @@ class Module(ModuleBase):
         ch, now = get("channel"), get("current_channel")
         if ch is None:
             return None
-        return {"ssid": get("ssid"), "hidden": get("hidden"), "encryption": get("encryption"), "channel": ch,
-                "now": int(ch) if ch.isdigit() else int(now) if (now or "").isdigit() and now != "0" else None,
-                "width": get("htmode"), "power": get("txpower")}
+        out = {"ssid": get("ssid"), "hidden": get("hidden"), "encryption": get("encryption"), "channel": ch,
+               "now": int(ch) if ch.isdigit() else int(now) if (now or "").isdigit() and now != "0" else None,
+               "width": get("htmode"), "power": get("txpower")}
+        for name in ("mu_mimo", "airtime"):
+            if v := next((x for k in TUNE[name][1] if (x := get(k)) in ON), None):
+                out[name] = v
+        return out
+
+    def _more(self, r, where: str, band: str) -> dict:
+        """The less common settings that this router has, for a band or ("all") for the whole router."""
+        if "channel" not in inspect.signature(r.set_wifi).parameters:
+            return {}                       # the library cannot change settings on this model
+        out, forms = {}, {}
+        for name, (where_to_look, keys, _) in TUNE.items():
+            if name in ("channel", "width", "power") or ("{b}" in where_to_look[0]) != (band != "all"):
+                continue
+            for form in (f.replace("{b}", band) for f in where_to_look):
+                if f"{where}:{form}" in self.absent:
+                    continue
+                if form not in forms:
+                    try:
+                        forms[form] = self._read_form(r, form) or {}
+                    except Exception:
+                        forms[form] = {}
+                    if not forms[form]:
+                        self.absent.add(f"{where}:{form}")
+                v = next((str(forms[form][k]) for k in keys if forms[form].get(k) not in (None, "")), None)
+                if v is not None and name not in out:
+                    out[name] = v
+        if band in ("5g", "5g_2"):         # does it offer 160 MHz here
+            try:
+                cap = (self._read_form(r, "region") or {}).get("capability")
+                out["widths"] = [str(x) for x in cap.get(f"htmode_{band}") or cap.get("htmode_5g") or []]
+            except Exception:
+                pass
+        nat = forms.get("nat?form=setting") or {}
+        if nat.get("boost_support") == "no":
+            out.pop("boost", None)
+        return out
 
     def _with(self, where: str, work):
         """Logs in, does the work and logs out. Raises Busy when someone else is logged in."""
@@ -342,7 +520,15 @@ class Module(ModuleBase):
 
     def reach(self) -> None:
         """Tries the router right now, so nobody has to wait for the next round after logging out. Blocking."""
+        self.more_ts.clear()
+        self.absent.clear()
         self._with("main", lambda r: self._read_radio(r, "main"))
+        if "ap" in self._targets():
+            try:
+                self._read_ap()
+                self.radio_error.pop("ap", None)
+            except Exception as e:
+                self.radio_error["ap"] = str(e) or type(e).__name__
         self.last_error = None
         self.panel_rev += 1
 
@@ -357,14 +543,15 @@ class Module(ModuleBase):
         self._with("ap", work)
 
     def _set_radio(self, key: str, on: bool) -> None:
-        from tplinkrouterc6u import Connection
         where, band = key.split(":")
-        conn = Connection.HOST_2G if band == "2g" else Connection.HOST_5G
+        conn = self._conn(band)
+        if not conn:
+            raise ValueError("NetMaster cannot turn that band off and on")
 
         def work(r):
-            if r.get_wifi(conn).enable != on:
+            if self._is_on(r, band)[0] != on:
                 r.set_wifi(conn, enable=on)
-                if r.get_wifi(conn).enable != on:
+                if self._is_on(r, band)[0] != on:
                     raise RuntimeError("The router did not change the Wi-Fi")
             self.radio[key] = on
         try:
@@ -400,16 +587,28 @@ class Module(ModuleBase):
 
     def wifi_settings(self) -> list[dict]:
         """The bands that are on and can be tuned: [{"where", "band", "name", "host", "ssid", "channel" ("auto" or a number
-        as text), "now" (the channel in use, if known), "width", "power", "changed"}]."""
+        as text), "now" (the channel in use, if known), "width", "power", "changed", "widths": [those the router offers, if it tells], "more": {name: value}}]. "more" has
+        the other settings in TUNE that this router has. Band "all": what is set for the whole router, only "more"."""
+        t, out = self._targets(), []
+        for k, d in self.radio_set.items():
+            w, _, b = k.partition(":")
+            if w not in t or b != "all" and not self.radio.get(k):
+                continue
+            base = {"where": w, "band": b, "name": t[w], "host": self.host if w == "main" else self.settings["ap_host"].strip(),
+                    "changed": k in self.was, "widths": d.get("widths") or [], "more": {x: v for x, v in d.items() if x in TUNE and x not in ("channel", "width", "power")}}
+            out.append(base | {x: d.get(x) for x in ("ssid", "channel", "now", "width", "power")})
+        return out
+
+    def unread(self) -> list[dict]:
+        """Bands the router did not tell about: [{"where", "band", "name", "why"}]."""
         t = self._targets()
-        return [{"where": w, "band": b, "name": t[w], "host": self.host if w == "main" else self.settings["ap_host"].strip(),
-                 "changed": k in self.was, **{x: d[x] for x in ("ssid", "channel", "now", "width", "power")}}
-                for k, d in self.radio_set.items() for w, _, b in [k.partition(":")] if w in t and self.radio.get(k)]
+        return [{"where": w, "band": b, "name": t[w], "why": why} for k, why in self.band_error.items() for w, _, b in [k.partition(":")] if w in t]
 
     def tune(self, where: str, band: str, **change: str) -> None:
-        """Changes channel, width or power, and checks that the router took it and kept everything else. Blocking."""
+        """Changes settings (see TUNE), and checks that the router took them and kept everything else. Blocking."""
         for k, v in change.items():
-            if k not in TUNE or v not in TUNE[k][1].get(band, ()):
+            ok = TUNE[k][2] if k in TUNE else ()
+            if v not in (ok.get(band, ()) if isinstance(ok, dict) else ok) or ("{b}" in TUNE[k][0][0]) != (band != "all"):
                 raise ValueError("The router cannot be set like that")
         self._tune(where, band, change, keep=True)
 
@@ -426,58 +625,98 @@ class Module(ModuleBase):
         self.panel_rev += 1
 
     def _tune(self, where: str, band: str, change: dict, keep: bool) -> None:
-        from tplinkrouterc6u import Connection
         key = f"{where}:{band}"
-        if where not in self._targets() or band not in BANDS:
+        if where not in self._targets() or band not in BANDS and band != "all":
             raise ValueError("NetMaster cannot control that router")
         if self._own_wifi():
             raise ValueError("NetMaster's own computer uses Wi-Fi, so it could lose contact in the middle. Connect it with a cable first.")
-        conn = Connection.HOST_2G if band == "2g" else Connection.HOST_5G
+        conn, slow = self._conn(band), "boost" in change
 
-        def write(r, values: dict) -> None:
-            r.set_wifi(conn, **{TUNE[k][0]: v for k, v in values.items()})
+        def look(r) -> tuple[dict, dict, dict]:
+            """(the settings by our names, where each one is, everything that must stay as it is)"""
+            now, place, rest = {}, {}, {}
+            for name in change:
+                for form in (f.replace("{b}", band) for f in TUNE[name][0]):
+                    try:
+                        d = self._read_form(r, form) or {}
+                    except Exception:
+                        if len(TUNE[name][0]) == 1:
+                            raise
+                        continue
+                    k = next((k for k in TUNE[name][1] if d.get(k) not in (None, "")), None)
+                    if not k:
+                        continue
+                    now[name], place[name] = str(d[k]), (form, k)
+                    mine = {k2 for n in change for k2 in TUNE[n][1]}
+                    # of a radio's own form only who may join it: the router itself adjusts the rest to the channel
+                    rest[form] = {x: str(v) for x, v in d.items() if x not in mine and not VOLATILE.search(x)
+                                  and (not form.startswith("wireless_") or form == EXTRA or x in ("ssid", "hidden", "encryption", "psk_version", "psk_cipher", "psk_key"))}
+                    break
+            return now, place, rest
 
-        def took(r, want: dict) -> bool:
-            end = time.monotonic() + TUNE_WAIT_S
+        def write(r, values: dict, place: dict, bare: bool) -> None:
+            usual = {k: v for k, v in values.items() if k in ("channel", "width", "power")}
+            if usual:
+                r.set_wifi(conn, **{TUNE[k][1][0]: v for k, v in usual.items()})
+            forms: dict[str, list] = {}
+            for k, v in values.items():
+                if k not in usual:
+                    forms.setdefault(place[k][0], []).append((place[k][1], v))
+            for form, pairs in forms.items():
+                pre = f"{form}_" if form.startswith("wireless_") and form != EXTRA and not bare else ""
+                r.request(self._path(form), "operation=write" + "".join(f"&{pre}{k}={v}" for k, v in pairs))
+
+        def took(r, want: dict, rest: dict, wait: float = TUNE_WAIT_S) -> bool:
+            end = time.monotonic() + wait
             while True:
                 try:
-                    got = self._details(r, band)
-                    if got:
-                        self.radio_set[key] = got
-                        if all(got[k] == v for k, v in want.items()):
-                            return True
+                    now, _, after = look(r)
+                    if all(now.get(k) == v for k, v in want.items()) and after == rest:
+                        return True
                 except Exception:           # it does not answer while the Wi-Fi restarts
                     pass
                 if time.monotonic() > end:
                     return False
                 time.sleep(2)
 
+        def put(r, values: dict, place: dict, rest: dict) -> bool:
+            """Writes, in the two ways models want the names, and tells whether everything is as it should be."""
+            both = any(place[k][0].startswith("wireless_") and place[k][0] != EXTRA and k not in ("channel", "width", "power") for k in values)
+            first = not getattr(r, "_wifi_write_prefixed", lambda: True)()
+            for bare in (first, not first) if both else (first,):
+                try:
+                    write(r, values, place, bare)
+                except Exception as e:
+                    self.ctx.log.warning("tune %s: %s", key, str(e)[:120])
+                if took(r, values, rest, 6 if both and bare == first else TUNE_WAIT_S):
+                    return True
+            return False
+
         def work(r):
-            old = self._details(r, band)
+            old, place, rest = look(r)
             if not old:
                 raise ValueError("NetMaster cannot change this on that router")
-            same = {k: old[k] for k in ("ssid", "hidden", "encryption")}
-            todo = {k: v for k, v in change.items() if old[k] is not None and old[k] != v}
+            had = dict(self.was.get(key) or {})
+            todo = {k: v for k, v in change.items() if k in old and old[k] != v}
             if not todo:
                 return
-            had = dict(self.was.get(key) or {})
             if keep:                        # written first, so a crash cannot lose it
                 self.was[key] = {**{k: old[k] for k in todo}, **had}
                 self._save_was()
-            try:
-                write(r, todo)
-                good = took(r, {**same, **todo})
-            except Exception as e:
-                self.ctx.log.warning("tune %s: %s", key, e)
-                good = took(r, {**same, **todo})
-            if good:
+            if put(r, todo, place, rest):
+                self._keep(key, todo)
+                if band != "all":
+                    try:
+                        self._keep(key, self._details(r, band) or {})
+                    except Exception:
+                        pass
+                if slow:
+                    try:
+                        r.reboot()          # the router only uses it after a restart
+                    except Exception:       # it may have begun by itself
+                        pass
                 return
-            try:
-                write(r, {k: old[k] for k in todo})
-                back = took(r, {**same, **{k: old[k] for k in todo}})
-            except Exception:
-                back = False
-            if not back:
+            if not put(r, {k: old[k] for k in todo}, place, rest):
                 raise RuntimeError("The router did not accept the change, and it is not certain that everything is as before. Check its Wi-Fi settings.")
             if keep:
                 self.was.pop(key)
@@ -486,9 +725,26 @@ class Module(ModuleBase):
                 self._save_was()
             raise RuntimeError("The router did not accept the change, so it is as before")
         try:
+            before = self.radio_set.get(key, {}).get("boost")
             self._with(where, work)
+            if slow and self.radio_set.get(key, {}).get("boost") != before:
+                self.restarted[where] = time.time()
+                self._wait_back(where)
         finally:
             self.panel_rev += 1
+
+    def _wait_back(self, where: str) -> None:
+        """Waits until a restarting router lets us in again. Blocking."""
+        end = time.monotonic() + REBOOT_S
+        time.sleep(20)
+        while True:
+            try:
+                self._with(where, lambda r: r.request("admin/nat?form=setting", "operation=read"))
+                return
+            except Exception:
+                if time.monotonic() > end:
+                    raise RuntimeError("The router has not come back after its restart yet") from None
+            time.sleep(8)
 
     def hold_off(self, where: str, band: str, seconds: float) -> None:
         """Turns a band off; it is turned on again after that time, whatever happens. seconds 0: stays off. Blocking."""
@@ -570,6 +826,9 @@ class Module(ModuleBase):
                 key = f"{where}:{band}"
                 on, until = self.radio.get(key), self.off_until.get(key)
                 if on is None:
+                    if why := self.band_error.get(key):
+                        rows.append({"label": self._label(key), "value": f"the router did not tell · {why}", "state": "degraded",
+                                     "actions": [{"id": "read_wifi", "label": "Try again"}]})
                     continue
                 value = "on" if on else "off"
                 if on and (ch := (self.radio_set.get(key) or {}).get("now")):
@@ -578,17 +837,37 @@ class Module(ModuleBase):
                     value += " · " + ("turning on now" if until <= time.time() else f"turns on by itself at {time.strftime('%H:%M:%S', time.localtime(until))}")
                 if not on and key in self.radio_error:
                     value += f" · {self.radio_error[key]}"
-                act = {"id": "wifi_off", "label": "Turn off", "options": [{"value": f"{key}:{s}", "label": t} for s, t in PERIODS]} if on else \
-                    {"id": "wifi_on", "value": key, "label": "Turn on now", "style": "primary"}
-                rows.append({"label": self._label(key), "value": value, "state": "up" if on else "degraded", "actions": [act]})
+                rows.append({"label": self._label(key), "value": value, "state": "up" if on else "degraded", "actions": [self._switch(key, on)]})
             err = self.radio_error.get(where)
             rows.append({"label": name, "value": "restarting, back in about two minutes" if time.time() - self.restarted.get(where, 0) < 120 else err or ("main router" if where == "main" else "access point"), "state": "down" if err else "",
                          "actions": [self._button("restart", where, "Restart", "Yes, restart it")]})
-        return {"panels": [{"id": "wifi-control", "tab": "tools", "title": "Wi-Fi on and off", "rows": rows,
+        return {"panels": [{"id": "wifi-control", "place": "network/wifi", "place_label": "Wi-Fi", "list": "wifi-control", "title": "Wi-Fi on and off", "rows": rows,
                             "note": "Devices on a Wi-Fi that is turned off lose contact until it is on again. A restart takes about two minutes, and the main router takes the internet with it."}]}
+
+    def device_actions(self, mac: str, ip: str | None) -> list[dict] | None:
+        """The same buttons on the router itself in the device list."""
+        hosts = {"main": self.host, "ap": (self.settings.get("ap_host") or "").strip()}
+        out = []
+        for where in self._targets():
+            if not ip or hosts[where] != ip:
+                continue
+            for band, name in BANDS.items():
+                if (on := self.radio.get(f"{where}:{band}")) is not None:
+                    out.append(self._switch(f"{where}:{band}", on, name))
+            out.append(self._button("restart", where, "Restart", "Yes, restart it"))
+        return out
+
+    @staticmethod
+    def _switch(key: str, on: bool, band: str = "") -> dict:
+        if on:
+            return {"id": "wifi_off", "label": f"Turn off Wi-Fi ({band})" if band else "Turn off", "options": [{"value": f"{key}:{s}", "label": t} for s, t in PERIODS]}
+        return {"id": "wifi_on", "value": key, "label": f"Turn on Wi-Fi now ({band})" if band else "Turn on now", "style": "primary"}
 
     async def action(self, action_id: str, value: str | None = None) -> str:
         v = value or ""
+        if action_id == "read_wifi":
+            await self.ctx.to_thread(self.reach)
+            return " "
         if action_id == "wifi_off":
             where, band, secs = (v.split(":") + ["", ""])[:3]
             if secs not in [p[0] for p in PERIODS]:

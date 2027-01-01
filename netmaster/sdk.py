@@ -1,5 +1,49 @@
 """Module SDK: everything a NetMaster module needs.
 
+NetMaster itself is the frame: it stores, shows, notifies and gives modules places to draw in and ways to work
+together. What the app can do comes from modules, each with its own methods, settings, views and translations.
+The core knows no module by name, so anything below is as open to your module as to the ones that come with NetMaster.
+
+Where a module can draw and join in (NetMaster 0.3.0+), all optional:
+
+    panel()            boxes on any page. "place" says where: "overview", "devices", "network", "security",
+                       "watch" or "settings" (the module's own page), with "/part" for a part of that page:
+                       "network/wifi", "network/internet", "watch/events". A part that does not exist is made, with the
+                       name in "place_label": {"place": "network/zigbee", "place_label": "Zigbee"}. A page that does not
+                       exist is made too: {"place": "cameras", "place_label": "Cameras"}, or "cameras/garden".
+    web.js             the module's own views, lists and details sheets inside its boxes (see below)
+    device_columns()   columns in the device list, with device_cells() for their values
+    device_info()      lines in a device's details
+    device_actions()   what the module can do with a device: in the device's own menu in the list, and in its details
+    attention()        things for the user to deal with, on top of the Overview
+    status()           services and rows, device_info(), protect() and the rest described below
+    emit(), record()   events (with their own choices under Notifications) and graphs
+
+Lists. Most things are lists that any module can add to, so two modules that deal with the same thing end up together:
+
+    a shared box       panels with the same "list" in the same place become one box, each module with its rows and buttons:
+                       {"place": "network/wifi", "list": "wifi-control", "title": "Wi-Fi on and off", "rows": [...]}.
+                       NetMaster's own are "routers" (network/wifi) and "tools" (network/internet)
+    width              boxes stand side by side when there is room. "wide": true gives a box the whole width (a chart)
+    contribute()       anything for other modules' lists: {"name of the list": [items]}. A module reads its list with
+                       ctx.collect("name of the list"), and says in its own text what an item looks like. Example:
+                       Wi-Fi health collects "wifi_advice"
+
+How modules use each other: put a word of your choice in "provides" in module.json and describe the methods that come
+with it. Any module finds it with ctx.provider("word") (the first one running, or None) or ctx.providers("word"), and
+calls its methods directly. Words in use, so that modules from different authors fit together:
+
+    "router", "dns", "smart_home", "logs"   see below
+    "wifi"     can read and change a router's Wi-Fi. wifi_control(), wifi_settings(), tune(where, band, **change),
+               restore(where, band), hold_off(where, band, seconds), turn_on(where, band), restart(where), reach()
+               (described in modules/tplink_router/module.py)
+    "wifi_scan" scan_wifi() -> networks heard by this computer's Wi-Fi card
+               [{"bssid", "ssid", "freq", "center", "width", "signal", "busy" (% of the time the channel is in use)}]
+    "zigbee"   zigbee_channel() -> int | None
+
+"recognizes" in module.json is a regular expression for the makes and names of devices the module can talk to, for
+example "tp-?link|archer|deco". NetMaster then leads the user from such a router straight to the module.
+
 A module is a folder with two files:
 
     my_module/
@@ -67,7 +111,7 @@ it out of the Settings card), and action(id, value) gets the value or the chosen
 folds under the picture that stay open or closed while the panel updates; "filter": true adds a search
 box and a problems-only choice. "countdown": {"seconds", "label"} ticks down on the page by itself.
 NetMaster 0.2.18+: {"panels": [panel, ...]} shows several boxes. Each has an "id" and a "tab": "overview"
-(default), "devices" or "tools", and may add "filter": true, "link": {"tab", "label", "panel"} and
+(default), "devices" or "tools" (from 0.3.0 use "place" instead, see the top), and may add "filter": true, "link": {"tab", "label", "panel"} and
 "progress": {"label", "step", "of", "started", "seconds"} (a progress bar while the module works; seconds 0: no estimate).
 NetMaster 0.2.29+: "tab": "settings" puts a panel in the module's own card under Settings → Modules, as a fold
 ("open": true to start open). Everything that is only a choice belongs there; other panels show what is going on
@@ -83,6 +127,8 @@ that fails) NetMaster shows the section's rows as a plain list, so keep "value" 
   nm.isOpen(k), nm.setOpen(k, v), nm.openAttr(k)   what stays open across redraws (<details ${nm.openAttr(k)}>)
   nm.load(k, default), nm.save(k, v) kept in this browser, per module
   nm.on(type, selector, fn)          an event inside the module's panels or its details sheet: fn(event, element)
+  nm.table({id, columns, rows, label, cell, acts})  a list like NetMaster's own: sort by clicking a heading, choose
+                                     columns, scroll sideways (NetMaster 0.3.0+; the options are described in web/app.js)
   nm.sheet(() => ({title, state, html}))   the details sheet at the side, drawn again when the data changes
   nm.redraw()                        draw the module's panels again
 Rows marked data-q="lowercase text" follow the section's filter. Text is written in English and translated
@@ -139,6 +185,33 @@ class Context:
         """Everything the overview shows, as GET /api/status returns it: "targets" (internet, router ...
         with state, median_ms, loss_pct), "uplink", "services", "checks", "speedtest", "router" and more."""
         return self._m.status_fn()
+
+    # --- other modules ---
+    def providers(self, what: str) -> list:
+        """The running modules with this word under "provides" in their module.json. Call their methods directly.
+        NetMaster 0.3.0+."""
+        return [m for m in self._m.providers(what) if m.ctx is not self]
+
+    def provider(self, what: str):
+        """The first running module that provides this, or None."""
+        return next(iter(self.providers(what)), None)
+
+    def collect(self, name: str) -> list[dict]:
+        """Everything the running modules add to this list with contribute(), each item with "module" added."""
+        return self._m.collect(name)
+
+    # --- measuring ---
+    @staticmethod
+    def ping(ip: str, timeout_ms: int = 1000) -> float | None:
+        """Response time in ms, or None without an answer. Blocking: call it with to_thread. NetMaster 0.3.0+."""
+        from .probes import ping_once
+        return ping_once(ip, timeout_ms)
+
+    @staticmethod
+    def dns_query(server: str, name: str, timeout_s: float = 3.0) -> float | None:
+        """Asks one DNS server for a name: the response time in ms, or None. Blocking. NetMaster 0.3.0+."""
+        from .probes import dns_query
+        return dns_query(server, name, timeout_s)
 
     def device_by_ip(self, ip: str) -> tuple[str, str]:
         """(MAC, display name) for an IP address, or (ip, ip) when unknown."""
@@ -225,8 +298,16 @@ class Context:
 
     def report_clients(self, clients: list[dict]) -> None:
         """Clients connected to the router. Each: {"ip", "mac", "hostname", "down", "up" (bytes/s),
-        "usage" (bytes), "signal", "online_s", "ssid", "conn"}. Only ip and mac are required."""
+        "usage" (bytes), "signal", "online_s", "ssid", "conn"}. Only ip and mac are required.
+        For a device on this router's or access point's own Wi-Fi, also "ap_ip" (the access point's IP address, or
+        "ap": its name when it has none) and "ap_conn" ("host_2g", "host_5g" ...): the device list then shows
+        which access point each device uses. Call access_point_read(ip) too."""
         self._m.report_clients(self.id, clients)
+
+    def access_point_read(self, ip: str) -> None:
+        """Call when the router or access point with this IP address has told which devices use its Wi-Fi, so that
+        NetMaster knows that the devices it did not mention are somewhere else."""
+        self._m.report_access_point(ip)
 
     # --- helpers ---
     @staticmethod
@@ -423,6 +504,30 @@ class ModuleBase:
         """Optional: what this module knows about one device, shown when the user opens it in the device
         list: [{"label": "Switch port", "value": "Core switch, port 5"}]. Called often: use data you
         already have from run(), never ask the device here."""
+        return None
+
+    def device_actions(self, mac: str, ip: str | None) -> list[dict] | None:
+        """Optional: what the module can do with this device. Shown in its menu in the device list and in its details,
+        in the same form as a panel's "actions": [{"id", "label", "value", "style", "options"}]. The id is one of the module's actions in module.json. NetMaster 0.3.0+."""
+        return None
+
+    def contribute(self) -> dict[str, list[dict]] | None:
+        """Optional: items for lists that other modules read: {"name of the list": [items]}. NetMaster 0.3.0+."""
+        return None
+
+    def device_columns(self) -> list[dict] | None:
+        """Optional: columns the module adds to the device list: [{"id", "label", "tip", "default": True to show it
+        from the start, "first": -1 when the highest value comes first}]. The user picks and sorts. NetMaster 0.3.0+."""
+        return None
+
+    def device_cells(self) -> dict[str, dict] | None:
+        """The values for device_columns(): {mac: {column id: "text" or {"text", "sort" (number), "state"}}}. Called every
+        half minute while the list is shown: use data you already have."""
+        return None
+
+    def attention(self) -> list[dict] | None:
+        """Optional: what the user should look at now, shown on top of the Overview: [{"label", "value", "state":
+        "degraded" | "down", "panel": id of the panel it leads to}]. Called with every status. NetMaster 0.3.0+."""
         return None
 
     # Buttons in the module's card. Declare them in module.json:

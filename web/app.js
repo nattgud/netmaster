@@ -18,7 +18,7 @@ const state = {
   hidden: new Set(),
   chartData: null,
   devices: new Map(),
-  devFilter: 'all',
+  devFilter: 'all',  // all, online, offline, new or noname; kept on this device
   editing: null,
   auth: {},
   push: { supported: !BASE && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window, sub: null },
@@ -58,23 +58,69 @@ async function api(path, method = 'GET', body) {
 const worst = (states) => states.reduce((a, b) => (rank(b) > rank(a) ? b : a), 'up');
 const rank = (s) => ({ up: 0, unknown: 1, degraded: 2, down: 3 }[s] ?? 1);
 
-// ---------- tabs and links ----------
-function showTab(name) {
-  if (name === 'logs') { state.evView = 'logs'; name = 'events'; }  // older links and saved choices
-  if (!$(`#tab-${name}`)) name = 'overview';
+// ---------- pages and links ----------
+// Five pages and the cog (Settings). A page may have parts, shown one at a time and picked in the bar at its top.
+const store = {
+  get(k, dflt = null) { try { return JSON.parse(localStorage.getItem(k)) ?? dflt; } catch { return dflt; } },
+  set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } },
+};
+const MOVED = { events: ['watch', 'events'], logs: ['watch', 'logs'], tools: ['network'] };  // older links and saved choices
+const pageNow = () => $('[data-tab][aria-selected="true"]')?.dataset.tab;
+function showTab(name, sub) {
+  if (MOVED[name]) [name, sub] = [MOVED[name][0], sub || MOVED[name][1]];
+  if (!$(`#tab-${CSS.escape(name)}`)) { state.wantTab = name; name = 'overview'; } else state.wantTab = null;
   closeDevice();
-  $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  $$('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   $$('.tab').forEach((t) => (t.hidden = t.id !== `tab-${name}`));
-  if (name === 'events') showEvView(state.evView || 'events');
+  if (sub) state.sub[name] = sub;
+  renderSubs(name);
   if (name === 'overview') { loadChart(); setTimeout(() => { state.map?.invalidateSize(); renderMap(); }, 50); }
   if (name === 'devices') loadDevices();
-  if (name === 'watch') { renderWatch(); loadMods(); }
+  if (name === 'watch') loadMods();
   if (name === 'settings') renderSettings();
   if (name === 'security') { renderSecurity(); renderAdgRules(); }
-  if (name === 'tools') { if (!state.devices?.size) loadDevices().then(fillWakeDevices).catch(() => {}); else fillWakeDevices(); }
-  try { localStorage.setItem('nm-tab', name); } catch {}
+  if (name === 'network') { renderRouters(); if (!state.devices?.size) loadDevices().catch(() => {}); }
+  try { if (!state.wantTab) localStorage.setItem('nm-tab', name); } catch {}
 }
-$$('.tabs button').forEach((b) => b.addEventListener('click', () => { showTab(b.dataset.tab); window.scrollTo({ top: 0 }); }));
+state.sub = store.get('nm-sub', {});
+state.woken = {};  // device → when its wake-up signal was sent from here
+// The app's own parts first, then the modules' by name, so that the order does not depend on which module answered first.
+const subsOf = (page) => [...$$(`#tab-${page} > .sub`)].sort((a, b) => ('optional' in a.dataset) - ('optional' in b.dataset) || ('optional' in a.dataset ? a.dataset.label.localeCompare(b.dataset.label) : 0));
+function renderSubs(page) {
+  const bar = $(`#tab-${page} > .subtabs`);
+  if (!bar) return;
+  const subs = subsOf(page);
+  if (!subs.length) return;
+  const cur = subs.find((s) => s.dataset.sub === state.sub[page]) || subs[0];
+  const html = subs.map((s) => `<button type="button" role="tab" data-subtab="${esc(s.dataset.sub)}" aria-selected="${s === cur}" aria-pressed="${s === cur}">${esc(s.dataset.label)}</button>`).join('');
+  if (bar.nmHtml !== html) { bar.innerHTML = html; bar.nmHtml = html; }
+  bar.hidden = subs.length < 2;
+  const was = $$(`#tab-${page} > .sub`).find((s) => !s.hidden && s.dataset.on);
+  $$(`#tab-${page} > .sub`).forEach((s) => { s.hidden = s !== cur; if (s === cur) s.dataset.on = '1'; else delete s.dataset.on; });
+  if (cur !== was || page === 'watch') {
+    if (cur.dataset.sub === 'logs' && !state.logsLoaded) loadLogs();
+    if (cur.dataset.sub === 'watched') renderWatch();
+    if (page === 'devices') renderDevices();
+    if (page === 'network') renderRouters();
+  }
+}
+const subShown = (page, sub) => !$(`#tab-${page}`).hidden && !$(`#tab-${page} > .sub[data-sub="${sub}"]`).hidden;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-subtab]');
+  if (!b) return;
+  const page = b.closest('.tab').id.slice(4);
+  state.sub[page] = b.dataset.subtab;
+  store.set('nm-sub', state.sub);
+  renderSubs(page);
+  $(`#tab-${page} [data-subtab="${CSS.escape(b.dataset.subtab)}"]`)?.focus({ preventScroll: true });
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tab]');
+  if (!b) return;
+  if (b.dataset.tab === 'settings' && narrow.matches) state.setPage = null;  // a phone starts with the list
+  showTab(b.dataset.tab);
+  window.scrollTo({ top: 0 });
+});
 $$('[data-goto]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.goto)));
 
 // Everything that leads somewhere has data-go="place[:what]", handled in one place.
@@ -82,29 +128,33 @@ const devByIp = (ip) => [...state.devices.values()].find((d) => d.ip === ip);
 function go(to) {
   const i = to.indexOf(':'), kind = i < 0 ? to : to.slice(0, i), id = i < 0 ? '' : to.slice(i + 1);
   const scroll = (sel, block = 'start') => setTimeout(() => $(sel)?.scrollIntoView({ behavior: 'smooth', block }), 80);
-  if (kind === 'dev') { if (state.devices.has(id)) openDevice(id); else { showTab('devices'); $('#dev-list').open = true; } return; }
-  if (kind === 'ip') { const d = devByIp(id); if (d) openDevice(d.mac); else showTab('watch'); return; }
+  if (kind === 'dev') { if (state.devices.has(id)) openDevice(id); else showTab('devices', 'network'); return; }
+  if (kind === 'ip') { const d = devByIp(id); if (d) openDevice(d.mac); else showTab('network', 'wifi'); return; }
   if (kind === 'ov') {
     showTab('overview');
     if (id === 'targets') $('#targets-panel').open = true;
     scroll(`#ov-grid [data-ov="${id}"]`);
     return;
   }
-  if (kind === 'watch') { state.wOpen = id || null; showTab('watch'); if (id) scroll(`#watch-list [data-w="${CSS.escape(id)}"]`, 'center'); return; }
-  if (kind === 'modules') {  // modules:router = search for that kind, modules:=certs = open that module's settings
+  if (kind === 'watch') { state.wOpen = id || null; showTab('watch', 'watched'); if (id) scroll(`#watch-list [data-w="${CSS.escape(id)}"]`, 'center'); else window.scrollTo({ top: 0 }); return; }
+  if (kind === 'modules') {  // modules:router = search for that kind, modules:=certs = that module's own page
     const one = id[0] === '=';
-    state.modOpen = one ? id.slice(1) : null;
     state.modQuery = one ? '' : id;
-    showTab('settings');
-    setFold($('.panel[data-fold="modules"]'), true);
-    renderModules().then(() => scroll(one ? `#mod-panel [data-mod="${CSS.escape(id.slice(1))}"]` : '#mod-panel .mod-market'));
+    openSetting(one ? `mod:${id.slice(1)}` : 'modules');
+    if (!one && id) setTimeout(() => scroll('#mod-panel .mod-market'), 300);
     return;
   }
-  if (kind === 'settings') { showTab('settings'); const p = $(`.panel[data-fold="${id}"]`); if (p) { setFold(p, true); scroll(`.panel[data-fold="${id}"]`); } return; }
+  if (kind === 'settings') { openSetting(id || null); return; }
   if (kind === 'sec') { showTab('security'); scroll(`#tab-security [data-sec="${id}"]`, 'center'); return; }
-  if (kind === 'update') { gotoUpdate(); return; }
-  showTab(kind);
-  if (kind === 'devices') $('#dev-list').open = true;  // sent to the devices: show the list, not just its summary
+  if (kind === 'mod') {  // a module's box: mod:wifi_health/main
+    const el = $(`.mod-panel[data-mp-key="${CSS.escape(id)}"]`) || $(`.mod-panel[data-mp="${CSS.escape(id.split('/')[0])}"]`);
+    if (!el) { openSetting(`mod:${id.split('/')[0]}`); return; }
+    showTab(el.closest('.tab').id.slice(4), el.closest('.sub')?.dataset.sub);
+    setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+    return;
+  }
+  if (kind === 'update') { openSetting('updates'); return; }
+  showTab(kind, id || (kind === 'devices' ? 'network' : undefined));
   window.scrollTo({ top: 0 });
 }
 document.addEventListener('click', (e) => {
@@ -112,10 +162,126 @@ document.addEventListener('click', (e) => {
   if (!el) return;
   const inner = e.target.closest('a, button, input, select, label, summary');
   if (inner && inner !== el && el.contains(inner)) return;  // a button inside a clickable row does its own thing
+  if (el.matches('tr') && String(getSelection())) return;  // selecting text to copy is not a click
   go(el.dataset.go);
 });
 document.addEventListener('keydown', (e) => {
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role="button"], #devices tr')) { e.preventDefault(); e.target.click(); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role="button"], #devices tr, tr[data-go]')) { e.preventDefault(); e.target.click(); }
+});
+
+// ---------- lists ----------
+// Every list with columns works the same way: a click on a heading sorts (again: the other way, a third time: the
+// usual order), Columns picks the columns and their order, and a wide list scrolls sideways. All of it is remembered
+// in this browser. A column: {id, label, off (hidden from the start), fixed (always shown), first: -1 (the highest
+// value comes first), plain (cannot be sorted)}.
+const LISTS = {};           // id -> {columns, colsKey, sortKey, redraw}
+const listOpen = new Set();  // lists whose Columns box is open
+const listCols = (id) => {
+  const L = LISTS[id], saved = store.get(L.colsKey, []), byId = new Map(L.columns.map((c) => [c.id, c]));
+  const cols = (Array.isArray(saved) ? saved : []).filter((x) => byId.has(x?.id)).map((x) => ({ ...byId.get(x.id), on: !!(byId.get(x.id).fixed || x.on) }));
+  // New columns (that did not exist when the choice was saved) land in their usual place, before the buttons.
+  L.columns.forEach((c, i) => {
+    if (cols.some((x) => x.id === c.id)) return;
+    const end = cols.findIndex((x) => x.id === 'actions');
+    cols.splice(Math.min(i, end < 0 ? cols.length : end), 0, { ...c, on: !(c.off || c.default === false) });
+  });
+  return cols;
+};
+const listSort = (id) => { const s = store.get(LISTS[id].sortKey); return s && (s.id === '' || LISTS[id].columns.some((c) => c.id === s.id)) ? s : null; };
+const listTh = (id, c) => {
+  const s = listSort(id), on = s?.id === c.id, label = esc(c.label || '');
+  return `<th class="c-${esc(c.id || 'name')}"${c.tip ? ` title="${esc(c.tip)}"` : ''}${on ? ` aria-sort="${s.dir > 0 ? 'ascending' : 'descending'}"` : ''}>${c.plain || !label ? (c.id === 'actions' ? '' : label)
+    : `<button type="button" class="th-sort" data-list-sort="${esc(id)}" data-col="${esc(c.id)}">${label}</button>`}</th>`;
+};
+const listBtn = (id) => `<button type="button" class="ghost" data-list-btn="${esc(id)}" aria-expanded="${listOpen.has(id)}">Columns</button>`;
+const listPanelHtml = (id) => {
+  const cols = listCols(id);
+  return `<div class="small muted">Choose which columns to show, and their order.</div><ul>${cols.map((c, i) => `<li data-col="${esc(c.id)}">
+      <label><input type="checkbox" ${c.on ? 'checked' : ''} ${c.fixed ? 'disabled' : ''}> <span>${esc(c.label)}</span></label>
+      <span><button type="button" class="ghost small" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button><button type="button" class="ghost small" data-move="1" ${i === cols.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button></span></li>`).join('')}</ul>
+    <button type="button" class="link small" data-reset>Reset to default</button>`;
+};
+const listPanel = (id) => `<div class="dev-cols" data-list-panel="${esc(id)}"${listOpen.has(id) ? '' : ' hidden'}>${listOpen.has(id) ? listPanelHtml(id) : ''}</div>`;
+// What a cell is sorted by when the list does not say: its number (times and sizes in the same unit), otherwise its text.
+const UNITS = { ms: .001, s: 1, sec: 1, min: 60, h: 3600, d: 86400, days: 86400, day: 86400, B: 1, kB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12, 'kbit/s': 1e3, 'Mbit/s': 1e6, 'Gbit/s': 1e9 };
+function sortVal(v) {
+  if (v && typeof v === 'object') v = v.text;
+  if (v == null || v === '' || v === '–') return null;
+  if (typeof v === 'number') return v;
+  const m = String(v).match(/^([-−+]?\d+(?:[.,]\d+)?)\s*([a-zA-Z%/]*)(?=$|[\s·,)])/);
+  return m ? Number(m[1].replace('−', '-').replace(',', '.')) * (UNITS[m[2]] || 1) : String(v);
+}
+function listSorted(id, rows, val) {
+  const s = listSort(id);
+  if (!s) return rows;
+  return rows.map((r, i) => [val(r, s.id), r, i]).sort(([a, , i], [b, , j]) => {
+    if (a == null || b == null) return (a == null) - (b == null) || i - j;  // the empty ones stay last both ways
+    const x = typeof a === 'number' && typeof b === 'number' ? a - b : typeof a === 'number' ? -1 : typeof b === 'number' ? 1
+      : a.localeCompare(b, LOCALE, { numeric: true, sensitivity: 'base' });
+    return x * s.dir || i - j;
+  }).map(([, r]) => r);
+}
+// A whole list as html. o: {columns, rows, name (heading of the first column, always shown; '' = none), label(row),
+// cell(row, col) -> html, val(row, col id) -> what to sort by, attrs(row), acts(row) -> html, tools: html, empty}
+function listHtml(id, o) {
+  const cols = listCols(id).filter((c) => c.on), name = { id: '', label: o.name ?? 'Name' }, acts = o.acts && o.rows.some((r) => o.acts(r));
+  const rows = listSorted(id, o.rows, o.val);
+  const btn = o.rows.length || listOpen.has(id) ? listBtn(id) : '';  // nothing to choose columns for in an empty list
+  return `${o.tools || btn ? `<div class="list-tools">${o.tools || ''}${btn}</div>` : ''}${listPanel(id)}
+    ${rows.length ? `<div class="table-wrap" data-keep="${esc(id)}"><table class="nm-list"><thead><tr>${o.label ? listTh(id, name) : ''}${cols.map((c) => listTh(id, c)).join('')}${acts ? '<th></th>' : ''}</tr></thead>
+    <tbody>${rows.map((r) => `<tr ${o.attrs?.(r) || ''}>${o.label ? `<td class="name">${o.label(r)}</td>` : ''}${cols.map((c) => `<td class="c-${esc(c.id)}">${o.cell(r, c) || '<span class="muted">–</span>'}</td>`).join('')}${
+      acts ? `<td class="act-cell">${o.acts(r) || ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : `<p class="muted small">${o.empty || 'Nothing to show.'}</p>`}`;
+}
+function listDefine(id, columns, redraw, colsKey = `nm-cols:${id}`, sortKey = `nm-sort:${id}`) { LISTS[id] = { columns, redraw, colsKey, sortKey }; }
+// Draws html into a box that is drawn again and again: lists stay where they are scrolled, and a search box keeps its cursor.
+function redrawBox(el, html) {
+  if (el.nmHtml === html) return;
+  const at = {}, a = document.activeElement, inside = el.contains(a), find = inside && a.matches('input[type=search]') ? [...el.querySelectorAll('input[type=search]')].indexOf(a) : -1;
+  const sel = find >= 0 ? [a.value, a.selectionStart, a.selectionEnd] : null, th = inside && a.matches('.th-sort') ? [a.dataset.listSort, a.dataset.col] : null;
+  const btn = inside && a.matches('[data-list-btn]') ? a.dataset.listBtn : null;
+  el.querySelectorAll('.table-wrap').forEach((w, i) => { if (w.scrollLeft || w.scrollTop) at[w.dataset.keep || i] = [w.scrollLeft, w.scrollTop]; });
+  el.innerHTML = html;
+  el.nmHtml = html;
+  el.querySelectorAll('.table-wrap').forEach((w, i) => { const p = at[w.dataset.keep || i]; if (p) [w.scrollLeft, w.scrollTop] = p; });
+  let f = null;
+  if (sel) { f = el.querySelectorAll('input[type=search]')[find]; if (f) { f.value = sel[0]; f.setSelectionRange(sel[1], sel[2]); } }
+  if (th) f = [...el.querySelectorAll('.th-sort')].find((x) => x.dataset.listSort === th[0] && x.dataset.col === th[1]);
+  if (btn) f = [...el.querySelectorAll('[data-list-btn]')].find((x) => x.dataset.listBtn === btn);
+  f?.focus({ preventScroll: true });
+}
+function listChanged(id) {
+  for (const p of $$('[data-list-panel]')) if (p.dataset.listPanel === id && listOpen.has(id)) p.innerHTML = listPanelHtml(id);
+  LISTS[id].redraw();
+}
+document.addEventListener('click', (e) => {
+  const sort = e.target.closest('[data-list-sort]'), btn = e.target.closest('[data-list-btn]'), panel = e.target.closest('[data-list-panel]');
+  if (sort) {
+    const id = sort.dataset.listSort, col = sort.dataset.col, L = LISTS[id], s = listSort(id), first = L.columns.find((c) => c.id === col)?.first || 1;
+    store.set(L.sortKey, s?.id !== col ? { id: col, dir: first } : s.dir === first ? { id: col, dir: -first } : null);
+    L.redraw();
+  } else if (btn) {
+    const id = btn.dataset.listBtn, open = !listOpen.has(id);
+    if (open) listOpen.add(id); else listOpen.delete(id);
+    btn.setAttribute('aria-expanded', String(open));
+    for (const p of $$('[data-list-panel]')) if (p.dataset.listPanel === id) { p.hidden = !open; p.innerHTML = open ? listPanelHtml(id) : ''; }
+  } else if (panel) {
+    const id = panel.dataset.listPanel, L = LISTS[id], mv = e.target.closest('[data-move]');
+    if (e.target.closest('[data-reset]')) { store.set(L.colsKey, null); store.set(L.sortKey, null); } else {
+      if (!mv) return;
+      const cols = listCols(id), i = cols.findIndex((c) => c.id === mv.closest('[data-col]').dataset.col), j = i + Number(mv.dataset.move);
+      [cols[i], cols[j]] = [cols[j], cols[i]];
+      store.set(L.colsKey, cols.map((c) => ({ id: c.id, on: c.on })));
+    }
+    listChanged(id);
+  }
+});
+document.addEventListener('change', (e) => {
+  const panel = e.target.closest?.('[data-list-panel]'), li = e.target.closest?.('[data-col]');
+  if (!panel || !li) return;
+  const id = panel.dataset.listPanel, cols = listCols(id);
+  cols.find((c) => c.id === li.dataset.col).on = e.target.checked;
+  store.set(LISTS[id].colsKey, cols.map((c) => ({ id: c.id, on: c.on })));
+  LISTS[id].redraw();
 });
 
 // What the user has chosen to watch, trust or protect. It is edited next to the thing it is about, not under Settings.
@@ -171,6 +337,25 @@ function formDialog({ title, html, submit = 'Save', ok }) {
   return dlg;
 }
 
+// ---------- the top of the overview: does everything work, and what is there to do ----------
+state.secFound = [];
+function renderOvState(bad = state.ovBad || []) {
+  if (!state.status) return;
+  state.ovBad = bad;
+  const u = state.update, todo = [];  // [class, text, where it leads]
+  for (const c of bad) if (!c.sec && (c.state === 'down' || c.state === 'degraded')) todo.push([c.state, `<b>${c.label}</b>: <span>${c.value}</span>`, c.go]);
+  for (const m of state.status.modules || []) for (const a of m.attention || []) todo.push([a.state === 'down' ? 'down' : 'degraded', `<b>${esc(a.label)}</b>${a.value ? `: ${mpParts(a.value)}` : ''}`, `mod:${m.id}/${a.panel || 'main'}`]);
+  for (const [id, text] of state.secFound) todo.push(['degraded', `<span>${esc(text)}</span>`, `sec:${id}`]);
+  if (u?.updating) todo.push(['', `<b>Updating to ${esc(u.updating)}…</b> <span class="muted small">This page reloads by itself.</span>`, 'update']);
+  else {
+    const n = u?.modules?.length || 0, what = [u?.available ? `<span>NetMaster ${esc(u.latest)}</span>` : '', n ? `<span>${n === 1 ? '1 module' : `${n} modules`}</span>` : ''].filter(Boolean).join(' · ');
+    if (what) todo.push(['', `<b>Updates available:</b> ${what}`, 'update']);
+  }
+  const warn = todo.some(([c]) => c);
+  renderParts($('#ov-state'), [['s', `<div class="sec-sum ${todo.some(([c]) => c === 'down') ? 'bad' : warn ? 'warn' : 'ok'}"><span class="sec-ic" aria-hidden="true">${warn ? '!' : '✓'}</span><div><h2>${
+    warn ? (todo.filter(([c]) => c).length === 1 ? '1 thing to look at' : `${todo.filter(([c]) => c).length} things to look at`) : 'Everything works'}</h2>${
+    todo.length ? `<div class="todo">${todo.map(([c, html, to]) => `<button type="button" class="chip ${c}" data-go="${esc(to)}"><span>${html}</span><span class="chev" aria-hidden="true">›</span></button>`).join('')}</div>` : ''}</div></div>`]]);
+}
 // ---------- statuskort ----------
 function renderStatus(s) {
   state.status = s;
@@ -215,7 +400,7 @@ function renderStatus(s) {
     const st = worst(aps.map((d) => d.state));
     const downN = aps.filter((d) => d.state === 'down').length;
     cards.push({
-      label: 'Access points', state: st, go: aps.length === 1 ? `ip:${aps[0].host}` : 'watch',
+      label: 'Access points', state: st, go: aps.length === 1 ? `ip:${aps[0].host}` : 'network:wifi',
       value: downN ? `${downN} down` : `${aps.length} responding`,
       sub: aps.map((d) => esc(d.name)).join(' · '),
     });
@@ -234,7 +419,7 @@ function renderStatus(s) {
       label: 'Security', state: st,
       value: alarms.length ? `Alert: ${alarms.join(', ')}` : inv.untrusted ? `${inv.untrusted} new device${inv.untrusted > 1 ? 's' : ''}` : 'OK',
       sub: `${checks.join(' · ')} · ${inv.online} devices online`,
-      go: !alarms.length && inv.untrusted ? 'devices' : 'security',
+      go: !alarms.length && inv.untrusted ? 'devices' : 'security', sec: true,
     });
   }
   // Logs come mainly from modules that log in to the routers; syslog sources only appear once a line arrives.
@@ -275,9 +460,11 @@ function renderStatus(s) {
       <span class="sub">${c.sub}</span>
     </div>`).join('');
   updateNotifyBtn();
-  if (!$('#tab-security').hidden) renderSecurity();
+  renderSecurity();
+  renderOvState(bad);
   if (!$('#tab-settings').hidden) renderPushPanel();
   renderDevices();
+  renderRouters();
 
   const rows = [...s.targets, ...dns];
   const badN = rows.filter((t) => t.state !== 'up').length;
@@ -287,15 +474,7 @@ function renderStatus(s) {
   renderUsage();
   renderHostFlows();
   renderMap();
-  $('#targets').innerHTML = rows.map((t) => `
-    <tr>
-      <td>${esc(t.name)}</td>
-      <td>${esc(t.host)}</td>
-      <td class="num">${fmtMs(t.last_ms)}</td>
-      <td class="num">${fmtMs(t.median_ms)}</td>
-      <td class="num">${t.loss_pct} %</td>
-      <td><span class="pill ${t.state}">${STATE_LABEL[t.state]}</span></td>
-    </tr>`).join('');
+  renderTargets();
 
   renderLogHelp();
 }
@@ -308,7 +487,7 @@ function renderTop() {
   const max = list[0]?.sum || 1;
   const total = Object.values(tr).reduce((a, t) => a + (t.down || 0) + (t.up || 0), 0);
   const upd = state.status?.router?.last_ok;
-  $('#top-total').innerHTML = `<span class="live-dot"></span>Live${upd ? ` · <span id="top-age"></span>` : ''}${total ? ` · ${fmtMbps(total)} total` : ''}`;
+  $('#top-total').innerHTML = `<span class="live-dot"></span><span>Live</span>${upd ? ` · <span id="top-age"></span>` : ''}${total ? ` · <span>${fmtMbps(total)} total</span>` : ''}`;
   tickTopAge();
   $('#top-devs').innerHTML = list.length ? list.map(({ mac, t, sum }) => {
     const name = esc(devName(mac));
@@ -656,8 +835,8 @@ function renderCalls() {
     </div>
     ${spark([{ name: 'Delay', cls: 's-down', pts: h.map((m) => [m.ts, m.ms]) }, { name: 'Jitter', cls: 's-up', pts: h.map((m) => [m.ts, m.jitter]) }],
       SPARK_FMT.ms, '', 'ms').replace('class="sparkbox"', 'class="sparkbox short"')}
-    <div class="muted small" title="Good: under 100 ms delay, 20 ms jitter and 1 % loss">Last hour: ${c.hour.good} good · ${c.hour.fair} fair · ${c.hour.poor} poor min.${
-      bad.length ? ` ${busy} of ${bad.length} poor min today while the network was busy${busy ? ' (QoS in the router helps)' : ''}.` : ''}</div>`;
+    <div class="muted small" title="Good: under 100 ms delay, 20 ms jitter and 1 % loss"><span>Last hour: ${c.hour.good} good</span> · <span>${c.hour.fair} fair</span> · <span>${c.hour.poor} poor min.</span>${
+      bad.length ? ` <span>${busy} of ${bad.length} poor min today while the network was busy.</span>${busy ? ' <span>(QoS in the router helps)</span>' : ''}` : ''}</div>`;
 }
 setInterval(() => { if (!$('#tab-overview').hidden) loadCalls(); }, 60000);
 
@@ -854,7 +1033,7 @@ function smartHome() {
 // What modules know about a device (switch port, access point, containers ...): device_info() in a module.
 function devModsHtml(list) {
   if (!list?.length) return '';
-  return list.map((m) => `<div class="dev-mods small"><b>${esc(m.name)}</b>${modRowsHtml(m.rows)}</div>`).join('');
+  return list.map((m) => `<div class="dev-mods small"><b>${esc(m.name)}</b>${m.rows.length ? modRowsHtml(m.rows) : ''}${m.actions?.length ? mpActs(m.module, m.actions) : ''}</div>`).join('');
 }
 // rows from a module (status() rows, device_info): a coloured dot from state, value parts translated one by one
 function modRowsHtml(rows) {
@@ -876,6 +1055,8 @@ function moduleSideEffects(s) {
   const sig = (s.modules || []).map((m) => `${m.id}@${m.version}`).sort().join(',');
   if (state.modSig !== undefined && state.modSig !== sig) window.i18n?.reloadModules?.();
   state.modSig = sig;
+  modColumns();
+  loadModCells();
   if (state.openDev) loadDevMods(state.openDev);
   for (const m of s.modules || []) if (m.enabled && m.charts?.length) loadModMetrics(m.id);
 }
@@ -1022,8 +1203,7 @@ function sheetParts(d) {
   ].join('')]);
 
   const can = st.router?.can_block, own = ls.protect[d.ip] !== undefined;
-  parts.push(['acts', `<div class="sheet-acts">${actBtn('rename', 'rename', 'Rename')}${actBtn('investigate', 'investigate', 'Investigate')}${
-      can && !why && !paused ? actBtn('block', 'pause', 'Pause internet') : ''}${actBtn('wake', 'wake', 'Wake up')}</div>
+  parts.push(['acts', `<div class="sheet-acts">${deviceActions(d).filter((a) => a.main).map((a) => actBtn(a.act, a.icon, a.act === 'wake' && woken(mac) ? 'Wake signal sent ✓' : a.label)).join('')}</div>
     ${why && own && can && !paused ? '<div class="muted small">You have chosen never to pause the internet here, see Choices below.</div>' : why && !own && can && !paused ? `<div class="muted small">The internet can't be paused here. <span>This is ${esc(why)}.</span></div>`
       : !can && !paused ? '<div class="muted small">To pause the internet for a device, NetMaster needs a module for your router. <button type="button" class="link small" data-go="modules:router">Install a router module</button></div>' : ''}`]);
   parts.push(['inv', invHtml(state.inv?.[mac])]);
@@ -1047,9 +1227,11 @@ function sheetParts(d) {
 
   const portHtml = ports == null ? '<span>not scanned yet</span>' : ports.length
     ? ports.map((p) => `<span class="badge${UNSAFE.includes(p) ? ' bad' : ''}">${p} ${esc(pr.names[p] || '')}</span>`).join(' ') : '<span>none</span>';
+  const ap = apOf(d);
   const facts = [['IP address', `<span class="mono">${esc(d.ip || '–')}</span>`], ['MAC address', `<span class="mono">${esc(mac)}</span>${d.randomized ? ' <span class="muted">random MAC</span>' : ''}`],
     ['Vendor', esc(d.vendor || '–')], ['Calls itself', esc(calls || '')],
-    ['Connection', t?.conn ? `${esc(t.conn)}${t.ssid ? ` · ${esc(t.ssid)}` : ''}${t.signal != null ? ` · ${esc(String(t.signal))} dBm` : ''}` : ''],
+    ['Access point', ap && !ap.cable ? `${esc(ap.name)}${ap.ip && ap.ip !== d.ip && devByIp(ap.ip) ? ` <button type="button" class="link small" data-go="ip:${esc(ap.ip)}">Show</button>` : ''}` : ''],
+    ['Connection', ap ? [ap.cable ? ap.name : ap.band, t?.ssid, ap.signal].filter(Boolean).join(' · ').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ') : ''],
     ['Open ports', portHtml], ['First seen', d.first_seen ? fmtTime(d.first_seen) : '–']].filter(([, v]) => v);
   parts.push(['facts', `<h3 class="sub-h">Details</h3><dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${devModsHtml(state.devMods?.[mac]?.data)}`]);
   parts.push(['end', `<div class="sheet-end">${d.trusted ? '<button type="button" class="link small" data-act="untrust">Remove the approval</button>' : ''}
@@ -1089,8 +1271,8 @@ async function setName(mac, name) {
   main.addEventListener('touchstart', (e) => {
     const el = e.target;
     // Let tables, charts and fields scroll sideways on their own.
-    if (e.touches.length !== 1 || el.closest('input, textarea, select, .chart, .seg, .sp-plot, #map') ||
-        [...$$('.table-wrap, .logs')].some((w) => w.contains(el) && w.scrollWidth > w.clientWidth)) { x0 = null; return; }
+    if (e.touches.length !== 1 || el.closest('input, textarea, select, .chart, .seg, .sp-plot, #map') || !$('.tabs button[aria-selected="true"]') ||
+        [...$$('.table-wrap')].some((w) => w.contains(el) && w.scrollWidth > w.clientWidth)) { x0 = null; return; }
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
   }, { passive: true });
   main.addEventListener('touchend', (e) => {
@@ -1224,7 +1406,7 @@ function evGo(e) {
   if (state.devices.has(mac)) return [`dev:${mac}`, 'Device →'];
   const svc = Object.entries(lists().services).find(([, url]) => url === src);
   if (svc) return [`watch:svc:${svc[0]}`, 'Monitoring →'];
-  if (/^(cert|domain):/.test(src) || e.title.startsWith('StatusGator: ')) return ['watch', 'Monitoring →'];
+  if (/^(cert|domain):/.test(src) || e.title.startsWith('StatusGator: ')) return ['watch:', 'Monitoring →'];
   if (/^(NetMaster \S+ is available|Module updates are available)$/.test(e.title)) return ['update', 'Update →'];
   if (e.ntype === 'internet_slow') return ['ov:speed', 'Speed →'];
   const mod = (state.status?.modules || []).find((m) => src === m.id || src.startsWith(`${m.id}:`));
@@ -1242,16 +1424,7 @@ function eventHtml(e) {
     ${e.detail ? `<span class="detail">${esc(e.detail).split('\n').map((l) => `<span>${l}</span>`).join('\n')}</span>` : ''}
   </li>`;
 }
-// Events and router logs share a tab.
-function showEvView(v) {
-  state.evView = v;
-  $$('#ev-view button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === v)));
-  $('#view-events').hidden = v !== 'events';
-  $('#view-logs').hidden = v !== 'logs';
-  if (v === 'logs' && !state.logsLoaded) loadLogs();
-}
-$$('#ev-view button').forEach((b) => b.addEventListener('click', () => showEvView(b.dataset.view)));
-// The Events tab shows EV_STEP events; "Show more" adds more and fetches older ones from the server when needed.
+// The list shows EV_STEP events; "Show more" adds more and fetches older ones from the server when needed.
 const EV_STEP = 20;
 state.evShown = EV_STEP;
 function renderEvents() {
@@ -1325,18 +1498,25 @@ function translateLog(msg) {
   const type = LOG_TYPES[m[1]] || m[1];
   return `${type}: ${text}`;
 }
-function logHtml(l) {
+const logName = (l) => {
   const st = state.status || {};
-  const name = st.syslog?.sources.find((s) => s.host === l.host)?.name
+  return st.syslog?.sources.find((s) => s.host === l.host)?.name
     || (st.router?.host === l.host && (st.router.model || 'Main router'))
     || st.modules?.find((m) => m.host === l.host)?.label || l.host;
-  const nice = translateLog(l.message);
-  return `<div class="sev${l.severity}"><span class="t">${fmtTime(l.ts)}</span><span class="h">${esc(name)}</span><span class="m" title="${esc(l.message)}">${esc(nice || l.message)}</span></div>`;
-}
+};
+const LOG_COLS = [
+  { id: 'who', label: 'Router', cell: (l) => `<span class="h">${esc(logName(l))}</span>`, v: logName },
+  { id: 'what', label: 'What happened', cell: (l) => `<span class="m sev${l.severity}" title="${esc(l.message)}">${esc(translateLog(l.message) || l.message)}</span>`, v: (l) => translateLog(l.message) || l.message },
+  { id: 'level', label: 'Level', off: true, cell: (l) => LOG_LEVEL[l.severity] || '', v: (l) => l.severity },
+  { id: 'raw', label: 'Original text', off: true, cell: (l) => `<span class="m mono">${esc(l.message)}</span>`, v: (l) => l.message },
+];
+const LOG_LEVEL = ['Critical', 'Critical', 'Critical', 'Error', 'Warning', 'Notice', 'Info', 'Debug'];
+listDefine('logs', LOG_COLS, () => renderLogs());
 function renderLogs() {
   const q = $('#log-search').value.trim().toLowerCase();
-  const list = q ? state.logs.filter((l) => l.message.toLowerCase().includes(q) || l.host.includes(q)) : state.logs;
-  $('#logs').innerHTML = list.map(logHtml).join('');
+  const list = q ? state.logs.filter((l) => l.message.toLowerCase().includes(q) || l.host.includes(q) || logName(l).toLowerCase().includes(q)) : state.logs;
+  redrawBox($('#logs'), listHtml('logs', { columns: LOG_COLS, rows: list, name: 'Time', label: (l) => `<span class="t">${fmtTime(l.ts)}</span>`, cell: (l, c) => c.cell(l),
+    val: (l, c) => (c ? LOG_COLS.find((x) => x.id === c).v(l) : l.ts), empty: 'Nothing in the log yet.' }));
 }
 // Where the logs come from: modules read them from the routers; syslog is an optional extra.
 function logSources() {
@@ -1358,6 +1538,7 @@ $('#log-search').addEventListener('input', renderLogs);
 
 // ---------- devices ----------
 const ONLINE_S = 600;
+const isOnline = (d) => Date.now() / 1000 - d.last_seen < ONLINE_S;
 async function loadDnsTop() {
   try { state.dnsTop = await api('/api/dns-top?hours=24'); renderDevices(); } catch { /* no DNS filter module */ }
 }
@@ -1383,7 +1564,7 @@ function trafficHtml(t) {
   if (!t) return '<span class="host">–</span>';
   // Rounded in the list; exact values and a graph appear when you click the device.
   const r = (bps) => { const b = (bps || 0) * 8; if (!b) return "0"; return b >= 1e6 ? `${b >= 1e7 ? Math.round(b / 1e6) : (b / 1e6).toFixed(1)} Mbit/s` : `${Math.max(1, Math.round(b / 1e3))} kbit/s`; };
-  const speed = (t.down || 0) + (t.up || 0) >= 125 ? `↓${r(t.down)} · ↑${r(t.up)}` : 'idle';
+  const speed = (t.down || 0) + (t.up || 0) >= 125 ? `↓${r(t.down)} · ↑${r(t.up)}` : '<span class="muted">idle</span>';
   const tot = t.usage == null ? '–' : fmtBytes(t.usage).replace(/(\d+)\.\d+/, '$1');
   return `${speed}<span class="host">${tot} total</span>`;
 }
@@ -1395,9 +1576,111 @@ const ICONS = {
   paused: '<circle cx="12" cy="12" r="9"/><path d="m10 8.5 5 3.5-5 3.5z"/>',
   rename: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>',
   wake: '<path d="M12 3v9"/><path d="M6.5 7a8 8 0 1 0 11 0"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/>',
+  approve: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  pulse: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  sites: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  router: '<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M11 16.5h.01M17 13V5"/>',
+  shield: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>',
+  home: '<path d="m4 11 8-7 8 7"/><path d="M6 10v10h12V10"/>',
+  same: '<path d="M9 12h6"/><path d="M10 7H8a5 5 0 0 0 0 10h2M14 7h2a5 5 0 0 1 0 10h-2"/>',
+  forget: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
+  more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
-const iconBtn = (act, ic, tip) => `<button class="ib ib-${ic}" data-act="${act}" title="${tip}" aria-label="${tip}">${icon(ic)}</button>`;
+const WAKE_TIP = 'Wake-on-LAN: turns on a sleeping computer, if it has Wake-on-LAN enabled';
+// ---------- What can be done with a device ----------
+// One list, used by the row, its menu (⋯) and the device's details, so that everything is found on the device itself.
+// An entry: {act, icon, label, tip, group, row: also a button in the row, main: also a big button in the details,
+// on: a choice that is on or off, why: cannot be used now, and the reason}. Modules add theirs with device_actions().
+function deviceActions(d) {
+  const st = state.status || {}, ls = lists(), paused = !!st.router?.blocked?.includes(d.mac), why = st.protected?.[d.mac];
+  const own = ls.protect[d.ip] !== undefined, online = isOnline(d), gw = !!d.ip && !!st.targets?.some((x) => x.kind === 'gateway' && x.host === d.ip);
+  return [
+    !d.trusted && { act: 'trust', icon: 'approve', label: 'Approve', tip: 'Mark as a known device you recognise' },
+    { act: 'rename', icon: 'rename', label: 'Rename', row: true, main: true },
+    { act: 'investigate', icon: 'investigate', label: 'Investigate', tip: 'Finds out what kind of device it is', row: true, main: true },
+    paused ? { act: 'unblock', icon: 'paused', label: 'Turn the internet on again', tip: 'Internet is paused for this device. Click to turn it back on.', row: true }
+      : { act: 'block', icon: 'pause', label: 'Pause internet', row: !why && !!st.router?.can_block, main: !why && !!st.router?.can_block,
+        why: !st.router?.can_block ? 'Needs a module for your router' : why ? (own ? 'You have chosen never to pause it' : 'It must always be online') : '' },
+    { act: 'wake', icon: 'wake', label: 'Wake up', tip: WAKE_TIP, row: !online, main: true },
+    { act: 'sites', icon: 'sites', label: 'See and block sites' },
+    { act: 'checks', icon: 'pulse', label: 'Check that it answers' },
+    { act: 'watch', icon: 'bell', label: 'Tell me when it comes and goes', on: !!d.watch, row: true, group: 'Choices' },
+    !gw && d.ip && { act: 'router', icon: 'router', label: 'Router or access point', on: ls.routers[d.ip] !== undefined, group: 'Choices' },
+    (own || !why) && d.ip && { act: 'protect', icon: 'shield', label: 'Never pause the internet', on: own, group: 'Choices' },
+    smartHome() && { act: 'share', icon: 'home', label: `Show in ${smartHome()}`, on: !!d.share, group: 'Choices' },
+    !d.maybe && earlier(d).length && { act: 'same-pick', icon: 'same', label: 'This is a device I already have', group: 'end' },
+    d.trusted && { act: 'untrust', icon: 'approve', label: 'Remove the approval', group: 'end' },
+    { act: 'forget', icon: 'forget', label: 'Forget this device', danger: true, group: 'end' },
+  ].filter(Boolean);
+}
+const woken = (mac) => Date.now() - (state.woken[mac] || 0) < 60000;
+function deviceRowActions(d) {
+  const all = deviceActions(d), btn = (a) => a.act === 'wake' && woken(d.mac) ? '<span class="ok-text small">Wake signal sent ✓</span>'
+    : `<button type="button" class="ib ib-${a.icon}${a.on ? ' is-on' : ''}" data-act="${a.act}"${a.on === undefined ? '' : ` aria-pressed="${a.on}"`} title="${esc(a.tip || a.label)}" aria-label="${esc(a.label)}">${icon(a.icon)}</button>`;
+  return `<div class="row-actions">${d.trusted ? '' : '<button type="button" class="approve" data-act="trust" title="Mark as a known device you recognise">Approve</button>'}<span class="row-ib">${
+    all.filter((a) => a.row).map(btn).join('')}</span><button type="button" class="ib ib-more" data-act="menu" aria-haspopup="menu" aria-expanded="${state.devMenu === d.mac}" title="Everything you can do with this device" aria-label="Everything you can do with this device">${icon('more')}</button></div>`;
+}
+function deviceMenuHtml(d) {
+  const item = (a) => `<button type="button" role="${a.on === undefined ? 'menuitem' : 'menuitemcheckbox'}"${a.on === undefined ? '' : ` aria-checked="${a.on}"`} class="${a.danger ? 'danger-text' : ''}" data-act="${a.act}"${a.why ? ' disabled' : ''} title="${esc(a.tip || '')}">${icon(a.icon)}<span class="t"><span>${esc(a.label)}</span>${a.why ? `<span class="host">${esc(a.why)}</span>` : ''}</span>${a.on === undefined ? '' : `<span class="tick" aria-hidden="true">${a.on ? '✓' : ''}</span>`}</button>`;
+  const all = deviceActions(d), of = (g) => all.filter((a) => a.group === g).map(item).join('');
+  const mods = (state.devMods?.[d.mac]?.data || []).filter((m) => m.actions?.length);
+  return `<div class="dm-head"><b translate="no">${esc(deviceLabel(d))}</b><button type="button" class="link small" data-act="open">Show details</button></div>${of()}
+    ${mods.map((m) => `<div class="dm-group">${esc(m.name)}</div><div class="dev-mods dm-mod">${mpActs(m.module, m.actions)}</div>`).join('')}
+    <div class="dm-group">Choices</div>${of('Choices')}<hr>${of('end')}`;
+}
+function renderDeviceMenu() {
+  const box = $('#dev-menu'), d = state.devMenu && state.devices.get(state.devMenu);
+  if (!d) { closeDeviceMenu(); return; }
+  const html = deviceMenuHtml(d);
+  if (box.nmHtml === html || box.querySelector('select:focus')) return;
+  const at = [...box.querySelectorAll('button')].indexOf(document.activeElement);
+  box.innerHTML = html; box.nmHtml = html;
+  if (at >= 0) box.querySelectorAll('button')[at]?.focus({ preventScroll: true });
+}
+function openDeviceMenu(mac, from) {
+  if (state.devMenu === mac) { closeDeviceMenu(); return; }
+  state.devMenu = mac;
+  const box = $('#dev-menu'), r = from.getBoundingClientRect();
+  box.hidden = false;
+  box.nmHtml = null;
+  renderDeviceMenu();
+  loadDevMods(mac, true);  // the modules' own actions come a moment later
+  // Beside its button, on the side with the most room. A phone shows it along the bottom instead (style.css).
+  const up = r.bottom > innerHeight * 0.55;
+  Object.assign(box.style, { right: `${Math.max(8, document.documentElement.clientWidth - r.right)}px`, top: up ? 'auto' : `${r.bottom + 4}px`, bottom: up ? `${innerHeight - r.top + 4}px` : 'auto',
+    maxHeight: `${(up ? r.top : innerHeight - r.bottom) - 16}px` });
+  box.querySelector('[role^=menuitem]:not(:disabled)')?.focus({ preventScroll: true });
+  renderDevices();
+}
+function closeDeviceMenu(focus = false) {
+  const mac = state.devMenu;
+  if (!mac) return;
+  state.devMenu = null;
+  $('#dev-menu').hidden = true;
+  renderDevices();
+  if (focus) $(`#devices tr[data-mac="${mac}"] [data-act=menu]`)?.focus({ preventScroll: true });
+}
+$('#dev-menu').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-act]'), mac = state.devMenu;
+  if (!btn || !mac) return;
+  if (btn.getAttribute('role') !== 'menuitemcheckbox') closeDeviceMenu();  // a choice stays open, so the tick is seen
+  devAction(btn, mac);
+});
+document.addEventListener('pointerdown', (e) => { if (state.devMenu && !e.target.closest('#dev-menu, [data-act=menu], dialog')) closeDeviceMenu(); });
+addEventListener('scroll', (e) => { if (state.devMenu && !$('#dev-menu').contains(e.target) && innerWidth > 640) closeDeviceMenu(); }, { passive: true, capture: true });
+addEventListener('resize', () => closeDeviceMenu());
+document.addEventListener('keydown', (e) => {
+  if (!state.devMenu || document.querySelector('dialog[open]')) return;
+  if (e.key === 'Escape') { e.stopImmediatePropagation(); closeDeviceMenu(true); return; }
+  if (e.key === 'Tab') { closeDeviceMenu(true); return; }
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (!step || e.target.matches('select')) return;
+  e.preventDefault();
+  const all = [...$('#dev-menu').querySelectorAll('button:not(:disabled)')], i = all.indexOf(document.activeElement);
+  all[(i + step + all.length) % all.length]?.focus();
+});
 
 // If all devices share the first three parts (e.g. 192.168.0.), only the last part is shown. Otherwise the whole address.
 const shortIp = (ip) => {
@@ -1409,110 +1692,152 @@ const shortIp = (ip) => {
 
 function devNameHtml(d, c) {
   const st = state.status;
-  return `<span class="nm${d.name ? '' : ' placeholder'} ${c.on ? 'is-on' : 'is-off'}">${esc(c.label)}</span>${st?.router?.blocked?.includes(d.mac) ? ' <span class="badge bad">Internet paused</span>' : ''}${
+  return `<span class="online-dot ${c.on ? 'on' : ''}" title="${c.on ? 'Online now' : 'Offline'}"></span><span class="nm${d.name ? '' : ' placeholder'} ${c.on ? 'is-on' : 'is-off'}">${esc(c.label)}</span>${st?.router?.blocked?.includes(d.mac) ? ' <span class="badge bad">Internet paused</span>' : ''}${
     d.watch ? ' <span class="badge" title="You get a notification when it comes online or goes offline">🔔</span>' : ''}${checkBadges(d.mac)}${
     d.share && smartHome() ? ` <span class="badge" title="Shown in ${esc(smartHome())}">🏠</span>` : ''}${
-    c.risky.length ? ` <span class="badge bad" title="Risky open ports">${c.risky.map((p) => esc(c.pr.names[p])).join(', ')}</span>` : ''}${c.sub ? `<span class="host">${esc(c.sub)}</span>` : ''}${
+    c.risky.length ? ` <span class="badge bad" title="Risky open ports">${c.risky.map((p) => esc(c.pr.names[p])).join(', ')}</span>` : ''}${c.sub ? `<span class="host">${mpParts(c.sub)}</span>` : ''}${
     d.maybe && state.devices.get(d.maybe.mac) ? `<span class="host"><b class="warn-text">${esc(`Is this ${deviceLabel(state.devices.get(d.maybe.mac))}?`)}</b></span>` : ''}${
     d.suggest && !d.name ? `<span class="host"><span>It calls itself</span> <b>${esc(d.suggest)}</b> · <button type="button" class="link small" data-act="name-ok">Use as name</button></span>` : ''}`;
 }
-// On a phone each device is one tappable row: name, status and address. Everything else is in its panel.
-const phone = matchMedia('(max-width: 640px)');
-phone.addEventListener('change', () => renderDevices());
-const phoneRow = (d, c) => `<td class="name"><span class="online-dot ${c.on ? 'on' : ''}"></span>${devNameHtml(d, c)}
-    <span class="host">${c.on ? '<span>Online now</span>' : `<span>Last seen ${fmtAgo(d.last_seen)} ago</span>`}${d.trusted ? '' : ' · <b class="warn-text">Not approved</b>'}</span></td>
-  <td class="mono ip-cell">${esc(d.ip || '–')}</td><td class="chev" aria-hidden="true">›</td>`;
-
-// Columns in the device table. Which ones show, and in what order, is saved in the browser.
+// How a device is connected, in words.
+const BAND = { '2g': '2.4 GHz', '5g': '5 GHz', '6g': '6 GHz' };
+function connText(c) {
+  if (!c) return '';
+  const m = c.match(/^(host|guest|iot|mlo)_?(2g|5g|6g)?/);
+  if (m) return [BAND[m[2]] || 'Wi-Fi', m[1] === 'guest' ? 'guest network' : ''].filter(Boolean).join(' · ');
+  return { wired: 'Cable', wifi: 'Wi-Fi' }[c] || c;
+}
+const isAir = (c) => /^(host|guest|iot|mlo|wifi)/.test(c || '');
+const routerTargets = () => (state.status?.targets || []).filter((t) => t.kind === 'gateway' || t.kind === 'device');
+const routerName = (ip) => routerTargets().find((t) => t.host === ip)?.name || (devByIp(ip) ? deviceLabel(devByIp(ip)) : ip);
+// The routers and access points that have not told who uses their Wi-Fi (they need a module and its login).
+const silentRouters = () => routerTargets().filter((t) => !(state.status?.router?.ap_read || []).includes(t.host) && !(t.kind === 'gateway' && gatewayTells()));
+const gatewayTells = () => Object.values(state.status?.router?.traffic || {}).some((t) => t.conn);
+// Which access point a device uses: {name, ip, band, sure}. null when nothing is known about it.
+function apOf(d) {
+  const t = state.status?.router?.traffic?.[d.mac];
+  if (!t) return null;
+  const band = connText(t.ap_conn || (isAir(t.conn) ? t.conn : '')), signal = t.signal != null ? `${t.signal} dBm` : '';
+  if (t.ap_ip || t.ap) return { name: t.ap || routerName(t.ap_ip), ip: t.ap_ip, band, signal, sure: true };
+  if (isAir(t.conn)) { const gw = routerTargets().find((x) => x.kind === 'gateway'); return { name: gw?.name || 'Main router', ip: gw?.host, band, signal, sure: true }; }
+  if (!t.conn) return null;
+  // The main router sees it on a cable. That cable may lead to an access point nobody has asked.
+  const maybe = silentRouters().filter((x) => x.host !== d.ip && x.kind !== 'gateway');
+  if (!maybe.length || routerTargets().some((x) => x.host === d.ip)) return { name: 'Cable', cable: true, band: '', signal: '', sure: true };
+  return { name: maybe.length === 1 ? `Cable or ${maybe[0].name}` : 'Cable or another access point', cable: true, band: '', signal: '', sure: false };
+}
+const apHtml = (a) => (a ? `<span${a.sure ? '' : ' class="muted"'}>${esc(a.name)}</span>${a.band || a.signal ? `<span class="host">${[a.band, a.signal].filter(Boolean).join(' · ').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span>` : ''}` : '<span class="muted">–</span>');
+// The module that can ask a router of that make.
+function moduleFor(ip) {
+  const v = `${devByIp(ip)?.vendor || ''} ${routerName(ip)}`;
+  const m = state.status?.modules?.find((x) => { try { return x.recognizes && new RegExp(x.recognizes, 'i').test(v); } catch { return false; } });
+  return m ? `modules:=${m.id}` : 'modules:router';
+}
+// Columns in the device list. "v" is what the column is sorted by.
 const DEV_COLS = [
-  { id: 'name', label: 'Name', fixed: true, cell: (d, c) => `<td class="name">${devNameHtml(d, c)}</td>` },
-  { id: 'ip', label: 'IP', cell: (d, c) => `<td class="mono ${c.on ? 'is-on' : 'is-off'}" title="${esc(d.ip)}">${esc(shortIp(d.ip))}</td>` },
-  { id: 'vendor', label: 'Vendor', cell: (d) => `<td>${esc(d.vendor || '–')}</td>` },
-  { id: 'mac', label: 'MAC', cell: (d) => `<td class="mono">${esc(d.mac)}</td>` },
-  { id: 'traffic', label: 'Traffic', th: 'class="num" title="Current speed (down/up) and total traffic since connecting"', cell: (d, c) => `<td class="num">${trafficHtml(c.t)}</td>` },
-  { id: 'seen', label: 'Last seen', cell: (d, c) => `<td><span class="online-dot ${c.on ? 'on' : ''}"></span>${c.on ? 'Now' : `${fmtAgo(d.last_seen)} ago`}</td>` },
-  { id: 'sites', label: 'Top sites', th: 'title="Most looked-up sites in the last 24 h, from the DNS filter"', cell: (d) => {
+  { id: 'name', label: 'Name', fixed: true, v: (d, c) => c.label, cell: (d, c) => `<td class="name">${devNameHtml(d, c)}</td>` },
+  { id: 'ip', label: 'IP', v: (d) => (d.ip ? ipNum(d.ip) : null), cell: (d, c) => `<td class="mono ${c.on ? 'is-on' : 'is-off'}" title="${esc(d.ip)}">${esc(shortIp(d.ip))}</td>` },
+  { id: 'ap', label: 'Access point', tip: 'The router or access point whose Wi-Fi the device uses', v: (d) => { const a = apOf(d); return a ? `${a.cable ? '\uffff' : ''}${a.name} ${a.band}` : null; }, cell: (d) => `<td>${apHtml(apOf(d))}</td>` },
+  { id: 'vendor', label: 'Vendor', v: (d) => d.vendor || null, cell: (d) => `<td>${esc(d.vendor || '–')}</td>` },
+  { id: 'mac', label: 'MAC', v: (d) => d.mac, cell: (d) => `<td class="mono">${esc(d.mac)}</td>` },
+  { id: 'traffic', label: 'Traffic', first: -1, tip: 'Current speed (down/up) and total traffic since connecting',
+    v: (d, c) => { const t = c.t, s = (t?.down || 0) + (t?.up || 0); return t && (s || t.usage != null) ? (s >= 125 ? s * 1e6 : 0) + (t.usage || 0) / 1e9 : null; }, cell: (d, c) => `<td>${trafficHtml(c.t)}</td>` },
+  { id: 'seen', label: 'Last seen', first: -1, v: (d, c) => (c.on ? Infinity : d.last_seen), cell: (d, c) => `<td><span class="online-dot ${c.on ? 'on' : ''}"></span>${c.on ? 'Now' : `${fmtAgo(d.last_seen)} ago`}</td>` },
+  { id: 'sites', label: 'Top sites', first: -1, tip: 'Most looked-up sites in the last 24 h, from the DNS filter', v: (d) => state.dnsTop?.[d.ip]?.total ?? null, cell: (d) => {
     const x = state.dnsTop?.[d.ip];
     return `<td class="small sites-cell" title="${x ? `${x.sites} sites · ${x.total} lookups in 24 h` : ''}">${x ? `${esc(x.top.join(', '))}${x.blocked ? ` <span class="bad-text">· ${x.blocked} blocked</span>` : ''}` : '<span class="muted">–</span>'}</td>`;
   } },
-  { id: 'conn', label: 'Connection', off: true, cell: (d, c) => `<td>${esc([c.t?.conn, c.t?.signal != null ? `${c.t.signal} dBm` : null].filter(Boolean).join(' · ') || '–')}</td>` },
-  { id: 'hostname', label: 'Hostname', off: true, cell: (d) => `<td class="mono">${esc(d.hostname || '–')}</td>` },
-  { id: 'first', label: 'First seen', off: true, cell: (d) => `<td>${d.first_seen ? fmtTime(d.first_seen) : '–'}</td>` },
-  { id: 'ports', label: 'Open ports', off: true, cell: (d, c) => `<td class="small">${(c.pr?.open?.[d.mac] || []).map((p) => `<span class="badge${UNSAFE.includes(p) ? ' bad' : ''}">${p}</span>`).join(' ') || '–'}</td>` },
-  { id: 'actions', label: 'Actions', th: '', cell: (d) => `<td class="act-cell"><div class="row-actions">${
-    d.trusted ? '' : '<button type="button" class="approve" data-act="trust" title="Mark as a known device you recognise">Approve</button>'}${
-    state.status?.router?.blocked?.includes(d.mac) ? iconBtn('unblock', 'paused', 'Internet is paused for this device. Click to turn it back on.')
-      : state.status?.router?.can_block && !state.status?.protected?.[d.mac] ? iconBtn('block', 'pause', 'Pause internet for this device') : ''}<span class="chev" aria-hidden="true">›</span></div></td>` },
+  { id: 'conn', label: 'Connection', off: true, v: (d) => { const a = apOf(d); return a ? a.band || a.name : null; }, cell: (d) => { const a = apOf(d); return `<td>${a ? [a.band || a.name, a.signal].filter(Boolean).join(' · ').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ') : '–'}</td>`; } },
+  { id: 'hostname', label: 'Hostname', off: true, v: (d) => d.hostname || null, cell: (d) => `<td class="mono">${esc(d.hostname || '–')}</td>` },
+  { id: 'first', label: 'First seen', off: true, first: -1, v: (d) => d.first_seen || null, cell: (d) => `<td>${d.first_seen ? fmtTime(d.first_seen) : '–'}</td>` },
+  { id: 'ports', label: 'Open ports', off: true, first: -1, v: (d, c) => c.pr?.open?.[d.mac]?.length || null, cell: (d, c) => `<td class="small">${(c.pr?.open?.[d.mac] || []).map((p) => `<span class="badge${UNSAFE.includes(p) ? ' bad' : ''}">${p}</span>`).join(' ') || '–'}</td>` },
+  { id: 'actions', label: 'Actions', plain: true, cell: (d) => `<td class="act-cell">${deviceRowActions(d)}</td>` },
 ];
-function devCols() {
-  let saved = [];
-  try { saved = JSON.parse(localStorage.getItem('nm.devcols') || '[]'); } catch { /* no storage */ }
-  const byId = new Map(DEV_COLS.map((c) => [c.id, c]));
-  const cols = saved.filter((s) => byId.has(s.id)).map((s) => ({ ...byId.get(s.id), on: byId.get(s.id).fixed || s.on }));
-  // New columns (that did not exist when the choice was saved) land in their usual place, before Actions.
-  DEV_COLS.forEach((c, i) => { if (!cols.some((x) => x.id === c.id)) cols.splice(Math.min(i, cols.findIndex((x) => x.id === 'actions') + 1 || cols.length), 0, { ...c, on: !c.off }); });
-  return cols;
+// Columns from modules: device_columns() says which, device_cells() what is in them.
+function modColumns() {
+  const cols = (state.status?.modules || []).flatMap((m) => m.columns || []), sig = JSON.stringify(cols);
+  if (state.modColSig === sig) return;
+  state.modColSig = sig;
+  for (let i = DEV_COLS.length; i--;) if (DEV_COLS[i].mod) DEV_COLS.splice(i, 1);
+  const end = DEV_COLS.findIndex((c) => c.id === 'actions');
+  DEV_COLS.splice(end < 0 ? DEV_COLS.length : end, 0, ...cols.map((c) => {
+    const val = (d) => state.modCells?.[c.id]?.[d.mac], text = (v) => (v == null ? '' : typeof v === 'object' ? v.text ?? '' : v);
+    return { ...c, mod: true, off: !c.default, v: (d) => { const v = val(d); return v == null ? null : v.sort ?? sortVal(text(v)); },
+      cell: (d) => { const v = val(d); return `<td>${v == null || text(v) === '' ? '<span class="muted">–</span>' : `${v.state ? `<span class="mp-sdot ${esc(v.state)}"></span>` : ''}${mpParts(text(v))}`}</td>`; } };
+  }));
+  state.modCellsTs = 0;
+  if (!$('#tab-devices').hidden) { renderDevices(); loadModCells(); }
 }
-function saveDevCols(cols) {
-  try { localStorage.setItem('nm.devcols', JSON.stringify(cols.map((c) => ({ id: c.id, on: c.on })))); } catch { /* no storage */ }
+function loadModCells() {  // only while the list is on screen and a module's column is chosen
+  if (Date.now() - (state.modCellsTs || 0) < 30000 || $('#tab-devices').hidden || !listCols('devices').some((c) => c.mod && c.on)) return;
+  state.modCellsTs = Date.now();
+  api('/api/modules/cells').then((x) => { const was = JSON.stringify(state.modCells); state.modCells = x; if (JSON.stringify(x) !== was) renderDevices(); }).catch(() => {});
 }
-function renderDevColsPanel() {
-  const cols = devCols();
-  $('#dev-cols').innerHTML = `<div class="small muted">Choose which columns to show, and their order.</div><ul>${cols.map((c, i) => `<li data-col="${c.id}">
-      <label><input type="checkbox" ${c.on ? 'checked' : ''} ${c.fixed ? 'disabled' : ''}> ${esc(c.label)}</label>
-      <span><button class="ghost small" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button><button class="ghost small" data-move="1" ${i === cols.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button></span></li>`).join('')}</ul>
-    <button class="link small" data-reset>Reset to default</button>`;
-}
-$('#dev-cols-btn').addEventListener('click', (e) => {
-  const p = $('#dev-cols');
-  p.hidden = !p.hidden;
-  e.currentTarget.setAttribute('aria-expanded', String(!p.hidden));
-  if (!p.hidden) renderDevColsPanel();
-});
-$('#dev-cols').addEventListener('click', (e) => {
-  if (e.target.closest('[data-reset]')) {
-    try { localStorage.removeItem('nm.devcols'); } catch { /* no storage */ }
-  } else {
-    const li = e.target.closest('[data-col]'), mv = e.target.closest('[data-move]');
-    if (!li || !mv) return;
-    const cols = devCols(), i = cols.findIndex((c) => c.id === li.dataset.col), j = i + Number(mv.dataset.move);
-    [cols[i], cols[j]] = [cols[j], cols[i]];
-    saveDevCols(cols);
+listDefine('devices', DEV_COLS, () => renderDevices(), 'nm.devcols');
+
+// ---------- routers and access points (Network → Wi-Fi) ----------
+const ROUTER_COLS = [
+  { id: 'ip', label: 'IP address', cell: (r) => `<span class="mono">${esc(r.host)}</span>`, v: (r) => ipNum(r.host) },
+  { id: 'state', label: 'Status', cell: (r) => `<span class="pill ${r.state}">${STATE_LABEL[r.state]}</span>`, v: (r) => -rank(r.state) },
+  { id: 'ms', label: 'Response', cell: (r) => esc(fmtMs(r.median_ms)), v: (r) => r.median_ms },
+  { id: 'loss', label: 'Loss', first: -1, cell: (r) => `${r.loss_pct ?? 0} %`, v: (r) => r.loss_pct || 0 },
+  { id: 'g2', label: '2.4 GHz', first: -1, tip: 'Devices on its Wi-Fi now', cell: (r) => (r.tells ? String(r.n['2.4 GHz'] || 0) : ''), v: (r) => (r.tells ? r.n['2.4 GHz'] || 0 : null) },
+  { id: 'g5', label: '5 GHz', first: -1, tip: 'Devices on its Wi-Fi now', cell: (r) => (r.tells ? String((r.n['5 GHz'] || 0) + (r.n['6 GHz'] || 0)) : ''), v: (r) => (r.tells ? r.n['5 GHz'] || 0 : null) },
+  { id: 'tells', label: 'Devices on its Wi-Fi', cell: (r) => (r.tells ? `<b>${r.total}</b>` : `<button type="button" class="link small" data-go="${esc(moduleFor(r.host))}">Enter its login to see them</button>`), v: (r) => (r.tells ? r.total : null), first: -1 },
+];
+listDefine('routers', ROUTER_COLS, () => renderRouters());
+function renderRouters() {
+  if (!state.status || !subShown('network', 'wifi')) return;
+  const silent = new Set(silentRouters().map((t) => t.host)), on = {};
+  for (const d of state.devices?.values() || []) {
+    const a = apOf(d);
+    if (!a?.ip || a.cable || Date.now() / 1000 - d.last_seen > ONLINE_S) continue;
+    const n = on[a.ip] ||= { total: 0 }, band = a.band.split(' · ')[0];
+    n.total++; n[band] = (n[band] || 0) + 1;
   }
-  renderDevColsPanel();
-  renderDevices();
-});
-$('#dev-cols').addEventListener('change', (e) => {
-  const li = e.target.closest('[data-col]');
-  if (!li) return;
-  const cols = devCols();
-  cols.find((c) => c.id === li.dataset.col).on = e.target.checked;
-  saveDevCols(cols);
-  renderDevices();
-});
+  const rows = routerTargets().map((t) => ({ ...t, tells: !silent.has(t.host), n: on[t.host] || {}, total: on[t.host]?.total || 0 }));
+  redrawBox($('#routers'), listHtml('routers', { columns: ROUTER_COLS, rows, tools: '<button type="button" class="ghost" data-add="router">+ Add</button>', label: (r) => `<b translate="no">${esc(r.name)}</b>${r.kind === 'gateway' ? '<span class="host"><span>main router</span></span>' : ''}`,
+    cell: (r, c) => c.cell(r), val: (r, c) => (c ? ROUTER_COLS.find((x) => x.id === c).v(r) : r.name), attrs: (r) => `class="${esc(r.state)}" data-go="ip:${esc(r.host)}" tabindex="0"`, empty: 'No router found yet.' }));
+}
+// ---------- what is measured (Overview → Targets) ----------
+const TARGET_COLS = [
+  { id: 'host', label: 'Address', cell: (t) => esc(t.host), v: (t) => t.host },
+  { id: 'now', label: 'Now', cell: (t) => fmtMs(t.last_ms), v: (t) => t.last_ms },
+  { id: 'median', label: 'Median', cell: (t) => fmtMs(t.median_ms), v: (t) => t.median_ms },
+  { id: 'loss', label: 'Loss', first: -1, cell: (t) => `${t.loss_pct} %`, v: (t) => t.loss_pct },
+  { id: 'state', label: 'Status', cell: (t) => `<span class="pill ${t.state}">${STATE_LABEL[t.state]}</span>`, v: (t) => -rank(t.state) },
+];
+listDefine('targets', TARGET_COLS, () => renderTargets());
+function renderTargets() {
+  const rows = [...(state.status?.targets || []), ...(state.status?.dns?.targets || [])];
+  redrawBox($('#targets'), listHtml('targets', { columns: TARGET_COLS, rows, label: (t) => esc(t.name), cell: (t, c) => c.cell(t), val: (t, c) => (c ? TARGET_COLS.find((x) => x.id === c).v(t) : t.name) }));
+}
 
 function renderDevices() {
   renderSheet();
-  if (!$('#tab-watch').hidden) renderWatch();  // it shows device names
+  if (state.devMenu) renderDeviceMenu();
+  if (subShown('watch', 'watched')) renderWatch();  // it shows device names
   if ($('#tab-devices').hidden) return;
   const now = Date.now() / 1000;
   const q = $('#dev-search').value.trim().toLowerCase();
   const all = [...state.devices.values()];
   const list = all.filter((d) => {
     if (state.devFilter === 'new' && d.trusted) return false;
-    if (state.devFilter === 'online' && now - d.last_seen > ONLINE_S) return false;
+    if (state.devFilter === 'online' && !isOnline(d)) return false;
+    if (state.devFilter === 'offline' && isOnline(d)) return false;
     if (state.devFilter === 'noname' && d.name) return false;
     if (q && ![d.name, d.hostname, d.suggest, d.vendor, d.ip, d.mac].some((x) => (x || '').toLowerCase().includes(q))) return false;
     return true;
   }).sort((a, b) => a.trusted - b.trusted || ipNum(a.ip) - ipNum(b.ip));
 
   const untrusted = all.filter((d) => !d.trusted).length;
-  const online = all.filter((d) => now - d.last_seen < ONLINE_S).length;
+  const online = all.filter(isOnline).length;
+  const counts = { all: all.length, online, offline: all.length - online, new: untrusted, noname: all.filter((d) => !d.name).length };
+  $$('#dev-filter button').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.f === state.devFilter));
+    b.querySelector('.n').textContent = counts[b.dataset.f];
+  });
   $('#dev-count').textContent = `${all.length} devices · ${online} online`;
-  // the folded list's summary, one span per part so each part is translated on its own
-  $('#dev-sum').innerHTML = [`${all.length} devices · ${online} online`,
-    untrusted ? (untrusted === 1 ? '1 device is not approved' : `${untrusted} devices are not approved`) : 'all approved']
-    .map((x) => `<span>${esc(x)}</span>`).join(' · ');
   $('#dev-trust-all').hidden = !untrusted;
 
   const inv = state.status?.security?.inventory;
@@ -1524,19 +1849,22 @@ function renderDevices() {
   }
   $('#dev-banner').innerHTML = banner;
 
-  const small = phone.matches, cols = devCols().filter((c) => c.on);
-  $('#dev-head').innerHTML = small ? '' : cols.map((c) => `<th ${c.th ?? ''}>${c.id === 'actions' ? '' : esc(c.label)}</th>`).join('');
-  const pr = state.status?.ports;
-  const html = list.map((d) => {
-    const ctx = {
-      on: now - d.last_seen < ONLINE_S, label: deviceLabel(d), pr, t: state.status?.router?.traffic?.[d.mac],
-      sub: [d.name && d.hostname && d.hostname !== d.name ? d.hostname : null, d.randomized ? 'random MAC' : null].filter(Boolean).join(' · '),
-      risky: (pr?.open?.[d.mac] || []).filter((p) => UNSAFE.includes(p)),
-    };
-    return `<tr class="${d.trusted ? '' : 'untrusted'}" data-mac="${d.mac}" tabindex="0">${small ? phoneRow(d, ctx) : cols.map((c) => c.cell(d, ctx)).join('')}</tr>`;
-  }).join('') || `<tr><td colspan="${small ? 3 : cols.length}" class="muted">No devices</td></tr>`;
+  const cols = listCols('devices').filter((c) => c.on), pr = state.status?.ports, ctxs = new Map();
+  const head = cols.map((c) => listTh('devices', c)).join('');
+  if ($('#dev-head').nmHtml !== head) { const on = document.activeElement?.closest?.('#dev-head') ? document.activeElement.dataset.col : null; $('#dev-head').innerHTML = head; $('#dev-head').nmHtml = head; if (on) $(`#dev-head [data-col="${on}"]`)?.focus({ preventScroll: true }); }
+  for (const d of list) ctxs.set(d, {
+    on: now - d.last_seen < ONLINE_S, label: deviceLabel(d), pr, t: state.status?.router?.traffic?.[d.mac],
+    sub: [d.name && d.hostname && d.hostname !== d.name ? d.hostname : null, d.randomized ? 'random MAC' : null].filter(Boolean).join(' · '),
+    risky: (pr?.open?.[d.mac] || []).filter((p) => UNSAFE.includes(p)),
+  });
+  const html = listSorted('devices', list, (d, c) => DEV_COLS.find((x) => x.id === c).v?.(d, ctxs.get(d)) ?? null)
+    .map((d) => `<tr class="${d.trusted ? '' : 'untrusted'}${isOnline(d) ? '' : ' is-off'}" data-mac="${d.mac}" tabindex="0">${cols.map((c) => c.cell(d, ctxs.get(d))).join('')}</tr>`).join('')
+    || `<tr><td colspan="${cols.length}" class="muted">No devices</td></tr>`;
   const body = $('#devices');
   if (body.nmHtml !== html) { body.innerHTML = html; body.nmHtml = html; }
+  // Access points that have not told who uses them: say so, and how to fix it.
+  const silent = cols.some((c) => c.id === 'ap') ? silentRouters() : [];
+  redrawBox($('#dev-ap'), silent.length ? `<span>NetMaster cannot see who is connected to:</span> ${silent.map((t) => `<b translate="no">${esc(t.name)}</b>`).join(', ')}. <button type="button" class="link small" data-go="${silent.length === 1 ? moduleFor(silent[0].host) : 'network:wifi'}">Enter its login to see them</button>` : '');
   renderByHand();
 }
 // Addresses added by hand that do not belong to a device NetMaster has found.
@@ -1578,7 +1906,8 @@ $('#devices').addEventListener('click', (e) => {
   const tr = e.target.closest('tr[data-mac]');
   if (!tr || String(getSelection())) return;  // selecting text (an address to copy) is not a click
   const btn = e.target.closest('[data-act]');
-  if (btn) devAction(btn, tr.dataset.mac); else openDevice(tr.dataset.mac);
+  if (btn?.dataset.act === 'menu') openDeviceMenu(tr.dataset.mac, btn);
+  else if (btn) devAction(btn, tr.dataset.mac); else openDevice(tr.dataset.mac);
 });
 $('#sheet-body').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-act]');
@@ -1615,6 +1944,15 @@ async function investigateDevice(mac) {
 async function devAction(btn, mac) {
   const act = btn.dataset.act, dev = state.devices.get(mac);
   if (act === 'close') { closeDevice(); return; }
+  // Some actions continue in the details, also when they are started from the list.
+  if (act === 'open') { openDevice(mac); return; }
+  if (['rename', 'investigate', 'sites', 'checks'].includes(act) && state.openDev !== mac) openDevice(mac);
+  if (act === 'sites' || act === 'checks') {
+    if (act === 'sites') state.dnsOpen = true;
+    const show = () => $(`#sheet-body [data-part="${act === 'sites' ? 'dns' : 'checks'}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    renderSheet(); show(); setTimeout(show, 700);  // once more when the history has come and moved things
+    return;
+  }
   if (act === 'rename') {
     state.renaming = state.editing = mac;
     renderSheet(true);
@@ -1641,9 +1979,9 @@ async function devAction(btn, mac) {
   if (act === 'inv-close') { delete state.inv[mac]; renderSheet(); return; }
   if (act === 'investigate') { investigateDevice(mac); return; }
   if (act === 'router' || act === 'protect') {
-    const on = btn.checked;
+    const key = act === 'router' ? 'routers' : 'protect', on = btn.type === 'checkbox' ? btn.checked : lists()[key][dev.ip] === undefined;
     try {
-      await editList(act === 'router' ? 'routers' : 'protect', (m) => { if (on) m[dev.ip] = deviceLabel(dev); else delete m[dev.ip]; });
+      await editList(key, (m) => { if (on) m[dev.ip] = deviceLabel(dev); else delete m[dev.ip]; });
     } catch (err) { alert(err.message); btn.checked = !on; }
     renderDevices();
     return;
@@ -1711,7 +2049,14 @@ async function devAction(btn, mac) {
     return;
   }
   if (act === 'wake') {
-    try { await api(`/api/devices/${mac}/wake`, 'POST'); btn.lastElementChild.textContent = 'Wake signal sent ✓'; } catch (err) { alert(err.message); }
+    btn.disabled = true;
+    try {
+      await api(`/api/devices/${mac}/wake`, 'POST');
+      state.woken[mac] = Date.now();
+      setTimeout(renderDevices, 61000);
+    } catch (err) { alert(err.message); }
+    btn.disabled = false;
+    renderDevices();
     return;
   }
   if (act === 'untrust' && !confirm('Remove the approval? The device will be listed as not approved again.')) return;
@@ -1735,9 +2080,10 @@ async function devAction(btn, mac) {
   custom.hidden = sel.value !== 'other';
   if (e.type === 'change' && e.target === sel && !custom.hidden) custom.focus();
 }));
+state.devFilter = ['online', 'offline', 'new', 'noname'].find((f) => f === store.get('nm-devfilter')) || 'all';
 $$('#dev-filter button').forEach((b) => b.addEventListener('click', () => {
-  $$('#dev-filter button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
   state.devFilter = b.dataset.f;
+  store.set('nm-devfilter', state.devFilter);
   renderDevices();
 }));
 $('#dev-search').addEventListener('input', renderDevices);
@@ -1757,7 +2103,7 @@ const modLive = (id) => (state.status?.modules || []).find((m) => m.id === id &&
 const modValue = (m, key) => m?.settings?.find((s) => s.key === key)?.value;
 async function loadMods() {
   try { state.mods = await api('/api/modules'); } catch { return; }
-  if (!$('#tab-watch').hidden) renderWatch();
+  if (subShown('watch', 'watched')) renderWatch();
 }
 // The same short form the certificates module shows: "nas.local:5001", or only the name for port 443.
 function certLabel(s) {
@@ -1844,18 +2190,23 @@ function renderWatch(force = false) {
   const bad = all.filter((r) => r.state === 'down' || r.state === 'degraded').length;
   $('#watch-count').textContent = bad ? `${bad} with problems` : `all ${all.length} OK`;
   $('#watch-count').className = bad ? 'warn-text' : 'muted';
-  const parts = [];
-  for (const g of groups) {
-    parts.push([`h:${g.id}`, `<div class="w-head"><h3 class="sub-h">${g.title}</h3>${g.add ? `<button type="button" class="link small" data-add="${g.add}">+ Add</button>` : ''}</div>${g.note || ''}${g.rows.length ? '' : `<div class="muted small">${g.empty}</div>`}`]);
+  const box = $('#watch-list'), ids = groups.map((g) => g.id);
+  for (const el of [...box.children]) if (!ids.includes(el.dataset.part)) el.remove();
+  let prev = null;
+  for (const g of groups) {  // a box per group, side by side when there is room
+    let el = [...box.children].find((x) => x.dataset.part === g.id);
+    if (!el) { el = document.createElement('div'); el.className = 'panel'; el.dataset.part = g.id; if (prev) prev.after(el); else box.prepend(el); }
+    prev = el;
+    const parts = [['head', `<div class="panel-head"><h2>${g.title}</h2>${g.add ? `<button type="button" class="link small" data-add="${g.add}">+ Add</button>` : ''}</div>${g.note || ''}${g.rows.length ? '' : `<div class="muted small">${g.empty}</div>`}`]];
     for (const r of g.rows) {
       const open = state.wOpen === r.id;
       parts.push([r.id, `<div class="w-row ${esc(r.state || 'unknown')}" data-w="${esc(r.id)}">
         <button type="button" class="w-line" data-w-toggle aria-expanded="${open}"><span class="dot"></span><span class="w-name"><b translate="no">${esc(r.name)}</b><span class="muted small">${esc(r.sub)}</span></span><span class="w-val small">${r.value}</span><span class="chev">${open ? '⌄' : '›'}</span></button>
         ${open ? `<div class="w-body">${r.body}</div>` : ''}</div>`]);
     }
-    if (g.head) parts.push([`f:${g.id}`, `<div class="choices">${g.head}</div>`]);
+    if (g.head) parts.push(['foot', `<div class="choices">${g.head}</div>`]);
+    renderParts(el, parts, force);
   }
-  renderParts($('#watch-list'), parts, force);
 }
 async function editCerts(key, change) {
   await loadMods();
@@ -1944,7 +2295,7 @@ const ADD_KINDS = [
 ];
 function addWatch(kind) {
   const inp = (name, label, ph, attrs = '') => `<label class="cfg-row"><span>${label}</span><input type="text" name="${name}" placeholder="${ph}" autocomplete="off" ${attrs}></label>`;
-  const added = (id) => { state.wOpen = null; showTab('watch'); renderWatch(true); setTimeout(() => $(`#watch-list [data-w="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80); };
+  const added = (id) => { state.wOpen = null; showTab('watch', 'watched'); renderWatch(true); setTimeout(() => $(`#watch-list [data-w="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80); };
   const progress = (f) => (text) => { f.querySelector('[data-dlg-info]').textContent = text; };
   if (!kind) {
     const kinds = ADD_KINDS.filter(([k]) => k !== 'cloud' || !state.mods || modInfo('statusgator'));
@@ -1997,7 +2348,7 @@ function addWatch(kind) {
       if (!modInfo('statusgator')?.installed_version) await installModule('statusgator', progress(f));
       await api('/api/modules/statusgator', 'PUT', { settings: { token: f.elements.token.value }, enabled: true });
       await loadMods();
-      showTab('watch');
+      showTab('watch', 'watched');
     } });
 }
 $('#watch-add').addEventListener('click', () => addWatch());
@@ -2008,7 +2359,47 @@ document.addEventListener('click', (e) => {
   addWatch(b.dataset.add);
 });
 
-// ---------- settings ----------
+// ---------- settings: one page at a time (on a phone: the list, then the page) ----------
+const narrow = matchMedia('(max-width: 760px)');
+state.setPage = store.get('nm-set', null);
+function openSetting(id) {
+  state.setPage = id === 'push' ? 'notif' : id;
+  showTab('settings');
+  window.scrollTo({ top: 0 });
+}
+function showSetPage() {
+  let id = state.setPage;
+  const mod = id?.startsWith('mod:') ? id.slice(4) : null, m = mod && state.mods?.modules.find((x) => x.id === mod);
+  if (id && (mod ? state.mods && !m?.installed_version && !state.mods.jobs?.[mod]?.running : !$(`.set-page[data-set="${CSS.escape(id)}"]`))) id = state.setPage = mod ? 'modules' : null;
+  if (!id && !narrow.matches) id = 'updates';
+  const wrap = $('#set-wrap'), page = id?.startsWith('mod:') ? 'modules' : id;
+  wrap.classList.toggle('at-page', !!id);
+  $$('.set-page').forEach((p) => { p.hidden = p.dataset.set !== page; });
+  const home = $('#mod-home'), one = id?.startsWith('mod:') ? id.slice(4) : '';
+  if (one) home.dataset.one = one; else delete home.dataset.one;
+  home.closest('.set-page').classList.toggle('one-mod', !!one);
+  $$('#mod-panel > .mod').forEach((c) => c.classList.toggle('is-one', c.dataset.mod === one));
+  $$('#set-wrap [data-set-go]').forEach((b) => b.setAttribute('aria-current', b.dataset.setGo === id ? 'page' : 'false'));
+  store.set('nm-set', state.setPage);
+}
+narrow.addEventListener('change', () => { if (!$('#tab-settings').hidden) showSetPage(); });
+// The installed modules in the menu, each with a dot for how it is doing.
+function renderSetMods() {
+  const mods = (state.mods?.modules || []).filter((m) => m.installed_version);
+  const html = mods.length ? `<div class="set-h muted small">Your modules</div>${mods.map((m) => {
+    const live = (state.status?.modules || []).find((x) => x.id === m.id), on = live ? live.enabled : m.enabled;
+    return `<button type="button" data-set-go="mod:${esc(m.id)}"><span class="set-name"><i class="sdot ${!on ? '' : live?.last_error ? 'down' : live?.last_ok ? 'up' : ''}"></i><span>${esc(m.name)}</span>${on ? '' : '<span class="muted small">off</span>'}</span></button>`;
+  }).join('')}` : '';
+  const box = $('#set-mods');
+  if (box.nmHtml === html) return;
+  box.innerHTML = html; box.nmHtml = html;
+  showSetPage();
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-set-go]');
+  if (b) { state.setPage = b.dataset.setGo; if (state.setPage === 'modules') state.modQuery = ''; showSetPage(); window.scrollTo({ top: 0 }); }
+  if (e.target.closest('#set-back')) { state.setPage = null; showSetPage(); window.scrollTo({ top: 0 }); }
+});
 function row(k, v, act = '') {
   return `<div class="row"><span class="k">${k}</span><span class="v">${v}</span><span class="act">${act}</span></div>`;
 }
@@ -2055,6 +2446,8 @@ function renderSettings() {
   renderConfig();
   renderAccount();
   renderApiKeys();
+  renderSetMods();
+  showSetPage();
 }
 
 // ---------- modules ----------
@@ -2092,11 +2485,14 @@ function updateModStatus() {
     const html = modStatus(m);
     if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
   }
+  renderSetMods();
 }
+// What a module adds, in the user's words. Modules may use words of their own in "provides"; those are shown as they are.
+const PROVIDES = { router: 'Routers', wifi: 'Wi-Fi', wifi_scan: 'Wi-Fi', logs: 'Router logs', dns: 'DNS filter', smart_home: 'Smart home', zigbee: 'Zigbee', service: 'Services' };
 function modHtml(m) {
   const busy = state.mods?.jobs?.[m.id]?.running;
   const st = modStatus(m);
-  const tags = [...m.provides, ...(m.requires.length ? [`needs ${m.requires.join(', ')}`] : []), ...(m.needs_netmaster ? [`needs NetMaster ${m.needs_netmaster}`] : [])].map((t) => `<span class="tag">${esc(t)}</span>`).join('');
+  const tags = [...new Set(m.provides.map((p) => PROVIDES[p] || p)), ...(!m.installed_version && m.requires.length ? [`needs ${m.requires.join(', ')}`] : []), ...(m.needs_netmaster ? [`needs NetMaster ${m.needs_netmaster}`] : [])].map((t) => `<span class="tag">${esc(t)}</span>`).join('');
   const head = `<div class="mod-head"><b>${esc(m.name)}</b> <span class="muted small">${esc(m.installed_version || m.available_version || '')}${m.author ? ` · ${esc(m.author)}` : ''}</span>
     ${m.installed_version ? `<input type="checkbox" class="switch" title="On/off" data-mod-toggle="${esc(m.id)}" ${m.enabled ? 'checked' : ''}>` : ''}</div>`;
   const cardActs = (m.actions || []).filter((a) => !a.panel_only);
@@ -2104,11 +2500,12 @@ function modHtml(m) {
       ${a.options?.length ? `<select aria-label="${esc(a.label)}">${a.options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</select>` : ''}
       <button type="button" class="ghost small">${esc(a.label)}</button>${a.help ? `<div class="muted small">${esc(a.help)}</div>` : ''}<div class="small" data-act-msg></div></div>`).join('')}</div>` : '';
   const body = m.installed_version
-    ? `${acts}<details class="mod-cfg"${state.modOpen === m.id ? ' open' : ''}><summary class="small">Settings</summary><div class="mod-own" data-mod-own="${esc(m.id)}"></div><form data-mod-form="${esc(m.id)}">${m.settings.map((s) => modSettingInput(m, s)).join('')}
+    ? `${acts}<details class="mod-cfg"${state.modOpen === m.id || state.setPage === `mod:${m.id}` ? ' open' : ''}><summary class="small">Settings</summary><div class="mod-own" data-mod-own="${esc(m.id)}"></div><form data-mod-form="${esc(m.id)}">${m.settings.map((s) => modSettingInput(m, s)).join('')}
         <div class="cfg-actions"><button type="submit">Save</button>${m.update && !busy ? `<button type="button" class="ghost" data-mod-install="${esc(m.id)}">Update to ${esc(m.available_version)}</button>` : ''}
         <button type="button" class="ghost danger-text" data-mod-remove="${esc(m.id)}">Uninstall</button></div></form></details>`
     : busy || m.needs_netmaster ? '' : `<button class="ghost" data-mod-install="${esc(m.id)}">Install</button>`;
-  return `<div class="mod" data-mod="${esc(m.id)}">${head}<div class="muted small">${esc(m.description_i18n?.[window.i18n?.lang] || m.description)}</div><div class="tags">${tags}</div><div class="small" data-mod-st="${esc(m.id)}">${st}</div>${modJob(m)}${body}</div>`;
+  const page = m.installed_version ? `<button type="button" class="ghost small mod-page" data-set-go="mod:${esc(m.id)}">Settings</button>` : '';
+  return `<div class="mod" data-mod="${esc(m.id)}">${head}<div class="muted small">${esc(m.description_i18n?.[window.i18n?.lang] || m.description)}</div><div class="tags">${tags}</div><div class="small" data-mod-st="${esc(m.id)}">${st}</div>${modJob(m)}${page}${body}</div>`;
 }
 async function renderModules(refresh = false) {
   const el = $('#mod-panel');
@@ -2117,18 +2514,25 @@ async function renderModules(refresh = false) {
   const q = (state.modQuery || '').toLowerCase(), mods = state.mods.modules;
   const match = (m) => !q || `${m.name} ${m.description} ${m.description_i18n?.[window.i18n?.lang] || ''} ${m.provides.join(' ')}`.toLowerCase().includes(q);
   const inst = mods.filter((m) => m.installed_version), avail = mods.filter((m) => !m.installed_version && match(m));
-  el.innerHTML = `<h3 class="small muted">Installed</h3>${inst.length ? inst.map(modHtml).join('') : '<div class="muted small">No modules installed yet. Pick the ones for your routers and services below.</div>'}
-    <h3 class="small muted mod-market">Marketplace <input type="search" id="mod-search" placeholder="Search modules" value="${esc(state.modQuery || '')}"> <button class="ghost small" id="mod-refresh">Refresh</button></h3>
+  el.innerHTML = `<h3 class="sub-h mod-h">Installed</h3>${inst.length ? inst.map(modHtml).join('') : '<div class="muted small">No modules installed yet. Pick the ones for your routers and services below.</div>'}
+    <h3 class="sub-h mod-market"><span>Marketplace</span> <input type="search" id="mod-search" placeholder="Search modules" value="${esc(state.modQuery || '')}"> <button class="ghost small" id="mod-refresh">Refresh</button></h3>
     ${state.mods.source_error ? `<div class="small danger-text">${esc(state.mods.source_error)}</div>` : ''}
     ${avail.length ? avail.map(modHtml).join('') : `<div class="muted small">${q ? 'No module matches.' : 'Everything in the marketplace is installed.'}</div>`}
-    <div class="muted small">Modules add support for specific routers and services, and anyone can write one (see the modules folder on GitHub). Only install modules you trust: they run with the same rights as NetMaster. Source: <span class="mono">${esc(state.mods.source)}</span></div>`;
+    <div class="muted small mod-about">Modules add support for specific routers and services, and anyone can write one (see the modules folder on GitHub). Only install modules you trust: they run with the same rights as NetMaster. Source: <span class="mono">${esc(state.mods.source)}</span></div>`;
   for (const m of inst) mpSettings(m.id);
+  renderSetMods();
+  showSetPage();
   if (Object.values(state.mods.jobs || {}).some((j) => j.running)) setTimeout(pollJobs, 500);
 }
 async function pollJobs() {
   try { state.mods.jobs = await api('/api/modules/jobs'); } catch { return; }
   const running = Object.values(state.mods.jobs).some((j) => j.running);
-  if (!running) { renderModules(); return; }
+  if (!running) {
+    const id = state.modOpen, job = state.mods.jobs[id];
+    await renderModules();
+    if (id && job && !job.error && $('#mod-home').contains($('#mod-panel')) && !$('#tab-settings').hidden) { state.modOpen = null; openSetting(`mod:${id}`); }  // just installed: its settings
+    return;
+  }
   for (const m of state.mods.modules) {
     const card = document.querySelector(`#mod-panel [data-mod="${m.id}"]`);
     const j = state.mods.jobs[m.id];
@@ -2212,11 +2616,11 @@ async function renderConfig() {
   try { view = await api('/api/settings'); } catch (err) { $('#cfg-network').innerHTML = `<div class="danger-text small">${esc(err.message)}</div>`; return; }
   const fields = view.fields.filter((f) => !CFG_ELSEWHERE.includes(f.key));
   for (const [id, secs] of Object.entries(CFG_GROUPS)) {
-    $(`#cfg-${id}`).innerHTML = `<form class="cfg-form">${secs.map((sec) => `<details class="cfg-sec"><summary>${esc(sec === 'Thresholds' ? 'Limits and how often' : sec)}</summary>
+    $(`#cfg-${id}`).innerHTML = `<form class="cfg-form">${secs.map((sec) => `<section class="cfg-sec"><h3 class="sub-h">${esc(sec === 'Thresholds' ? 'Limits and how often' : sec)}</h3><div class="cfg-grid">
       ${fields.filter((f) => f.section === sec).map((f) => `<div class="cfg-row"><label for="cfg-${f.key}">${esc(f.label)}${f.restart ? ' <span class="muted small">(restart)</span>' : ''}</label>
-        ${cfgInput(f)}${f.help ? `<div class="muted small">${esc(f.help)}</div>` : ''}</div>`).join('')}</details>`).join('')}
+        ${cfgInput(f)}${f.help ? `<div class="muted small">${esc(f.help)}</div>` : ''}</div>`).join('')}</div></section>`).join('')}
       <div class="cfg-actions"><button type="submit">Save</button><span class="cfg-msg small"></span></div></form>${id === 'network' ? `<div class="muted small moved"><span>Looking for something else?</span>
-        <button type="button" class="link small" data-go="watch">Sites and services to watch</button> · <button type="button" class="link small" data-go="devices">Routers and protected devices</button> · <button type="button" class="link small" data-go="security">Allowed ports and DHCP servers</button></div>` : ''}`;
+        <button type="button" class="link small" data-go="watch:">Sites and services to watch</button> · <button type="button" class="link small" data-go="devices">Routers and protected devices</button> · <button type="button" class="link small" data-go="security">Allowed ports and DHCP servers</button></div>` : ''}`;
   }
 }
 document.addEventListener('click', (e) => {
@@ -2333,7 +2737,7 @@ async function renderNotifPrefs() {
     const ts = p.types.filter((t) => t.group === g);
     return fold(g, NOTIF_ICONS[g] || '🧩', g, ts.map((t) => `<span>${esc(t.label)}</span>`).join(' · '), notifState(ts), `<ul class="nt-list">${ts.map(typeRow).join('')}</ul>`);
   }).join('')}</div>
-    <div class="muted small nt-foot"><span>What is off is still logged under Events.</span> <span>To mute just one device or one message, tap 🔔 on an event.</span></div>`;
+    <div class="muted small nt-foot"><span>What is off is still logged under Monitoring → Events.</span> <span>To mute just one device or one message, tap 🔔 on an event.</span></div>`;
 }
 $('#notif-prefs').addEventListener('toggle', (e) => {  // remembers what is open when the list is drawn again
   const id = e.target.dataset?.nt;
@@ -2375,7 +2779,7 @@ function muteDialog(e) {
   dlg.className = 'mute-dlg';
   dlg.innerHTML = `<form method="dialog"><h3>Stop notifications</h3><div class="muted small">${esc(e.title)}</div>
     ${ch.map((c, i) => `<label class="wiz-opt"><input type="radio" name="lvl" value="${i}" ${i ? '' : 'checked'}><span>${levelBadge(ruleLevel(c.off ? { off: c.off } : c.rule))} <b>${esc(c.label)}</b><br><span class="muted small">${esc(c.sub)}</span></span></label>`).join('')}
-    <div class="muted small">It is still logged under Events. Turn it on again with 🔕 on the event or under Settings → Notifications.</div>
+    <div class="muted small">It is still logged under Monitoring → Events. Turn it on again with 🔕 on the event or under Settings → Notifications.</div>
     <div class="row"><button value="ok">Mute</button> <button value="cancel" class="ghost" formnovalidate>Cancel</button></div></form>`;
   document.body.append(dlg);
   dlg.addEventListener('close', async () => {
@@ -2507,6 +2911,7 @@ function renderSecurity() {
       : '<div class="muted small">NetMaster can check that your router is set up safely. It needs a module for your router. <button type="button" class="link small" data-go="modules:router">Install a router module</button></div>']);
   }
 
+  state.secFound = found;
   const off = !l2.available || !dhcp.enabled;
   renderParts($('#sec-sum'), [['s', `<div class="sec-sum ${found.length ? 'warn' : 'ok'}"><span class="sec-ic" aria-hidden="true">${found.length ? '!' : '✓'}</span><div><h2>${
     !found.length ? 'Everything looks good' : found.length === 1 ? '1 thing to look at' : `${found.length} things to look at`}</h2>${
@@ -2630,12 +3035,7 @@ $('#push-panel').addEventListener('click', async (e) => {
   b.disabled = false;
   if (!r.sent) alert(`Test notification failed${r.error ? `: ${r.error}` : ''}`);
 });
-function showPushPanel() {
-  showTab('settings');
-  const p = document.querySelector('.panel[data-fold="push"]');
-  if (p.classList.contains('folded')) p.querySelector('.fold').click();
-  p.scrollIntoView({ block: 'center' });
-}
+const showPushPanel = () => openSetting('notif');
 notifyBtn.addEventListener('click', () => {
   if (state.status?.push?.ha) showPushPanel();
   else enablePush().catch((e) => alert(`Could not enable notifications: ${e.message}`));
@@ -3048,8 +3448,10 @@ async function start() {
   chartTimer = setInterval(() => { if (!$('#tab-overview').hidden) loadChart(); }, 30000);
   setInterval(() => state.status && renderStatus(state.status), 15000);
   initPush();
-  if (location.hash === '#events') showTab('events');
+  eventsFromHash();
 }
+function eventsFromHash() { if (location.hash === '#events') showTab('watch', 'events'); }
+window.addEventListener('hashchange', eventsFromHash);
 if (!BASE && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('SW', e));
 start();
 
@@ -3094,33 +3496,61 @@ procFromHash();
 // Remember whether the domain list is expanded, so it does not collapse when the list is redrawn.
 document.addEventListener('toggle', (e) => { if (e.target.classList?.contains('dns-box')) state.dnsOpen = e.target.open; }, true);
 
-// ---------- folding settings panels (remembered on this device) ----------
-const FOLD_KEY = 'nm-open-panels';
-function openPanels() { try { return new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || '[]')); } catch { return new Set(); } }
-function setFold(panel, open, save = true) {
-  panel.classList.toggle('folded', !open);
-  panel.querySelector('.fold')?.setAttribute('aria-expanded', String(open));
-  if (!save) return;
-  const o = openPanels();
-  if (open) o.add(panel.dataset.fold); else o.delete(panel.dataset.fold);
-  try { localStorage.setItem(FOLD_KEY, JSON.stringify([...o])); } catch { /* storage blocked */ }
+// ---------- Panels from modules ----------
+// The pages are canvases: a module says where its boxes go with "place" ("network/wifi", "security", "cameras/garden").
+// A part or a page that does not exist is made, and goes away with its last box. The status only carries a number that
+// changes with the content; the panels are fetched when that number changes, so the live status stays small.
+const PAGE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>';
+function mpPlace(key, p) {  // [page, part, the part's or page's name]. "tab" is the older way to say it.
+  if (p.place) { const [page, part] = String(p.place).split('/'); return [/^[a-z][a-z0-9_-]*$/.test(page) ? page : 'overview', part || '', p.place_label || p.title || '']; }
+  if (p.tab === 'devices') return ['devices', key, (p.title || '').replace(/ devices$/i, '')];
+  return p.tab === 'tools' ? ['network', 'internet', ''] : [p.tab === 'settings' ? 'settings' : 'overview', '', ''];
 }
-{
-  const o = openPanels();
-  document.querySelectorAll('.panel[data-fold]').forEach((p) => setFold(p, o.has(p.dataset.fold), false));
+function mpBox(key, p) {  // the element a box belongs in
+  const [page, part, label] = mpPlace(key, p);
+  if (page === 'overview') return $('#ov-grid');
+  if (page === 'settings') return $(`.set-page[data-set="${CSS.escape(part)}"]`);
+  let tab = $(`#tab-${page}`);
+  if (!tab) {  // the module's own page
+    tab = document.createElement('section');
+    tab.id = `tab-${page}`; tab.className = 'tab'; tab.hidden = true; tab.dataset.own = '';
+    tab.innerHTML = '<div class="seg subtabs" role="tablist" hidden></div>';
+    $('#tab-settings').before(tab);
+    const b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', 'false'); b.dataset.tab = page;
+    b.innerHTML = `${PAGE_ICON}<span>${esc(label || page)}</span>`;
+    $('.tabs').append(b);
+  }
+  let home = tab;
+  if (tab.querySelector(':scope > .subtabs')) {
+    const id = part || 'main';
+    home = tab.querySelector(`:scope > .sub[data-sub="${CSS.escape(id)}"]`);
+    if (!home) {
+      home = document.createElement('div');
+      home.className = 'sub'; home.dataset.sub = id; home.dataset.optional = ''; home.hidden = true;
+      tab.append(home);
+    }
+    if ('optional' in home.dataset && (label || !home.dataset.label)) home.dataset.label = label || p.title || id;
+  }
+  let box = home.querySelector(':scope > .mod-panels');
+  if (!box) { box = document.createElement('div'); box.className = 'mod-panels'; home.append(box); }
+  return box;
 }
-document.addEventListener('click', (e) => {
-  const b = e.target.closest('.panel[data-fold] > .panel-head');
-  if (!b || e.target.closest('a, input, select') || (e.target.closest('button') && !e.target.closest('.fold'))) return;
-  const p = b.parentElement;
-  setFold(p, p.classList.contains('folded'));
-});
-
-// ---------- Panels from modules (Overview, Devices) ----------
-// A module with panel() gets one or more boxes: on the Overview, or under Devices ("tab": "devices").
-// The status only carries a number that changes with the content; the panels are fetched when that
-// number changes, so the live status stays small.
-const MP_BOX = { overview: '#ov-grid', devices: '#mod-panels-devices', tools: '#mod-panels-tools' };
+// Boxes with the same "list" in the same place become one, whichever modules they come from.
+function mpShared(box, p) {
+  const home = box.closest('.sub, .set-page, .tab') || box;
+  let el = home.querySelector(`[data-mp-list="${CSS.escape(p.list)}"]`);
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'panel'; el.dataset.mpList = p.list; el.dataset.made = '';
+    el.innerHTML = `<div class="panel-head"><h2>${esc(p.title || p.list)}</h2></div>`;
+    if (box.id === 'ov-grid') { el.classList.add('ov-item'); el.dataset.ov = `list:${p.list}`; el.dataset.size = 'mod'; el.dataset.label = p.title || p.list; }
+    box.append(el);
+  }
+  return el;
+}
+// On the module's own page under Settings, unless it names one of NetMaster's pages there ("settings/network").
+const mpOwnPage = (p) => { const [page, part] = mpPlace('', p); return page === 'settings' && !(part && $(`.set-page[data-set="${CSS.escape(part)}"]`)); };
 const modPanelRev = {};
 const mpActMsg = {};  // "module/action" → {html, cls, t}: a button's answer, kept a while when the panel is drawn again
 const mpOpen = {};    // "module/section" or "module/row key" → open, kept while the panel updates
@@ -3191,7 +3621,16 @@ function mpHelpers(mid) {
     // kept in this browser, per module
     load: (k, dflt = null) => { try { return JSON.parse(localStorage.getItem(`nm-mp:${mid}/${k}`)) ?? dflt; } catch { return dflt; } },
     save: (k, v) => { try { if (v == null) localStorage.removeItem(`nm-mp:${mid}/${k}`); else localStorage.setItem(`nm-mp:${mid}/${k}`, JSON.stringify(v)); } catch { /* storage blocked */ } },
-    redraw: () => refreshModPanel(mid),
+    redraw: () => mpRedraw(mid),
+    // a list with columns, like NetMaster's own: sorting, choice of columns and side-scrolling come with it.
+    // o: {id, columns: [{id, label, default: false (hidden from the start), first: -1}], rows: [{label, cells, sort: {col: number}}],
+    // name, label(row) -> html, cell(value, row, col) -> html, attrs(row), acts(row) -> html, tools: html, empty}
+    table: (o) => {
+      const id = `${mid}/${o.id}`;
+      listDefine(id, o.columns, () => mpRedraw(mid), `nm-mp:${mid}/cols/${o.id}`, `nm-mp:${mid}/sort/${o.id}`);
+      return listHtml(id, { ...o, label: o.label || ((r) => `<b title="${esc(r.label)}">${esc(r.label)}</b>`), cell: (r, c) => { const v = r.cells?.[c.id]; return v == null || v === '' ? '' : o.cell ? o.cell(v, r, c) : mpParts(v); },
+        val: (r, c) => (c ? r.sort?.[c] ?? sortVal(r.cells?.[c]) : r.label) });
+    },
     // events inside the module's own panels and its details sheet: nm.on('click', '[data-x]', (e, el) => …)
     on: (type, sel, fn) => {
       const k = `${mid}|${type}|${sel}`;
@@ -3277,7 +3716,7 @@ document.addEventListener('toggle', (e) => {
   if (d && e.target === d) mpOpen[d.dataset.mpOpen] = d.open;
 }, true);
 document.addEventListener('change', (e) => {
-  const box = e.target.closest?.('.mod-panel .mp-act, #mp-sheet .mp-act');
+  const box = e.target.closest?.('.mod-panel .mp-act, #mp-sheet .mp-act, .dev-mods .mp-act');
   if (box && e.target.tagName === 'SELECT') mpChoice[`${box.dataset.mpAct}/${box.dataset.actId}`] = e.target.value;
 });
 document.addEventListener('input', (e) => {
@@ -3287,7 +3726,7 @@ document.addEventListener('input', (e) => {
   mpApplyFilter(fb.closest('.mod-panel'));
 });
 document.addEventListener('click', async (e) => {
-  const b = e.target.closest('.mod-panel .mp-act button, #mp-sheet .mp-act button');
+  const b = e.target.closest('.mod-panel .mp-act button, #mp-sheet .mp-act button, .dev-mods .mp-act button');
   if (!b) return;
   const box = b.closest('.mp-act'), msg = box.querySelector('[data-act-msg]'), mid = box.dataset.mpAct;
   b.disabled = true;
@@ -3298,11 +3737,24 @@ document.addEventListener('click', async (e) => {
     msg.className = 'small ok-text'; msg.innerHTML = r.message.trim() ? `✓ <span>${esc(r.message)}</span>` : '';  // a blank answer: the panel itself shows it
     mpActMsg[`${mid}/${box.dataset.actId}/${box.dataset.actVal}`] = { html: msg.innerHTML, cls: msg.className, t: Date.now() };
     b.disabled = false;
+    const dev = b.closest('.dev-mods') && (b.closest('#dev-menu') ? state.devMenu : state.openDev);
+    if (dev) setTimeout(() => loadDevMods(dev, true), 300);
     refreshModPanel(mid);  // at once, so the panel shows what started (and its progress)
   } catch (err) { msg.className = 'small danger-text'; msg.textContent = err.message; b.disabled = false; }
 });
 function mpShowBoxes() {
-  for (const sel of [MP_BOX.devices, MP_BOX.tools]) { const b = $(sel); if (b) b.hidden = !b.querySelector('[data-mp]'); }
+  for (const l of $$('[data-mp-list][data-made]')) if (!l.querySelector('[data-mp]')) l.remove();
+  for (const b of $$('.mod-panels')) b.hidden = !b.querySelector('[data-mp]');
+  for (const s of $$('.tab > .sub[data-optional]')) if (!s.querySelector('[data-mp]')) s.remove();
+  for (const t of $$('.tab[data-own]')) {
+    if (t.querySelector('[data-mp]')) continue;
+    if (!t.hidden) showTab('overview');
+    $(`.tabs [data-tab="${CSS.escape(t.id.slice(4))}"]`)?.remove();
+    t.remove();
+  }
+  const want = state.wantTab;  // the page chosen last time was a module's own, and it is here now
+  if (want && $(`#tab-${CSS.escape(want)}`)) { state.wantTab = null; showTab(want); }
+  for (const t of $$('.tab')) if (t.querySelector(':scope > .subtabs')) renderSubs(t.id.slice(4));
 }
 
 // ---------- progress: a bar, the step going on and the time, for everything the user starts ----------
@@ -3357,21 +3809,13 @@ async function buttonProgress(b, steps, fn, result) {
   b.disabled = false;
 }
 
-// ---------- Network tools (Tools tab): the app's own tools in one place, with the result right there ----------
-function fillWakeDevices() {
-  const sel = $('#tool-wake-dev'), cur = sel.value;
-  const devs = [...(state.devices?.values() || [])].map((d) => [d.mac, devName(d.mac)]).sort((a, b) => a[1].localeCompare(b[1]));
-  sel.innerHTML = devs.map(([mac, n]) => `<option value="${esc(mac)}">${esc(n)}</option>`).join('');
-  if (cur) sel.value = cur;
-}
-const toolLink = (tab, label) => ` <button type="button" class="link small" data-goto-tab="${tab}">${label}</button>`;
+// ---------- Network tools (Network → Internet), with the result right there ----------
 const TOOL_STEPS = {
   speed: [['Measuring response time', 0.5], ['Measuring download', 1.5], ['Measuring upload', 1], ['Saving the result', 0.4]],
   scan: [['Asking the router for its devices', 1.5], ['Looking for devices on the network', 1.5], ['Reading the device list', 0.5]],
   ports: [['Trying the common ports on every device', 6], ['Comparing with the last scan', 0.5]],
   security: [['Checking that names lead to the right place (DNS)', 3], ['Looking for other DHCP servers', 3.5]],
   trace: [['Sending packets one step further at a time', 15], ['Looking up where each step is', 2]],
-  wake: [['Sending the wake-up packet', 0.3]],
 };
 const TOOLS = {
   async speed() {
@@ -3379,30 +3823,11 @@ const TOOLS = {
     loadSpeed?.();
     return r ? [`${r.down_mbps} Mbit/s down`, `${r.up_mbps} Mbit/s up`, `${r.ping_ms} ms ping`].map((t) => `<span>${t}</span>`).join(' · ') : 'No result';
   },
-  async scan() {
-    await api('/api/devices/scan', 'POST');
-    await loadDevices();
-    return `<span>Done</span> · <span>${state.devices.size} devices</span>` + toolLink('devices', 'Show devices');
-  },
-  async ports() {
-    const r = await api('/api/portscan', 'POST'), n = Object.values(r.open || {}).filter((p) => p.length).length;
-    return `<span>${n === 1 ? '1 device accepts connections' : `${n} devices accept connections`}</span>` + toolLink('security', 'Show in Security');
-  },
-  async security() {
-    await api('/api/security/check', 'POST');
-    return toolLink('security', 'Show in Security').trim();
-  },
   async trace() {
     const ip = $('#tool-trace-ip').value.trim();
     if (!ip) throw new Error('Write an IP address first');
     const hops = await api(`/api/trace/${encodeURIComponent(ip)}`, 'POST');
     return `<ol class="tool-hops">${hops.map((h) => `<li><span class="mono">${esc(h.ip)}</span>${h.ms != null ? ` · ${h.ms} ms` : ''}${h.geo ? ` · ${esc(geoText(h.geo))}` : ' · <span class="muted">private / unknown</span>'}</li>`).join('')}</ol>`;
-  },
-  async wake() {
-    const mac = $('#tool-wake-dev').value;
-    if (!mac) throw new Error('Choose a device');
-    await api(`/api/devices/${mac}/wake`, 'POST');
-    return `<span>Sent to ${esc(devName(mac))}. A computer takes a minute or so to start.</span>`;
   },
 };
 document.addEventListener('click', async (e) => {
@@ -3418,14 +3843,12 @@ document.addEventListener('click', async (e) => {
     b.disabled = false;
     return;
   }
-  const g = e.target.closest('#net-tools [data-goto-tab]');
-  if (g) { showTab(g.dataset.gotoTab); window.scrollTo({ top: 0 }); }
 });
 function mpPanelHtml(mid, name, p) {
   const k = `${mid}/${p.id || 'main'}`, f = mpFilter[k] || {};
   const rows = p.rows || [], main = rows.filter((r) => r.label !== 'Tip'), tips = rows.filter((r) => r.label === 'Tip');
-  return `<div class="panel-head"><h2>${esc(p.title || name)}</h2><span class="muted small">${String(p.subtitle || '').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span>
-      ${p.link ? `<button type="button" class="link small" data-goto-tab="${esc(p.link.tab)}" data-goto-panel="${esc(p.link.panel ? `${mid}/${p.link.panel}` : '')}">${esc(p.link.label)}</button>` : ''}</div>
+  return `${p.list && !p.subtitle && !p.link ? '' : `<div class="panel-head">${p.list ? '' : `<h2>${esc(p.title || name)}</h2>`}<span class="muted small">${String(p.subtitle || '').split(' · ').map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span>
+      ${p.link ? `<button type="button" class="link small" data-goto-tab="${esc(p.link.tab)}" data-goto-panel="${esc(p.link.panel ? `${mid}/${p.link.panel}` : '')}">${esc(p.link.label)}</button>` : ''}</div>`}
     ${p.svg ? `<div class="mp-img"><img alt="${esc(p.title || name)}" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.svg)}"></div>` : ''}
     ${p.countdown || p.actions?.length ? `<div class="mp-top">${mpCount(p.countdown)}${p.actions?.length ? mpActs(mid, p.actions) : ''}</div>` : ''}
     ${p.progress ? progHtml({ label: p.progress.label || '', step: p.progress.step || 1, of: p.progress.of || 1, started: (p.progress.started || Date.now() / 1000) * 1000, seconds: p.progress.seconds || 0 }) : ''}
@@ -3439,20 +3862,21 @@ function mpPanelHtml(mid, name, p) {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('.mod-panel [data-goto-tab]');
   if (!b) return;
-  if (b.dataset.gotoTab === 'settings') {  // the module's own card, with the right fold open
+  if (b.dataset.gotoTab === 'settings') {  // the module's own page, with the right fold open
     const mid = b.closest('.mod-panel').dataset.mp;
     if (b.dataset.gotoPanel) mpOpen[b.dataset.gotoPanel.replace('/', '/set:')] = true;
     go(`modules:=${mid}`);
     return;
   }
-  showTab(b.dataset.gotoTab);
   const to = b.dataset.gotoPanel && $(`.mod-panel[data-mp-key="${CSS.escape(b.dataset.gotoPanel)}"]`);
   // a list that starts folded opens when you are sent to it
   to?.querySelectorAll('details.mp-sec[data-mp-open$="/all"]').forEach((d) => { d.open = true; mpOpen[d.dataset.mpOpen] = true; });
-  // again after a moment: the tab's own lists (such as the device table) may still be growing
-  if (to) for (const ms of [80, 700]) setTimeout(() => to.scrollIntoView({ block: 'start' }), ms); else window.scrollTo({ top: 0 });
+  const sub = to?.closest('.sub')?.dataset.sub;
+  if (to) showTab(to.closest('.tab').id.slice(4), sub); else showTab(b.dataset.gotoTab);
+  // again after a moment: lists above it may still be growing
+  if (to?.previousElementSibling || to?.parentElement.previousElementSibling) for (const ms of [80, 500]) setTimeout(() => to.scrollIntoView({ block: 'start' }), ms); else window.scrollTo({ top: 0 });
 });
-// Panels with "tab": "settings" are the module's own choices. They are drawn in its card under Settings → Modules, each as a
+// Panels with "tab": "settings" are the module's own choices. They are drawn on its page under Settings, each as a
 // fold. That list is redrawn now and then, so the latest content is kept here.
 const mpOwn = {};  // module id → [panel, …]
 function mpSettings(mid) {
@@ -3483,28 +3907,35 @@ function renderModPanels(mods) {
     if (modPanelRev[m.id] === m.panel) continue;
     modPanelRev[m.id] = m.panel;
     Promise.all([api(`/api/modules/${encodeURIComponent(m.id)}/panel`), mpLoadView(m)]).then(([data]) => {
-      const keep = new Set();
-      mpOwn[m.id] = (data.panels || []).filter((p) => p.tab === 'settings');
-      mpSettings(m.id);
-      for (const p of data.panels || []) {
-        if (p.tab === 'settings') { keep.add(`${m.id}/${p.id}`); continue; }
-        const key = `${m.id}/${p.id || 'main'}`, box = $(MP_BOX[p.tab] || MP_BOX.overview);
-        keep.add(key);
-        let el = $(`.mod-panel[data-mp-key="${CSS.escape(key)}"]`);
-        if (el && el.parentElement !== box) { el.remove(); el = null; }
-        if (!el) { el = document.createElement('div'); el.className = 'panel mod-panel'; el.dataset.mp = m.id; el.dataset.mpKey = key;
-          if (box.id === 'ov-grid') { el.classList.add('ov-item'); el.dataset.ov = `mp:${key}`; el.dataset.size = 'mod'; }
-          box.append(el); }
-        el.dataset.label = p.title || m.name;
-        el.innerHTML = mpPanelHtml(m.id, m.name, p);
-        mpApplyFilter(el);
-      }
-      mpRenderSheet();  // an open details sheet follows the new data
-      for (const el of $$(`.mod-panel[data-mp="${CSS.escape(m.id)}"]`)) if (!keep.has(el.dataset.mpKey)) el.remove();
-      mpShowBoxes();
-      mpTick();
-    }).catch(() => { delete modPanelRev[m.id]; });
+      mpData[m.id] = [m, data];
+      mpDraw(m, data);
+    }).catch((err) => { console.warn(err); delete modPanelRev[m.id]; });
   }
+}
+const mpData = {};  // module id → [module, its latest panels]: sorting and choosing columns needs no new fetch
+const mpRedraw = (mid) => { if (mpData[mid]) mpDraw(...mpData[mid]); };
+function mpDraw(m, data) {
+  const keep = new Set();
+  mpOwn[m.id] = (data.panels || []).filter(mpOwnPage);
+  mpSettings(m.id);
+  for (const p of data.panels || []) {
+    const key = `${m.id}/${p.id || 'main'}`;
+    keep.add(key);
+    if (mpOwnPage(p)) continue;
+    const home = mpBox(key, p), box = p.list ? mpShared(home, p) : home;
+    let el = $(`.mod-panel[data-mp-key="${CSS.escape(key)}"]`);
+    if (el && el.parentElement !== box) { el.remove(); el = null; }
+    if (!el) { el = document.createElement('div'); el.className = p.list ? 'mod-panel mp-share' : `panel mod-panel${p.wide ? ' mp-wide' : ''}`; el.dataset.mp = m.id; el.dataset.mpKey = key;
+      if (box.id === 'ov-grid') { el.classList.add('ov-item'); el.dataset.ov = `mp:${key}`; el.dataset.size = 'mod'; }
+      box.append(el); }
+    el.dataset.label = p.title || m.name;
+    redrawBox(el, mpPanelHtml(m.id, m.name, p));
+    mpApplyFilter(el);
+  }
+  mpRenderSheet();  // an open details sheet follows the new data
+  for (const el of $$(`.mod-panel[data-mp="${CSS.escape(m.id)}"]`)) if (!keep.has(el.dataset.mpKey)) el.remove();
+  mpShowBoxes();
+  mpTick();
 }
 
 // ---------- Updates (Settings → Updates): NetMaster itself and the modules ----------
@@ -3515,7 +3946,7 @@ function renderUpdate(u) {
   if (!u) return;
   state.update = u;
   const mods = u.modules || [], n = (u.available ? 1 : 0) + mods.length;
-  const chip = $('#update-chip'), tab = $('.tabs button[data-tab="settings"]');
+  const chip = $('#update-chip'), tab = $('[data-tab="settings"]');
   chip.hidden = !n;
   chip.textContent = n === 1 ? '1 update' : `${n} updates`;
   tab?.classList.toggle('has-update', !!n);
@@ -3565,23 +3996,9 @@ function renderUpdate(u) {
   if (modsWereUpdating && !updatingNow) renderModules();
   modsWereUpdating = updatingNow;
 
-  // A small box at the top of the overview while something can be updated.
-  const ov = $('#ov-update');
-  const what = [u.available ? `NetMaster ${esc(u.latest)}` : '', mods.length ? (mods.length === 1 ? '1 module' : `${mods.length} modules`) : ''].filter(Boolean).join(' · ');
-  const ovHtml = u.updating
-    ? `<span><b>Updating to ${esc(u.updating)}…</b></span><span class="muted small">This page reloads by itself.</span>`
-    : what ? `<span><b>Updates available:</b> ${what}</span><button type="button" class="small" data-goto-update>Show</button>` : '';
-  ov.hidden = !ovHtml;
-  if (ov.dataset.html !== ovHtml) { ov.innerHTML = ovHtml; ov.dataset.html = ovHtml; }
+  renderOvState();
 }
-// Settings → Updates, opened and scrolled to (from the overview box or a notification).
-function gotoUpdate() {
-  showTab('settings');
-  const p = $('.panel[data-fold="updates"]');
-  if (p) setFold(p, true);
-  setTimeout(() => p?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
-}
-$('#ov-update').addEventListener('click', (e) => { if (e.target.closest('[data-goto-update]')) gotoUpdate(); });
+const gotoUpdate = () => openSetting('updates');
 function updateFromHash() {
   if (location.hash !== '#update') return;
   history.replaceState(null, '', location.pathname);

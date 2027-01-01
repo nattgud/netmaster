@@ -27,12 +27,12 @@
     {
       "id": "bt_watch",
       "name": "Bluetooth watch (ESPresense)",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "author": "NetMaster",
       "description": "Alerts when an unknown Bluetooth device, such as a phone, a watch or headphones, comes close to your home and stays. Uses the ESPresense receivers you already have in Home Assistant. A phone with Bluetooth off, or one that does not send anything, is never seen, so use it as an extra clue and not as a burglar alarm. Also lists every Bluetooth device under Devices, and has a guide that calibrates the receivers.",
       "provides": [],
       "requires": [],
-      "netmaster": "0.2.29",
+      "netmaster": "0.3.0",
       "description_i18n": {
         "sv": "Larmar när en okänd Bluetooth-enhet, till exempel en mobil, klocka eller hörlurar, kommer nära ditt hem och stannar kvar. Använder ESPresense-mottagarna du redan har i Home Assistant. En mobil med Bluetooth avstängt, eller som inte sänder något, syns aldrig, så se det som en extra ledtråd och inte som ett inbrottslarm. Listar också alla Bluetooth-enheter under Enheter och har en guide som kalibrerar mottagarna.",
         "zh": "当未知蓝牙设备（如手机、手表或耳机）靠近你家并停留时提醒你。使用你在 Home Assistant 中已有的 ESPresense 接收器。关闭蓝牙或不发送信号的手机永远不会被发现，因此请把它当作额外线索，而不是防盗报警器。还会在“设备”下列出所有蓝牙设备，并提供校准接收器的向导。",
@@ -42,11 +42,11 @@
         "fr": "Alerte quand un appareil Bluetooth inconnu, comme un téléphone, une montre ou un casque, s'approche de chez vous et y reste. Utilise les récepteurs ESPresense que vous avez déjà dans Home Assistant. Un téléphone dont le Bluetooth est coupé, ou qui n'émet rien, n'est jamais vu : c'est un indice de plus, pas une alarme antivol. Liste aussi tous les appareils Bluetooth sous Appareils et comprend un guide pour étalonner les récepteurs."
       },
       "sha256": {
-        "module.json": "1a5b8b515dd6f9d46e440280a18ac317aef21b553b6ce1ec87661e4a1f571b51",
-        "module.py": "eccacd264a9efff69c04bef32b1319ee060f8026f4345a70f2df9824a3444fdf",
+        "module.json": "ea5d30ff656362ec612d0941ca9ccd7da42fb22db98398ddb57a2664c4036a99",
+        "module.py": "30ac4f7b0dd9246c5894dd334de6a9263f9c19b3f235df8e719e4904a29aff70",
         "strings.tsv": "b9d2ce2073d80d492cbed40e8fecf4edcb9ecb8ba63b259608bface2dda1a433",
-        "web.js": "8b140e51e68ec59505b0c23f5bc495507d4edef1fd2849e75881c5c30447d8cd",
-        "web.css": "72540df5cd0354300ba06844d5bda949972483e16586f5b29d5194cd292bbe8c"
+        "web.js": "c603023031b4541bbcbcfc4a6815680bb5bfe3f4fc553f901c19f62b8079c30e",
+        "web.css": "ad1107fa60804fd50e38d40a04602b5ac6384cf765979660670cb8f403e4b343"
       }
     },
     {
@@ -76,11 +76,15 @@
     {
       "id": "channels",
       "name": "Wi-Fi and Zigbee",
-      "version": "1.11.0",
+      "version": "1.12.0",
       "author": "NetMaster",
       "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. With ZHA in Home Assistant: add Zigbee devices step by step and see what ZHA does with them, check that they really work, remove devices, see every device's signal, battery and last contact, and ZHA's warnings in plain words. Watches the Zigbee stick: whether it answers, what changed, which devices did not follow a stick or channel change, and its own error counters. Tells when a sensor's values stand still although it still sends. Never changes a channel.",
-      "provides": [],
+      "provides": [
+        "zigbee",
+        "wifi_scan"
+      ],
       "requires": [],
+      "netmaster": "0.3.0",
       "description_i18n": {
         "sv": "Visar vilka Wi-Fi-nät runt dig som delar kanaler med dina, och var Wi-Fi, Zigbee (ZHA) och Bluetooth överlappar. Med ZHA i Home Assistant: lägg till Zigbee-enheter steg för steg och se vad ZHA gör med dem, kontrollera att de verkligen fungerar, ta bort enheter, se varje enhets signal, batteri och senaste kontakt, och ZHA:s varningar i klartext. Bevakar Zigbee-stickan: om den svarar, vad som ändrats, vilka enheter som inte följde med vid ett byte av sticka eller kanal, och dess egna felräknare. Säger till när en sensors värden står still fast den fortfarande sänder. Byter aldrig kanal.",
         "zh": "显示周围哪些 Wi-Fi 网络与您的网络共用信道，以及 Wi-Fi、Zigbee（ZHA）和蓝牙在哪里重叠。配合 Home Assistant 中的 ZHA：逐步添加 Zigbee 设备并查看 ZHA 的操作，检查它们是否真正正常，移除设备，查看每个设备的信号、电量和最后联系时间，以及用通俗文字说明的 ZHA 警告。监视 Zigbee 适配器：是否响应、有何变化、更换适配器或信道后哪些设备没有跟上，以及它自己的错误计数器。当传感器仍在发送但数值停住时会提醒。绝不更改信道。",
@@ -90,13 +94,13 @@
         "fr": "Montre quels réseaux Wi-Fi autour de vous partagent des canaux avec les vôtres, et où Wi-Fi, Zigbee (ZHA) et Bluetooth se chevauchent. Avec ZHA dans Home Assistant : ajoutez des appareils Zigbee pas à pas et voyez ce que ZHA en fait, vérifiez qu'ils fonctionnent vraiment, retirez des appareils, voyez le signal, la pile et le dernier contact de chacun, et les avertissements de ZHA en mots simples. Surveille la clé Zigbee : si elle répond, ce qui a changé, quels appareils n'ont pas suivi un changement de clé ou de canal, et ses propres compteurs d'erreurs. Prévient quand les valeurs d'un capteur restent figées alors qu'il émet encore. Ne change jamais de canal."
       },
       "sha256": {
-        "module.json": "bdc4bed90014b3212355d54c79ae753d2751f6baa914c46f0a27dc778883ac79",
-        "module.py": "f70eab7df1a8c45737e87c4b27ee52253c8ec3f6310767253bd8e376fb8cafd7",
+        "module.json": "822334999d76cdb4d044687766bd69e2811234efc724f69c657d1a3e3dd1962e",
+        "module.py": "a149cf0e30ac3155e754bcce5360c3b7f650ce89e8d31c188a51da6ab153ea8a",
         "zhalink.py": "bf5605ffad3bf478c2e20371d2f9974ed2af1bcdf54dd19cb36733b5f4b2ab7e",
         "zbwatch.py": "8446022ce4db2742ba1a016dc34306021d21acb532b0f1a9ddb429196deb8cd7",
-        "strings.tsv": "0b802f584223dcbb515ff294af500da2bdcf09e65470a12d0a121c4560af6808",
-        "web.js": "7054d3b3dd5895801964c9dba52ed0ae178d22403299c1592b3aa4d3c17d30d0",
-        "web.css": "825713070e782537ca907a9bb8335e165d3af93b7b380fec95b2ff22a98ce892"
+        "strings.tsv": "7c25194dc9995833d933fa4c2862d6d40b81585ccbf195488b147dd9c62fd282",
+        "web.js": "354bf38933ebcc7415dd24851215d06633cb5da59c9a3485e7afca7633819a80",
+        "web.css": "5124179fcfc0f8bc1bd075f45337937a0469a3e3cd37672a32bdc6479d6811d1"
       }
     },
     {
@@ -183,16 +187,18 @@
     {
       "id": "netgear_log",
       "name": "NETGEAR router log",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "NetMaster",
-      "description": "Reads the log from a NETGEAR router or access point that cannot send syslog (tested with R6850). Alerts when it restarts. NETGEAR only lets one admin in at a time, so it never logs out someone who is already logged in.",
+      "description": "Reads the log from a NETGEAR router or access point that cannot send syslog (tested with R6850). Alerts when it restarts. NETGEAR only lets one admin in at a time, so it never logs out someone who is already logged in. Also tells which devices use its Wi-Fi.",
       "provides": [
         "logs"
       ],
+      "recognizes": "netgear|nighthawk|orbi",
       "requires": [],
+      "netmaster": "0.3.0",
       "sha256": {
-        "module.json": "b1323f2fdfb3622363cd08249c91548a0bd4c9b33d59d93b7393e5260dfab909",
-        "module.py": "fa551e9209423f60026dfad438df51d7d18b6b3af4551e53f5c6ddcba009ab64"
+        "module.json": "90f24a88067fe7370645003cc8279babcdf54b7f0c9944e57a13cff68033a8f1",
+        "module.py": "d870db4df76614ab2e073ab2f6b384d365719a740971b1a5cb5575fe1bf13057"
       }
     },
     {
@@ -293,17 +299,19 @@
     {
       "id": "tplink_router",
       "name": "TP-Link router",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "author": "NetMaster",
       "description": "Reads the system log, connected clients and live traffic from a TP-Link router (Archer and Deco models supported by tplinkrouterc6u). Adds a security check of the router's settings and lets you pause a device's internet, turn the Wi-Fi off for a while and restart the router. With the module Wi-Fi health it can also choose better Wi-Fi channels. Never logs you out: if you are logged in to the router's web page, it waits.",
       "provides": [
         "router",
-        "logs"
+        "logs",
+        "wifi"
       ],
+      "recognizes": "tp-?link|archer|deco",
       "requires": [
         "tplinkrouterc6u>=5.0"
       ],
-      "netmaster": "0.2.29",
+      "netmaster": "0.3.0",
       "description_i18n": {
         "sv": "Läser systemloggen, anslutna enheter och trafik i realtid från en TP-Link-router (Archer- och Deco-modeller som stöds av tplinkrouterc6u). Kontrollerar routerns säkerhetsinställningar och låter dig pausa internet för en enhet, stänga av wifi en stund och starta om routern. Loggar aldrig ut dig: är du inloggad på routerns webbsida så väntar den. Med modulen Wi-Fi health kan den också välja bättre wifikanaler.",
         "zh": "读取 TP-Link 路由器（tplinkrouterc6u 支持的 Archer 和 Deco 型号）的系统日志、已连接设备和实时流量。检查路由器的安全设置，并可暂停设备上网、暂时关闭 Wi-Fi 和重启路由器。绝不会让你退出登录：如果你已登录路由器网页，它会等待。 配合 Wi-Fi health 模块还可选择更好的 Wi-Fi 信道。",
@@ -313,21 +321,23 @@
         "fr": "Lit le journal système, les appareils connectés et le trafic en direct d'un routeur TP-Link (modèles Archer et Deco pris en charge par tplinkrouterc6u). Vérifie la sécurité de ses réglages et permet de suspendre Internet pour un appareil, de couper le Wi-Fi un moment et de redémarrer le routeur. Ne vous déconnecte jamais : si vous êtes connecté à la page du routeur, il attend. Avec le module Wi-Fi health, il peut aussi choisir de meilleurs canaux."
       },
       "sha256": {
-        "module.json": "c6490f86a12234c45a54375d3a030a2b9ef5c05f2324984aaa31614a9a07d0d8",
-        "module.py": "71f7bd31c8744c3893a52f07a2695230c5c4f53ccf02766722e1e078a105e715",
-        "strings.tsv": "e2ae5132e63d2776b7c5b29e166580c5eac07bd130c39c0933de53ad86133ef2"
+        "module.json": "f32d5da79e7d17f1b123d293a01aa428d8faad96dc60c45d44a2331b4b0bb1b1",
+        "module.py": "0fcf23f1332aabec1fe0ef1c9d1f96955321a8ccdf135dc7226f2000412e99f7",
+        "strings.tsv": "4690e44a5a24118e1ebd0596b5873702bdb5403ff0ef1f6fe281a6c0a2ae0e48"
       }
     },
     {
       "id": "unifi",
       "name": "UniFi",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "NetMaster",
       "description": "Reads your UniFi access points and Wi-Fi from the UniFi controller: a UniFi OS console (Cloud Key, Dream Machine, Cloud Gateway, Express) or your own UniFi Network application. Shows every access point with its clients, channels, how busy each channel is and its firmware, and every Wi-Fi device with its access point, band, signal and experience. Finds problems such as a busy channel, overlapping channels, weak devices and access points that stop responding. Blink an access point's light to find it, restart it, reconnect or block a device. Adds signal and access point to NetMaster's device list.",
       "provides": [
         "router"
       ],
+      "recognizes": "ubiquiti|unifi",
       "requires": [],
+      "netmaster": "0.3.0",
       "description_i18n": {
         "sv": "Läser dina UniFi-accesspunkter och ditt Wi-Fi från UniFi-kontrollern: en UniFi OS-konsol (Cloud Key, Dream Machine, Cloud Gateway, Express) eller din egen UniFi Network-app. Visar varje accesspunkt med dess enheter, kanaler, hur upptagen varje kanal är och dess firmware, och varje Wi-Fi-enhet med dess accesspunkt, band, signal och upplevelse. Hittar problem som en upptagen kanal, kanaler som överlappar, svaga enheter och accesspunkter som slutar svara. Blinka en accesspunkts lampa för att hitta den, starta om den, anslut om eller blockera en enhet. Lägger till signal och accesspunkt i NetMasters enhetslista.",
         "zh": "从 UniFi 控制器读取你的 UniFi 接入点和 Wi-Fi：UniFi OS 控制台（Cloud Key、Dream Machine、Cloud Gateway、Express）或你自己的 UniFi Network 应用。显示每个接入点及其设备、信道、每个信道的繁忙程度和固件，以及每台 Wi-Fi 设备所连的接入点、频段、信号和体验。发现信道繁忙、信道重叠、信号弱的设备和停止响应的接入点等问题。让接入点的指示灯闪烁以找到它、重启它、让设备重新连接或屏蔽设备。在 NetMaster 的设备列表中加入信号和接入点。",
@@ -337,11 +347,11 @@
         "fr": "Lit vos points d'accès UniFi et votre Wi-Fi depuis le contrôleur UniFi : une console UniFi OS (Cloud Key, Dream Machine, Cloud Gateway, Express) ou votre propre application UniFi Network. Affiche chaque point d'accès avec ses appareils, ses canaux, l'occupation de chaque canal et son firmware, et chaque appareil Wi-Fi avec son point d'accès, sa bande, son signal et son expérience. Repère les problèmes comme un canal saturé, des canaux qui se chevauchent, des appareils au signal faible et des points d'accès qui ne répondent plus. Faites clignoter le voyant d'un point d'accès pour le trouver, redémarrez-le, reconnectez ou bloquez un appareil. Ajoute le signal et le point d'accès à la liste des appareils de NetMaster."
       },
       "sha256": {
-        "module.json": "db8f8a76f8f6327542e2660333bf9623e34d9cb60cf3aa1caac7c7f61c541014",
-        "module.py": "2d3ab62cadca99146280d7fa7a1129eb87a4a848455afe5f0aeac2fcfe8c9d22",
+        "module.json": "498eca78dbc80e7db9ec47c720dd0e29f32548b9cf4b085ac50a14ec07519f04",
+        "module.py": "32964f25e8412adbea333ee509294f46f0024e61c8422963638a997db128d9a6",
         "strings.tsv": "3ea1e22b68d891781ac437e5e52da2fffa7b7e3322dc4d1a7af1139d4e7360eb",
-        "web.js": "3725348ea904a1a892fa84cd42eaae347a973967654b15c14b08ed6a2211efcb",
-        "web.css": "1361211560cb30a1ce731a483bfe91f60e5ef926e5ce2ae0b26fca49cfaa5230"
+        "web.js": "55530394356c115e890830d160792ed1f6dcafa5ddd4e72c8c3a495c479dd511",
+        "web.css": "9e849a2a0748935ae7b543acf3b9bbba848cea4ef633ea986f02b68d887b84c2"
       }
     },
     {
@@ -395,12 +405,12 @@
     {
       "id": "wifi_health",
       "name": "Wi-Fi health",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "author": "NetMaster",
       "description": "Finds faults that make many devices stop working at once: a whole Wi-Fi band that no longer answers, and devices that flood the network with messages. Shows which devices it is and keeps history. Has tools that find the fault, try to fix it by themselves and show if what you tried helped, and one that makes the Wi-Fi faster.",
       "provides": [],
       "requires": [],
-      "netmaster": "0.2.29",
+      "netmaster": "0.3.0",
       "description_i18n": {
         "sv": "Hittar fel som får många enheter att sluta fungera samtidigt: ett helt wifi-band som inte svarar, och enheter som översvämmar nätverket med meddelanden. Visar vilka enheter det är och sparar historik. Har verktyg som hittar felet, försöker laga det själva och visar om det du provade hjälpte. Ett verktyg gör wifi snabbare.",
         "zh": "发现让许多设备同时失灵的故障：整个 Wi-Fi 频段不再响应，以及用消息淹没网络的设备。显示是哪些设备并保留历史记录。 附带查找故障、自动尝试修复并显示你的尝试是否有效的工具。 还有一个让 Wi-Fi 更快的工具。",
@@ -410,9 +420,9 @@
         "fr": "Trouve les pannes qui touchent beaucoup d'appareils à la fois : une bande Wi-Fi entière qui ne répond plus et des appareils qui inondent le réseau de messages. Montre lesquels et garde l'historique. Contient des outils qui trouvent la panne, essaient de la réparer seuls et montrent si votre essai a aidé. Un autre outil rend le Wi-Fi plus rapide."
       },
       "sha256": {
-        "module.json": "636fcd74a3354bd5f8bb3706ed9c4cb6aeb51090fee6953a16703c735208bd18",
-        "module.py": "ad94385a93522f56a0c5b4fe355d8464b6fcdaf39848510b8cef10280fd61329",
-        "strings.tsv": "7e42566f7d0f202c44b4b407b3bbb67b5bfca34c90b41e64ca47b55c33ea1710"
+        "module.json": "5f7d8e0547362317106c5388613806186ccfa65202ed53df6ae94bd32794693b",
+        "module.py": "5f35241cad8ee57605e2d5c2095d242bc9b2ef1e70b2a62feb52fe7bd56238b2",
+        "strings.tsv": "837c12dc4a0966eb4cf87ed559ad75cca2aab08c89013d72a954176357a4c5dc"
       }
     }
   ]

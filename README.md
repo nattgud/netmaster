@@ -13,6 +13,7 @@ NetMaster watches your home network for **disruptions** and **intruders**, and a
 | Call quality | Measures delay, jitter and packet loss every second, the things that make video calls stutter. |
 | Speed | Short, light speed tests against Cloudflare, with a 24 h graph. |
 | Device inventory | Finds every device (ARP via Npcap, otherwise a UDP sweep and the ARP table) with vendor and name. Devices seen during the first 30 minutes count as known; after that every new device raises an alert until you approve it. |
+| Device list | Shows which access point, band and signal each device has, online or not. Everything you can do with a device is on its own row: approve, rename, investigate, pause the internet, wake it, get told when it comes and goes. Sort by any column and choose which to see. |
 | Investigate | Finds out what an unknown device is: names, mDNS, UPnP, NetBIOS and open ports. |
 | ARP spoofing and rogue DHCP | Learns the main router's MAC and alerts if someone else answers for its IP. Probes for rogue DHCP servers (needs Npcap). |
 | DNS tampering | Checks that well-known names give the right answers and that made-up names are not redirected. |

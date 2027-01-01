@@ -1,4 +1,4 @@
-// UniFi: how this module's sections look in NetMaster (0.2.25+). NetMaster gives the helpers (nm) and draws the
+// UniFi: how this module's sections look in NetMaster (0.3.0+). NetMaster gives the helpers (nm) and draws the
 // frame. Text is written in English and translated by NetMaster with this module's strings.tsv.
 
 const svg = (d) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -58,32 +58,14 @@ export default function setup(nm) {
     }).join('')}</div>`;
   }
 
-  // The Wi-Fi devices: a table, the columns the user picked (kept in this browser), worst first.
-  const colState = (s) => {
-    const saved = nm.load(`cols/${s.id}`, []), byId = new Map(s.columns.map((c) => [c.id, c]));
-    const cols = (Array.isArray(saved) ? saved : []).filter((x) => byId.has(x.id)).map((x) => ({ ...byId.get(x.id), on: !!x.on }));
-    s.columns.forEach((c, i) => { if (!cols.some((x) => x.id === c.id)) cols.splice(Math.min(i, cols.length), 0, { ...c, on: c.default !== false }); });
-    return cols;
-  };
-  const colsOf = {};
+  // The Wi-Fi devices: NetMaster's own kind of list (sort by a heading, choose columns), worst first until sorted.
   function clients(s) {
-    if (!s.rows.length) return '<p class="muted small">No Wi-Fi devices are connected.</p>';
-    colsOf[s.id] = s.columns;
-    const all = colState(s), cols = all.filter((c) => c.on), open = nm.isOpen(`cols/${s.id}`);
-    return `<div class="uf-tools"><button type="button" class="ghost small" data-uf-colbtn="${esc(s.id)}" aria-expanded="${open}">Columns</button></div>
-    <div class="dev-cols uf-colpanel" data-uf-cols="${esc(s.id)}"${open ? '' : ' hidden'}><div class="small muted">Choose which columns to show, and their order.</div>
-      <ul>${all.map((c, i) => `<li data-col="${esc(c.id)}"><label><input type="checkbox" ${c.on ? 'checked' : ''}> ${esc(c.label)}</label>
-        <span><button type="button" class="ghost small" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button><button type="button" class="ghost small" data-move="1" ${i === all.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button></span></li>`).join('')}</ul>
-      <button type="button" class="link small" data-reset>Reset to default</button></div>
-    <div class="table-wrap"><table class="mp-table uf-table"><thead><tr><th>Name</th>${cols.map((c) => `<th class="uf-c-${esc(c.id)}">${esc(c.label)}</th>`).join('')}<th></th></tr></thead>
-    <tbody>${s.rows.map((r) => {
-      const k = r.key || r.label;
-      rowsBy[k] = { cols: s.columns, row: r };
-      return `<tr class="${esc(r.state || '')}" data-uf-row="${esc(k)}" tabindex="0" data-q="${esc(`${r.label} ${r.value || ''}`.toLowerCase())}">
-        <td class="uf-tname"><b title="${esc(r.label)}">${esc(r.label)}</b></td>
-        ${cols.map((c) => `<td class="uf-c-${esc(c.id)}">${cell(r.cells?.[c.id])}</td>`).join('')}
-        <td class="uf-acts">${r.actions?.length ? nm.acts(r.actions, { compact: true, icons: ICONS }) : ''}</td></tr>`;
-    }).join('')}</tbody></table></div>`;
+    for (const r of s.rows) rowsBy[r.key || r.label] = { cols: s.columns, row: r };
+    return nm.table({
+      id: s.id, columns: s.columns, rows: s.rows, cell, empty: 'No Wi-Fi devices are connected.',
+      attrs: (r) => `class="${esc(r.state || '')}" data-uf-row="${esc(r.key || r.label)}" tabindex="0" data-q="${esc(`${r.label} ${r.value || ''}`.toLowerCase())}"`,
+      acts: (r) => (r.actions?.length ? nm.acts(r.actions, { compact: true, icons: ICONS }) : ''),
+    });
   }
 
   // The details sheet: every fact, the radios and the buttons with their names.
@@ -104,31 +86,6 @@ export default function setup(nm) {
   nm.on('keydown', '[data-uf-row]', (e, el) => {
     if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openRow(el); }
   });
-  nm.on('click', '[data-uf-colbtn]', (e, b) => {
-    const sid = b.dataset.ufColbtn, open = !nm.isOpen(`cols/${sid}`);
-    nm.setOpen(`cols/${sid}`, open);
-    b.setAttribute('aria-expanded', String(open));
-    const p = b.closest('.mp-sec-body')?.querySelector(`[data-uf-cols="${CSS.escape(sid)}"]`);
-    if (p) p.hidden = !open;
-  });
-  const save = (sid, cols) => nm.save(`cols/${sid}`, cols.map((c) => ({ id: c.id, on: c.on })));
-  nm.on('click', '[data-uf-cols] [data-reset], [data-uf-cols] [data-move]', (e, b) => {
-    const sid = b.closest('[data-uf-cols]').dataset.ufCols;
-    if (b.matches('[data-reset]')) nm.save(`cols/${sid}`, null); else {
-      const cols = colState({ id: sid, columns: colsOf[sid] }), id = b.closest('[data-col]').dataset.col;
-      const i = cols.findIndex((c) => c.id === id), j = i + Number(b.dataset.move);
-      [cols[i], cols[j]] = [cols[j], cols[i]];
-      save(sid, cols);
-    }
-    nm.redraw();
-  });
-  nm.on('change', '[data-uf-cols] input[type=checkbox]', (e, cb) => {
-    const sid = cb.closest('[data-uf-cols]').dataset.ufCols, cols = colState({ id: sid, columns: colsOf[sid] });
-    cols.find((c) => c.id === cb.closest('[data-col]').dataset.col).on = cb.checked;
-    save(sid, cols);
-    nm.redraw();
-  });
-
   return { views: { aps, clients } };
 }
 

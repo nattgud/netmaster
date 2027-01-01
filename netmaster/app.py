@@ -821,6 +821,12 @@ def module_web(request: Request, mid: str, name: str):
     return FileResponse(path, media_type=f"{kind}; charset=utf-8", headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/api/modules/cells")
+async def module_cells(request: Request):
+    """The values for the columns that modules add to the device list."""
+    return await asyncio.to_thread(request.app.state.modules.device_cells)
+
+
 @app.get("/api/modules/jobs")
 def module_jobs(request: Request):
     return request.app.state.modules.jobs

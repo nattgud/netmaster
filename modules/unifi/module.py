@@ -348,6 +348,8 @@ class Module(ModuleBase):
         self.ctx.report_clients([{"ip": c["ip"], "mac": c["mac"], "hostname": c["hostname"] or None,
                                   "down": c["down"], "up": c["up"], "usage": c["usage"], "signal": c["signal"],
                                   "online_s": c["uptime"], "ssid": c["ssid"] or None,
+                                  "ap": (c["ap"] or None) if not c["wired"] else None,
+                                  "ap_conn": {"ng": "host_2g", "na": "host_5g", "6e": "host_6g"}.get(c["radio"]) if not c["wired"] else None,
                                   "conn": (f"{CONN.get(c['radio'], c['band'])}" if not c["wired"] else "wired") +
                                           (f" · {c['ap']}" if c["ap"] and not c["wired"] else "")}
                                  for c in new_cl.values() if c["ip"]])
@@ -455,7 +457,7 @@ class Module(ModuleBase):
         if not self.read_ts:
             msg = self.last_error or "Connecting to the UniFi controller…"
             row = [{"label": "UniFi", "value": msg, "state": "down" if self.last_error else ""}]
-            return {"panels": [{"id": "unifi", "tab": "devices", "title": "UniFi", "rows": row}]}
+            return {"panels": [{"id": "unifi", "place": "devices/unifi", "place_label": "UniFi", "title": "UniFi", "rows": row}]}
         aps = sorted((d for d in self.devices.values() if d["ap"]), key=lambda d: d["name"].casefold())
         other = sorted((d for d in self.devices.values() if not d["ap"]), key=lambda d: d["name"].casefold())
         wifi = sorted((c for c in self.clients.values() if not c["wired"]),
@@ -473,7 +475,7 @@ class Module(ModuleBase):
         sections = [
             {"id": "aps", "title": "Access points", "open": True, "view": "aps", "badge": self._ap_badge(aps),
              "rows": [self._ap_row(d, classic) for d in aps]},
-            {"id": "clients", "title": "Wi-Fi devices", "open": False, "view": "clients", "filter": True,
+            {"id": "clients", "title": "Wi-Fi devices", "open": True, "view": "clients", "filter": True,
              "badge": self._client_badge(wifi), "rows": [self._client_row(c, classic) for c in wifi],
              "columns": CLIENT_COLUMNS},
         ]
@@ -494,7 +496,7 @@ class Module(ModuleBase):
         if self.api.mode == "integration":
             note = ("Read with the Integration API: signal, channel use and most buttons are missing. "
                     "A local account (username and password) gives everything.")
-        devices = {"id": "unifi", "tab": "devices", "title": "UniFi", "subtitle": summary, "actions": acts,
+        devices = {"id": "unifi", "place": "devices/unifi", "place_label": "UniFi", "title": "UniFi", "subtitle": summary, "actions": acts,
                    "note": note, "rows": frows if f else [], "sections": sections}
         over = {"id": "unifi-overview", "tab": "overview", "title": "UniFi Wi-Fi", "subtitle": summary,
                 "link": {"tab": "devices", "label": "Show access points", "panel": "unifi"}, "rows": frows[:6]}
@@ -518,12 +520,7 @@ class Module(ModuleBase):
     def _ap_row(self, d, classic) -> dict:
         radios = " · ".join(f"{r['band']} ch {r['channel']}" + (f" ({r['use']:.0f} % busy)" if r["use"] is not None else "")
                             for r in d["radios"] if r["channel"])
-        acts = []
-        if classic:
-            acts.append({"id": "locate", "label": "Stop blinking" if d["locating"] else "Blink its light", "value": d["mac"],
-                         "icon": "locate", **({"style": "primary"} if d["locating"] else {})})
-        if classic or d.get("_id"):
-            acts.append(self._confirm_act("restart", d["mac"], "Restart", "Confirm restart"))
+        acts = self._ap_acts(d, classic)
         exp = d["exp"] if d["exp"] is not None and d["exp"] >= 0 else None
         return {"label": d["name"], "key": d["mac"], "state": d["state"],
                 "value": " · ".join(x for x in [d["state_text"], d["type"], d["model"], d["ip"],
@@ -555,10 +552,7 @@ class Module(ModuleBase):
         word, sst = signal_word(c["signal"])
         st = self._cstate(c)
         exp = c["exp"] if c["exp"] is not None and c["exp"] >= 0 else None
-        acts = []
-        if classic:
-            acts.append({"id": "kick", "label": "Reconnect", "value": c["mac"], "icon": "reconnect"})
-            acts.append(self._confirm_act("block", c["mac"], "Block", "Confirm block", icon="block"))
+        acts = self._client_acts(c, classic)
         return {"label": c["name"], "key": c["mac"], "state": st,
                 "value": " · ".join(x for x in [c["ap"], c["ssid"], c["band"],
                                                 f"signal {c['signal']} dBm" if c["signal"] is not None else "",
@@ -574,6 +568,7 @@ class Module(ModuleBase):
                           "ip": c["ip"], "mac": c["mac"], "vendor": c["vendor"],
                           "connected": _ago(c["uptime"]) if c["uptime"] else "",
                           "traffic": _bytes(c["usage"]) if c["usage"] else ""},
+                "sort": {"signal": c["signal"], "exp": exp, "connected": c["uptime"], "traffic": c["usage"], "speed": c["tx"]},
                 "actions": acts}
 
     def _wlan_rows(self) -> list[dict]:
@@ -600,6 +595,32 @@ class Module(ModuleBase):
                 **({"style": "danger"} if armed else {})}
 
     # ---------- the device list ----------
+    def _ap_acts(self, d, classic) -> list[dict]:
+        acts = []
+        if classic:
+            acts.append({"id": "locate", "label": "Stop blinking" if d["locating"] else "Blink its light", "value": d["mac"],
+                         "icon": "locate", **({"style": "primary"} if d["locating"] else {})})
+        if classic or d.get("_id"):
+            acts.append(self._confirm_act("restart", d["mac"], "Restart", "Confirm restart"))
+        return acts
+
+    def _client_acts(self, c, classic) -> list[dict]:
+        acts = []
+        if classic:
+            acts.append({"id": "kick", "label": "Reconnect", "value": c["mac"], "icon": "reconnect"})
+            acts.append(self._confirm_act("block", c["mac"], "Block", "Confirm block", icon="block"))
+        return acts
+
+    def device_actions(self, mac, ip):
+        """The same buttons on the device itself in NetMaster's device list."""
+        classic, key = self.api.mode == "classic", _mac(mac)
+        if classic and any(b["mac"] == key for b in self.blocked):
+            return [{"id": "unblock", "label": "Unblock", "value": key}]
+        if c := self.clients.get(key):
+            return None if c["wired"] else self._client_acts(c, classic)
+        d = self.devices.get(key)
+        return self._ap_acts(d, classic) if d else None
+
     def device_info(self, mac, ip):
         c = self.clients.get(_mac(mac))
         if not c:
@@ -682,7 +703,7 @@ def _parse_ts(v) -> float:
 
 # The Wi-Fi devices table: the first ones show unless the user picks others under Columns.
 CLIENT_COLUMNS = [
-    {"id": "signal", "label": "Signal"}, {"id": "exp", "label": "Experience"}, {"id": "ap", "label": "Access point"},
+    {"id": "signal", "label": "Signal", "first": -1}, {"id": "exp", "label": "Experience"}, {"id": "ap", "label": "Access point"},
     {"id": "band", "label": "Band"}, {"id": "ssid", "label": "Network"}, {"id": "connected", "label": "Connected for"},
     {"id": "channel", "label": "Channel", "default": False}, {"id": "speed", "label": "Link speed", "default": False},
     {"id": "proto", "label": "Wi-Fi standard", "default": False}, {"id": "ip", "label": "IP address", "default": False},

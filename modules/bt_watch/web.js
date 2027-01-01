@@ -2,56 +2,20 @@
 // frame. Text is written in English and translated by NetMaster with this module's strings.tsv.
 
 const GROUPS = [['own', 'Your devices'], ['unknown', 'Unknown devices'], ['home', 'Normal at home'], ['gone', 'Not nearby now']];
-const SORTS = [['group', 'Yours first'], ['name', 'Name'], ['dist', 'Closest first'], ['last', 'Last heard'], ['since', 'Newest first']];
-const DEFAULT = { groups: { own: true, unknown: true, home: true, gone: false }, sort: 'group', cols: [] };
+const DEFAULT = { own: true, unknown: true, home: true, gone: false };
 
 export default function setup(nm) {
   const { esc, parts } = nm;
   let rowsBy = {}, columns = [], query = '', network = [], netQuery = '', open = '';
 
-  const choice = () => {
-    const c = nm.load('list', null) || {};
-    return { groups: { ...DEFAULT.groups, ...c.groups }, sort: c.sort || DEFAULT.sort, cols: Array.isArray(c.cols) ? c.cols : [] };
-  };
-  const colState = (c) => {
-    const byId = new Map(columns.map((x) => [x.id, x]));
-    const cols = c.cols.filter((x) => byId.has(x.id)).map((x) => ({ ...byId.get(x.id), on: !!x.on }));
-    columns.forEach((x, i) => { if (!cols.some((y) => y.id === x.id)) cols.splice(Math.min(i, cols.length), 0, { ...x, on: x.default !== false }); });
-    return cols;
-  };
-  const change = (fn) => { const c = choice(); c.cols = colState(c).map(({ id, on }) => ({ id, on })); fn(c); nm.save('list', c); nm.redraw(); };
-
+  const old = nm.load('list', null);  // choices from before 0.3.0
+  if (old) { if (old.groups) nm.save('groups', old.groups); if (old.cols?.length) nm.save('cols/all', old.cols); nm.save('list', null); }
+  const choice = () => ({ ...DEFAULT, ...nm.load('groups', null) });
   const order = { own: 0, unknown: 1, home: 2 };
-  const far = (v) => (v == null ? Infinity : v);
-  const byName = (a, b) => a.label.localeCompare(b.label) || a.key.localeCompare(b.key);
-  const sorters = {
-    group: (a, b) => order[a.group] - order[b.group] || byName(a, b), name: byName,
-    dist: (a, b) => far(a.sort.dist) - far(b.sort.dist) || byName(a, b),
-    last: (a, b) => (b.sort.last || 0) - (a.sort.last || 0) || byName(a, b),
-    since: (a, b) => (b.sort.since || 0) - (a.sort.since || 0) || byName(a, b),
-  };
+  const usual = (a, b) => order[a.group] - order[b.group] || a.label.localeCompare(b.label) || a.key.localeCompare(b.key);
   const shown = (r, id) => (id === 'kind' && r.cells.kind === r.label ? '' : r.cells[id]);  // the name already says it
-  const wanted = (r, c) => c.groups[r.group] && (r.here || c.groups.gone);
+  const wanted = (r, c) => c[r.group] && (r.here || c.gone);
 
-  function chooser(c, cols) {
-    return `<div class="dev-cols bt-choose" data-bt-choose${nm.isOpen('choose') ? '' : ' hidden'}>
-      <b class="small">Devices</b><ul>${GROUPS.map(([id, l]) => `<li><label><input type="checkbox" data-bt-group="${id}"${c.groups[id] ? ' checked' : ''}> <span>${esc(l)}</span></label></li>`).join('')}</ul>
-      <b class="small">About each device</b><ul>${cols.map((x, i) => `<li data-col="${esc(x.id)}"><label><input type="checkbox" data-bt-col${x.on ? ' checked' : ''}> <span>${esc(x.label)}</span></label>
-        <span><button type="button" class="ghost small" data-bt-move="-1"${i === 0 ? ' disabled' : ''} aria-label="Move up">↑</button><button type="button" class="ghost small" data-bt-move="1"${i === cols.length - 1 ? ' disabled' : ''} aria-label="Move down">↓</button></span></li>`).join('')}</ul>
-      <label class="bt-sort"><b class="small">Order</b> <select data-bt-sort>${SORTS.map(([id, l]) => `<option value="${id}"${c.sort === id ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-      <button type="button" class="link small" data-bt-reset>Reset to default</button></div>`;
-  }
-
-  // The list is drawn again when the data changes: the search box keeps its focus and its cursor.
-  function keepFocus() {
-    const a = document.activeElement, sel = ['[data-bt-q]', '[data-bt-netq]'].find((x) => a?.matches?.(x));
-    if (!sel) return;
-    const at = a.selectionStart;
-    queueMicrotask(() => {
-      const q = document.querySelector(sel);
-      if (q && q !== document.activeElement) { q.focus({ preventScroll: true }); q.setSelectionRange(at, at); }
-    });
-  }
   // Both the English text and what the page shows after it was translated.
   function search(root) {
     if (!root) return;
@@ -66,21 +30,17 @@ export default function setup(nm) {
     network = s.network || [];
     rowsBy = {};
     for (const r of s.rows) { rowsBy[r.key] = r; for (const k of r.was || []) rowsBy[k] = r; }
-    keepFocus();
     if (query) setTimeout(() => search(document.querySelector('[data-bt-q]')?.closest('.mp-sec-body')), 50);  // once translated
-    const c = choice(), cols = colState(c), on = cols.filter((x) => x.on);
-    const rows = s.rows.filter((r) => wanted(r, c)).sort(sorters[c.sort] || sorters.group);
+    const c = choice(), rows = s.rows.filter((r) => wanted(r, c)).sort(usual);
     const text = (r) => [r.label, ...Object.values(r.cells)].join(' ').toLowerCase();
-    return `<div class="bt-tools"><input type="search" data-bt-q placeholder="Filter" aria-label="Filter" value="${esc(query)}">
-        <button type="button" class="ghost small" data-bt-open aria-expanded="${nm.isOpen('choose')}">Choose what to show</button>
-        <span class="muted small">${esc(`${rows.length} of ${s.rows.length} shown`)}</span></div>
-      ${chooser(c, cols)}
-      <div class="table-wrap"><table class="mp-table bt-table"><thead><tr><th>Name</th>${on.map((x) => `<th>${esc(x.label)}</th>`).join('')}</tr></thead><tbody>
-      ${rows.map((r) => `<tr class="${esc(r.state || '')}" data-bt-row="${esc(r.key)}" data-text="${esc(text(r))}" tabindex="0">
-        <td class="bt-name"><span class="bt-dot ${esc(r.state || '')}"></span><b>${esc(r.label)}</b></td>
-        ${on.map((x) => { const v = shown(r, x.id); return `<td class="${v ? '' : 'bt-empty'}">${v ? parts(v) : '<span class="muted">–</span>'}</td>`; }).join('')}</tr>`).join('')}
-      </tbody></table></div>
-      <p class="muted small" data-bt-none${rows.length ? ' hidden' : ''}>No device matches what you chose to show.</p>`;
+    return nm.table({
+      id: 'all', columns: s.columns, rows, cell: (v, r, x) => (shown(r, x.id) ? parts(v) : ''), empty: 'No device matches what you chose to show.',
+      label: (r) => `<span class="bt-dot ${esc(r.state || '')}"></span><b>${esc(r.label)}</b>`,
+      attrs: (r) => `class="${esc(r.state || '')}" data-bt-row="${esc(r.key)}" data-text="${esc(text(r))}" tabindex="0"`,
+      tools: `<input type="search" data-bt-q placeholder="Filter" aria-label="Filter" value="${esc(query)}">
+        <div class="bt-groups">${GROUPS.map(([id, l]) => `<label><input type="checkbox" data-bt-group="${id}"${c[id] ? ' checked' : ''}> <span>${esc(l)}</span></label>`).join('')}</div>
+        <span class="muted small">${esc(`${rows.length} of ${s.rows.length} shown`)}</span>`,
+    }) + '<p class="muted small" data-bt-none hidden>No device matches</p>';
   }
 
   // Which device on the network is this? What fits comes first; the rest is found by searching.
@@ -125,20 +85,7 @@ export default function setup(nm) {
     const r = rowsBy[el.dataset.btNetq];
     if (r) el.parentElement.querySelector('[data-bt-hits]').innerHTML = netHits(r);
   });
-  nm.on('click', '[data-bt-open]', (e, b) => {
-    const open = !nm.isOpen('choose');
-    nm.setOpen('choose', open);
-    b.setAttribute('aria-expanded', String(open));
-    b.closest('.mp-sec-body').querySelector('[data-bt-choose]').hidden = !open;
-  });
-  nm.on('change', '[data-bt-group]', (e, cb) => change((c) => { c.groups[cb.dataset.btGroup] = cb.checked; }));
-  nm.on('change', '[data-bt-col]', (e, cb) => change((c) => { c.cols.find((x) => x.id === cb.closest('[data-col]').dataset.col).on = cb.checked; }));
-  nm.on('change', '[data-bt-sort]', (e, el) => change((c) => { c.sort = el.value; }));
-  nm.on('click', '[data-bt-move]', (e, b) => change((c) => {
-    const i = c.cols.findIndex((x) => x.id === b.closest('[data-col]').dataset.col), j = i + Number(b.dataset.btMove);
-    [c.cols[i], c.cols[j]] = [c.cols[j], c.cols[i]];
-  }));
-  nm.on('click', '[data-bt-reset]', () => { nm.save('list', null); nm.redraw(); });
+  nm.on('change', '[data-bt-group]', (e, cb) => { nm.save('groups', { ...choice(), [cb.dataset.btGroup]: cb.checked }); nm.redraw(); });
 
   return { views: { devices } };
 }

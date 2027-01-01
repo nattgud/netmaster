@@ -598,6 +598,17 @@ class Module(ModuleBase):
         return {"nets": nets, "zb": zb_ch, "energy": energy, "typical": typical, "advice": advice,
                 "findings": findings, "tips": tips}
 
+    # ---------- for other modules ("zigbee" and "wifi_scan") ----------
+    def zigbee_channel(self) -> int | None:
+        try:
+            return int(self.zb["channel"]) if self.zb.get("found") else None
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def scan_wifi(self) -> list[dict]:
+        """Scans now. Blocking."""
+        return scan_wifi()
+
     # ---------- what the page shows ----------
     def status(self) -> dict:
         rows = []
@@ -612,18 +623,18 @@ class Module(ModuleBase):
         return {"rows": rows}
 
     def panel(self) -> dict | None:
-        p = self._channels_panel() | {"id": "channels", "tab": "tools",
+        p = self._channels_panel() | {"id": "channels", "place": "network/wifi", "place_label": "Wi-Fi", "wide": True,
                                       "actions": [{"id": "scan", "label": "Scan now"}]}
-        # "panels" (NetMaster 0.2.18+): the channels and the Zigbee tools as separate boxes on the Tools tab, the
+        # "panels" (NetMaster 0.2.18+): the channels and the Zigbee tools as separate boxes under Network, the
         # Zigbee devices under Devices. Older versions only read the top level and show the channels on the Overview.
         try:
             z = zha_panels(self.z) if self.z else []
             stick = [stick_panel(self.z, self.zb, self.busy)] if self.z and self.z.state == "ready" else []
         except Exception as e:  # never let the Zigbee boxes vanish without a word
             row = [{"label": "Error", "value": f"{type(e).__name__}: {e}"[:300], "state": "down"}]
-            z, stick = [{"id": "zigbee", "tab": "tools", "title": "Zigbee (ZHA)", "rows": row,
+            z, stick = [{"id": "zigbee", "place": "network/zigbee", "place_label": "Zigbee", "title": "Zigbee (ZHA)", "rows": row,
                          "note": "Something went wrong when drawing this box. Restarting NetMaster usually helps."},
-                        {"id": "zigbee-devices", "tab": "devices", "title": "Zigbee devices", "rows": row}], []
+                        {"id": "zigbee-devices", "place": "devices/zigbee", "place_label": "Zigbee", "title": "Zigbee devices", "rows": row}], []
         return p | {"panels": z[:2] + stick + z[2:] + [p]}
 
     def _channels_panel(self) -> dict:
@@ -678,8 +689,8 @@ SIGNAL_WORD = {"up": "good", "degraded": "okay", "down": "weak"}
 STATUS_WORD = {"up": "OK", "degraded": "needs a look", "down": "not working", "": "not in use"}
 # The device table: the first ones are shown unless the user picks others under Columns (as for network devices).
 DEVICE_COLUMNS = [{"id": "status", "label": "Status"}, {"id": "type", "label": "Type"}, {"id": "model", "label": "Model"},
-                  {"id": "battery", "label": "Battery"}, {"id": "signal", "label": "Signal"},
-                  {"id": "heard", "label": "Last contact"}, {"id": "via", "label": "Connected via"},
+                  {"id": "battery", "label": "Battery"}, {"id": "signal", "label": "Signal", "first": -1},
+                  {"id": "heard", "label": "Last contact", "first": -1}, {"id": "via", "label": "Connected via"},
                   {"id": "children", "label": "Devices under it"},
                   {"id": "maker", "label": "Maker", "default": False}, {"id": "power", "label": "Power source", "default": False},
                   {"id": "lqi", "label": "LQI", "default": False}, {"id": "rssi", "label": "RSSI", "default": False},
@@ -696,7 +707,7 @@ def children_cell(kids: dict, d: dict):
     if d.get("type") != "Router":
         return ""
     if not kids:  # no neighbour scan yet: a 0 would be a guess
-        return {"text": "not scanned yet", "tip": "no neighbour scan yet: press Scan neighbours under Tools → Zigbee (ZHA)"}
+        return {"text": "not scanned yet", "tip": "no neighbour scan yet: press Scan neighbours under Network → Zigbee"}
     names = sorted(kids.get(d["ieee"], []), key=name_key)
     if not names:
         return {"text": "0", "tip": "no device connects directly through it"}
@@ -1112,6 +1123,8 @@ def device_rows(z) -> tuple[list[dict], int]:
                  "via": ("the stick" if par["coordinator"] else par["name"]) if par else "",
                  "children": children_cell(kids, d)}
         rows.append({"label": d["name"], "value": " · ".join(parts), "state": state, "key": f"dev-{d['ieee']}", "cells": cells,
+                     "sort": {"status": {"down": 0, "degraded": 1}.get(state, 2), "heard": d["seen"] or None, "signal": d.get("lqi"),
+                              "battery": b},
                      "detail": _raw(d), "actions": [{"id": "reconfigure", "label": "Check configuration", "value": d["ieee"], "icon": "check"},
                                                     rm_action(z, d["ieee"])],
                      "_o": ({"down": 0, "degraded": 1}.get(state, 2), name_key(d["name"]))})
@@ -1146,7 +1159,7 @@ def _count(n: int, one: str, many: str) -> str:
 
 
 def zha_panels(z) -> list[dict]:
-    """Two boxes: the Zigbee tools on the Tools tab (pairing and the log), and the device list under Devices."""
+    """Two boxes: the Zigbee tools under Network, Zigbee (pairing and the log), and the device list under Devices."""
     rows, bad = device_rows(z)
     devs = " · ".join([_count(len(rows), "1 device", "{} devices")] +
                       ([_count(bad, "1 needs attention", "{} need attention")] if bad else []))
@@ -1154,8 +1167,8 @@ def zha_panels(z) -> list[dict]:
         text = {"connecting": "Connecting to Home Assistant…"}.get(z.state, z.error or "ZHA is not available")
         row = [{"label": "ZHA", "value": text, "state": "" if z.state == "connecting" else "down"}]
         return ([status_panel(rows, bad, text)] if z.state != "connecting" else []) + [
-                {"id": "zigbee", "tab": "tools", "title": "Zigbee (ZHA)", "rows": row},
-                {"id": "zigbee-devices", "tab": "devices", "title": "Zigbee devices", "rows": row}]
+                {"id": "zigbee", "place": "network/zigbee", "place_label": "Zigbee", "title": "Zigbee (ZHA)", "rows": row},
+                {"id": "zigbee-devices", "place": "devices/zigbee", "place_label": "Zigbee", "title": "Zigbee devices", "rows": row}]
     p = z.pair
     open_now = bool(p and p.get("open"))
     joins = pair_summary_rows(z) + [r for j in reversed(list(z.joins.values())) for r in join_rows(z, j)]
@@ -1190,7 +1203,7 @@ def zha_panels(z) -> list[dict]:
             "actions": [{"id": "clear_live", "label": "Clear"}] if lv else []}
     if active and lv:
         live["badge"] = "watching · " + _count(len(lv), "1 line", "{} lines")
-    tools = {"id": "zigbee", "tab": "tools", "title": "Zigbee (ZHA)",
+    tools = {"id": "zigbee", "place": "network/zigbee", "place_label": "Zigbee", "title": "Zigbee (ZHA)",
              "subtitle": " · ".join(x for x in ["open for new devices" if open_now else "", devs] if x),
              "link": {"tab": "devices", "label": "Show Zigbee devices", "panel": "zigbee-devices"},
              "actions": acts, "note": note, "sections": [adding, live, log],
@@ -1206,9 +1219,9 @@ def zha_panels(z) -> list[dict]:
                          ([] if n_down or n_deg else ["all work"]))
     gone_now = [{"label": r["name"], "value": f"removed from ZHA by NetMaster · {_t(r['ts'], True)}", "state": "",
                  "key": f"removed-{i}"} for i, r in z.removed.items() if time.time() - r["ts"] < 600]
-    devices = {"id": "zigbee-devices", "tab": "devices", "title": "Zigbee devices", "subtitle": devs,
+    devices = {"id": "zigbee-devices", "place": "devices/zigbee", "place_label": "Zigbee", "title": "Zigbee devices", "subtitle": devs,
                "rows": gone_now, "link": {"tab": "tools", "label": "Add a Zigbee device", "panel": "zigbee"},
-               "sections": [{"id": "all", "title": "All Zigbee devices", "open": False, "filter": True,
+               "sections": [{"id": "all", "title": "All Zigbee devices", "open": True, "filter": True,
                              "badge": summary, "rows": rows, "view": "devices", "columns": DEVICE_COLUMNS, "name_label": "Device",
                              "note": "Problems first, then alphabetical. Check configuration asks the device again; "
                                      "Remove takes it out of ZHA and Home Assistant."}],
@@ -1667,7 +1680,7 @@ def stick_panel(z, zb, busy) -> dict:
                     "seconds": 240}
     elif z.hang["checking"]:
         progress = {"label": "Testing the stick: pinging routers", "started": z.hang.get("started") or now, "seconds": 0}
-    return {"id": "zigbee-stick", "tab": "tools", "title": "Zigbee stick", "sections": sections, "progress": progress}
+    return {"id": "zigbee-stick", "place": "network/zigbee", "place_label": "Zigbee", "title": "Zigbee stick", "sections": sections, "progress": progress}
 
 
 ZB_HIST = 30        # Zigbee noise scans kept

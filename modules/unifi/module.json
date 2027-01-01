@@ -1,7 +1,9 @@
 {
   "id": "unifi",
   "name": "UniFi",
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "recognizes": "ubiquiti|unifi",
+  "netmaster": "0.3.0",
   "author": "NetMaster",
   "description": "Reads your UniFi access points and Wi-Fi from the UniFi controller: a UniFi OS console (Cloud Key, Dream Machine, Cloud Gateway, Express) or your own UniFi Network application. Shows every access point with its clients, channels, how busy each channel is and its firmware, and every Wi-Fi device with its access point, band, signal and experience. Finds problems such as a busy channel, overlapping channels, weak devices and access points that stop responding. Blink an access point's light to find it, restart it, reconnect or block a device. Adds signal and access point to NetMaster's device list.",
   "provides": [

@@ -1,14 +1,10 @@
 /* Bluetooth watch: the device list (NetMaster 0.2.25+). Colours come from NetMaster's theme. */
-.bt-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
-.bt-tools input { flex: 1 1 160px; max-width: 280px; min-width: 0; }
-.bt-sort { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
+.bt-groups { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
+.bt-groups label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .bt-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; background: var(--muted); }
 .bt-dot.up { background: var(--ok); }
 .bt-dot.degraded { background: var(--warn); }
 .bt-dot.down { background: var(--bad); }
-.bt-table td { vertical-align: middle; }
-.bt-table tr[data-bt-row] { cursor: pointer; }
-.bt-table tr[data-bt-row]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .bt-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
 .bt-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 16px; margin: 6px 0 14px; font-size: 14px; }
 .bt-facts dt { color: var(--muted); }
@@ -19,13 +15,3 @@
 .bt-hits { list-style: none; margin: 6px 0 14px; padding: 0; }
 .bt-hits li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); }
 .bt-hits li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
-
-/* a phone: the name on its own line, what you chose to show under it */
-@media (max-width: 700px) {
-  .bt-table, .bt-table tbody { display: block; }
-  .bt-table thead, .bt-table td.bt-empty { display: none; }
-  .bt-table tr[data-bt-row]:not([hidden]) { display: block; padding: 9px 2px; border-bottom: 1px solid var(--border); }
-  .bt-table td { display: inline; padding: 0; border: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-  .bt-table td.bt-name { display: block; font-size: 15px; color: var(--text); margin-bottom: 2px; }
-  .bt-table td:not(.bt-name):not(.bt-empty) ~ td:not(.bt-empty)::before { content: " · "; }
-}
