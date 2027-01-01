@@ -8,7 +8,7 @@ had before is saved first, so it can be undone.
 Most phones and watches change their Bluetooth address every quarter of an hour or so. A new address is therefore
 not a new device by itself: when one goes silent and another of the same kind starts in the same room at about the
 same time, it is taken for the same device (see follow()). The addresses of unknown devices are never written to
-disk; what is saved is what the user marked, what belongs to the home, and a short list of alerts without addresses.
+disk; what is saved is what the user marked or linked, what belongs to the home, and a short list of alerts without addresses.
 """
 from __future__ import annotations
 
@@ -44,6 +44,13 @@ OFFSET_MAX = 25
 SESSION_S = 1800      # the live view closes by itself
 KEEP_LOG_S = 7 * 86400
 KEEP_HOME_S = 60 * 86400
+LIST_S = 15           # the device list is drawn again at most this often
+COLUMNS = [
+    {"id": "status", "label": "Status"}, {"id": "kind", "label": "Kind"}, {"id": "room", "label": "Closest receiver"},
+    {"id": "dist", "label": "Distance"}, {"id": "signal", "label": "Signal", "default": False},
+    {"id": "last", "label": "Last heard"}, {"id": "net", "label": "Network device"}, {"id": "since", "label": "Here for", "default": False},
+    {"id": "heard", "label": "Heard by", "default": False}, {"id": "mac", "label": "Address", "default": False},
+    {"id": "id", "label": "ID", "default": False}]
 
 # id prefix -> (name, belongs to a house rather than to a visitor). The first match counts.
 KINDS = [
@@ -68,6 +75,20 @@ def kind(dev_id: str) -> tuple[str, bool]:
     return "Unknown kind", False
 
 
+def hide(v):
+    """An irk is the secret a phone is recognised by: never shown in full."""
+    return f"irk:…{v[-4:]}" if isinstance(v, str) and v.startswith("irk:") else v
+
+
+def words(s: str) -> set[str]:
+    return {w for w in re.split(r"[\W_]+", s.lower()) if len(w) > 2}
+
+
+def mac_num(mac: str) -> int | None:
+    m = re.sub(r"[:-]", "", mac.lower())
+    return int(m, 16) if re.fullmatch(r"[0-9a-f]{12}", m) else None
+
+
 def num(v, default: float, low: float, high: float) -> float:
     try:
         v = float(v)
@@ -83,7 +104,7 @@ def ago(s: float) -> str:
 
 class Track:
     """One address, or one device when its id is its own."""
-    __slots__ = ("key", "id", "name", "first", "last", "near", "near_last", "rooms", "state", "since", "followed", "log")
+    __slots__ = ("key", "id", "name", "first", "last", "near", "near_last", "rooms", "state", "since", "followed", "log", "raw", "was", "swaps")
 
     def __init__(self, key: str, dev_id: str, name: str, now: float):
         self.key, self.id, self.name = key, dev_id, name
@@ -93,6 +114,9 @@ class Track:
         self.state = ""                        # "" not judged, home, mine, seen, alerted
         self.followed = False                  # another address took over from this one
         self.log: dict | None = None
+        self.raw: dict[str, str] = {}          # room -> the last message, as it came
+        self.was: list[str] = []               # the addresses it had before
+        self.swaps = 0
 
     def best(self, now: float) -> tuple[str, float]:
         fresh = {r: d for r, (d, t) in self.rooms.items() if t >= self.last - 20}
@@ -117,6 +141,7 @@ class Module(ModuleBase):
         self.people: list[str] = []
         self.connected = self.heard = 0.0
         self.sig = ""
+        self.listed = 0.0                      # when the device list was last drawn
         self.prune = 0.0
         # calibration
         self.ws = None
@@ -135,7 +160,7 @@ class Module(ModuleBase):
     # ---------- what is kept ----------
     def _load(self) -> dict:
         st = {"learn_from": 0, "learned": False, "home": {}, "mine": {}, "usual": {}, "log": [], "alert": 0,
-              "before": {}, "done": {}, "restore": {}}
+              "before": {}, "done": {}, "restore": {}, "links": {}}
         try:
             old = json.loads(self.file.read_text("utf-8"))
             st.update({k: old[k] for k in st if isinstance(old.get(k), type(st[k])) or k in ("learn_from", "alert") and isinstance(old.get(k), (int, float))})
@@ -228,6 +253,7 @@ class Module(ModuleBase):
             t.first = t.since = now
         t.last = now
         t.rooms[room] = (dist, now)
+        t.raw[room] = payload[:1500]
         if dist <= self.near_m:
             if now - t.near_last > GAP_S:
                 t.near = now
@@ -250,6 +276,7 @@ class Module(ModuleBase):
         if best:
             best.followed = True
             t.since = best.since
+            t.was, t.swaps = [*best.was, best.key][-5:], best.swaps + 1
             t.state = t.state or best.state
             t.log, best.log = best.log, None
             if best.near and t.near and t.near - best.near_last <= GAP_S:
@@ -347,17 +374,155 @@ class Module(ModuleBase):
         return t.name or (t.id[5:] if t.id.startswith("name:") else "")
 
     def redraw(self, now: float) -> None:
-        sig = json.dumps(self.panel(now), sort_keys=True)
-        if sig != self.sig:
-            self.sig = sig
+        sig = json.dumps(self.panels(now), sort_keys=True)
+        if sig != self.sig or now - self.listed >= LIST_S:
+            self.sig, self.listed = sig, now
             self.panel_rev += 1
 
     def panel(self, now: float | None = None) -> dict | None:
         now = now or time.time()
         if not self.connected:
             return None
+        return {"panels": [*self.panels(now), self.list_panel(now)]}
+
+    def panels(self, now: float) -> list[dict]:
         main, own = self.main_panel(now)
-        return {"panels": [{**main, "id": "watch", "link": {"tab": "settings", "label": "Settings", "panel": "own"}}, own, self.cal_panel(now)]}
+        return [{**main, "id": "watch", "link": {"tab": "settings", "label": "Settings", "panel": "own"}}, own, self.cal_panel(now)]
+
+    def list_panel(self, now: float) -> dict:
+        """Every Bluetooth device, under Devices. What to show is chosen in the list itself (web.js)."""
+        net = self.ctx.devices()
+        nums = {n: m for m in net if (n := mac_num(m))}
+        rows = [self.list_row(t, now, net, nums) for t in list(self.tracks.values()) if not t.followed]
+        known = {t.id for t in self.tracks.values()} | set(self.tracks)
+        away = [(k, n, "Yours", [{"id": "forget", "label": "Remove", "value": k}]) for k, n in self.st["mine"].items() if k not in known]
+        away += [(ids[0], self.own.get(ids[0], ids[0]), "Yours", []) for ids in (sorted(x, key=lambda i: i.startswith("irk:")) for x in self.own_cfg.values())
+                 if not known & set(ids)]
+        for k, name, status, acts in away:
+            link = self.linked(k)
+            sug = [] if link else self.suggest(k, name, "", net, nums)[0]
+            k = hide(k)
+            rows.append({"key": k, "label": name, "value": "Not nearby now", "state": "", "group": "own", "here": False, "was": [],
+                         "cells": {"status": status, "kind": "" if k.startswith("irk:") else self.kind_of(k), "last": "Not nearby now", "id": k, "net": self.net_cell(link, sug, net)},
+                         "sort": {}, "facts": [], "heard": [], "raw": "", "actions": acts, "can": True, "suggest": sug,
+                         "net": self.net_facts(*link, now) if link else []})
+        here = sum(r["here"] for r in rows)
+        cols = [{**c, "default": any(r["cells"]["net"] for r in rows)} if c["id"] == "net" else c for c in COLUMNS]
+        return {"id": "devices", "tab": "devices", "title": "Bluetooth devices", "subtitle": f"{here} nearby now", "rows": [],
+                "link": {"tab": "settings", "label": "Settings", "panel": "own"},
+                "sections": [{"id": "all", "title": "All Bluetooth devices", "badge": str(len(rows)), "open": True, "view": "devices",
+                              "columns": cols, "rows": rows,
+                              "network": sorted(([m, self.net_name(d), d.get("ip") or ""] for m, d in net.items()), key=lambda x: x[1].lower())}]}
+
+    # ---------- linked with a device on the network ----------
+    @staticmethod
+    def net_name(d: dict) -> str:
+        return d.get("name") or d.get("hostname") or d.get("vendor") or d.get("mac") or ""
+
+    def linked(self, key: str) -> tuple[str, dict] | None:
+        """(MAC, network device) for a Bluetooth device the user linked."""
+        x = self.st["links"].get(key)
+        if not x:
+            return None
+        net = self.ctx.devices()
+        if x["mac"] not in net:                # a phone may get a new Wi-Fi address: the same name, if only one has it
+            same = [m for m, d in net.items() if x["name"] and d.get("name") == x["name"]]
+            if len(same) != 1:
+                return x["mac"], {"mac": x["mac"], "name": x["name"]}
+            return same[0], net[same[0]]
+        return x["mac"], net[x["mac"]]
+
+    def suggest(self, key: str, name: str, mac: str, net: dict, nums: dict[int, str]) -> tuple[list[str], bool]:
+        """Network devices this may be: the address next to it (one device often has its addresses in a row), or the
+        same name. The second value tells that the address says so."""
+        n = mac_num(mac)
+        near = [nums[n + i] for i in (0, 1, -1, 2, -2, 3, -3) if n + i in nums] if n else []
+        w = words(name)
+        return [*near, *(m for m, d in net.items() if w and m not in near and w <= words(f"{d.get('name') or ''} {d.get('hostname') or ''}"))][:3], bool(near)
+
+    def net_facts(self, mac: str, d: dict, now: float) -> list[list[str]]:
+        t, seen = self.ctx.traffic(mac) or {}, d.get("last_seen")
+        speed = [f"{a} {t[k] * 8 / 1e6:.1f} Mbit/s" for a, k in (("↓", "down"), ("↑", "up")) if isinstance(t.get(k), (int, float))]
+        sig = t.get("signal")
+        facts = [["Name", self.net_name(d)], ["IP address", d.get("ip")], ["Network address", mac],
+                 ["Online", "Now" if seen and now - seen < 600 else ago(now - seen) if seen else "No longer on the network"],
+                 ["Speed now", " · ".join(speed)], ["Wi-Fi network", t.get("ssid")],
+                 ["Wi-Fi signal", f"{sig} dBm" if isinstance(sig, (int, float)) and sig < 0 else ""]]
+        return [[k, str(v)] for k, v in facts if v]
+
+    def device_info(self, mac: str, ip: str | None) -> list[dict] | None:
+        """The other way: where a network device is, by its Bluetooth."""
+        now, out = time.time(), []
+        for key in self.st["links"]:
+            if self.linked(key)[0] != mac:
+                continue
+            t = self.tracks.get(key)
+            if t and now - t.last < 120:
+                room, dist = t.best(now)
+                out.append({"label": "Bluetooth", "value": f"{self.room(room)} · about {max(1, round(dist))} m · {ago(now - t.last)}", "state": "up"})
+            else:
+                out.append({"label": "Bluetooth", "value": "Not nearby now"})
+        return out
+
+    def key_of(self, shown: str) -> str:
+        """The key behind a row: an irk is not shown in full."""
+        return next((k for k in (*self.tracks, *self.st["links"], *self.own) if hide(k) == shown), shown)
+
+    @staticmethod
+    def kind_of(dev_id: str) -> str:
+        name = kind(dev_id)[0]
+        return "" if name == "Unknown kind" else name
+
+    def net_cell(self, link, sug: list[str], net: dict) -> str:
+        return self.net_name(link[1]) if link else f"Maybe · {self.net_name(net[sug[0]])}" if sug else ""
+
+    def list_row(self, t: Track, now: float, net: dict, nums: dict[int, str]) -> dict:
+        room, dist = t.best(now)
+        here, house = now - t.last < 120, kind(t.id)[1]
+        acts = [{"id": "mine", "label": "It is mine", "value": t.key}]
+        if self.is_own(t) or t.state == "mine" or t.key in self.st["mine"]:
+            group, status, state = "own", "Yours", "up"
+            acts = [{"id": "forget", "label": "Remove", "value": t.key}] if t.key in self.st["mine"] else []
+        elif t.state == "home" or house:
+            group, status, state = "home", "Normal at home", "up"
+        elif t.state == "alerted":
+            group, status, state = "unknown", "Unknown · gave an alert", "down"
+        else:
+            group, status, state = "unknown", "Unknown", "degraded"
+        heard, last = [], {}
+        for r, (d, at) in sorted(t.rooms.items(), key=lambda x: (now - x[1][1] >= 120, x[1][0])):
+            try:
+                m = json.loads(t.raw[r])
+            except (KeyError, ValueError):
+                m = {}
+            rssi = m.get("rssi")
+            sig = f"{round(rssi)} dBm" if isinstance(rssi, (int, float)) else ""
+            heard.append([self.room(r), f"{d:.1f} m", sig, ago(now - at)])
+            if r == room:
+                last = {**m, "_sig": sig}
+        link = self.linked(t.key)
+        name = self.own.get(t.id) or self.called(t)
+        sug, near = self.suggest(t.key, name, str(last.get("mac") or ""), net, nums) if not link else ([], False)
+        # an address that changes cannot be linked: tomorrow it is another one
+        can = bool(link) or near or self.is_own(t) or not SHARED.match(t.id) or t.key in self.st["home"]
+        sug = sug if can else []
+        every, ref = last.get("int", last.get("interval")), last.get("rssi@1m")
+        facts = [["Name it sends", self.called(t)],
+                 ["Signal at 1 m", f"{ref:g} dBm" if isinstance(ref, (int, float)) else ""],
+                 ["Sends every", f"{every / 1000:.1f} s" if isinstance(every, (int, float)) and every > 0 else ""],
+                 ["First heard", time.strftime("%Y-%m-%d %H:%M", time.localtime(t.since))],
+                 ["Recognised by", "Its kind, the address may change" if SHARED.match(t.id) and not self.is_own(t) else "Its own ID"],
+                 ["Changed address", "1 time" if t.swaps == 1 else f"{t.swaps} times" if t.swaps else ""]]
+        return {"key": hide(t.key), "label": self.own.get(t.id) or (link and (link[1].get("name") or link[1].get("hostname"))) or self.called(t) or self.st["mine"].get(t.key) or kind(t.id)[0],
+                "value": f"{self.room(room)} · about {max(1, round(dist))} m", "state": state if here else "", "group": group, "here": here, "was": t.was,
+                "cells": {"status": status, "kind": self.kind_of(t.id), "room": self.room(room), "dist": f"about {max(1, round(dist))} m",
+                          "signal": last.get("_sig", ""), "last": ago(now - t.last), "since": ago(now - t.since),
+                          "heard": "1 receiver" if len(heard) == 1 else f"{len(heard)} receivers", "mac": str(last.get("mac") or ""), "id": hide(t.id),
+                          "net": self.net_cell(link, sug, net)},
+                "can": can, "suggest": sug, "net": self.net_facts(*link, now) if link else [],
+                "sort": {"dist": dist if here else None, "last": int(t.last), "since": int(t.since)},
+                "facts": [f for f in facts if f[1]], "heard": heard, "raw": json.dumps({k: hide(v) for k, v in last.items() if k != "_sig"}, indent=1, ensure_ascii=False) if last else "",
+                "actions": acts}
 
     def main_panel(self, now: float) -> tuple[dict, dict]:
         """What goes on (the Overview), and your devices (Settings)."""
@@ -645,8 +810,25 @@ class Module(ModuleBase):
                 self.st["mine"][t.key] = self.called(t) or kind(t.id)[0]
         elif action_id == "forget":
             self.st["mine"].pop(value or "", None)
+            self.st["links"].pop(value or "", None)
             if value in self.tracks:
                 self.tracks[value].state = "seen"
+            msg = "Removed"
+        elif action_id == "link":
+            key, _, mac = (value or "").rpartition("|")
+            key, d = self.key_of(key), self.ctx.devices().get(mac)
+            t = self.tracks.get(key)
+            if not d:
+                raise ValueError("Choose a network device")
+            if not t and key not in self.own and key not in self.st["mine"]:
+                raise ValueError("The device is no longer nearby")
+            self.st["links"][key] = {"mac": mac, "name": d.get("name") or ""}
+            if t and not self.is_own(t):       # what you link is yours: no alerts about it
+                t.state = "mine"
+                self.st["mine"][key] = self.called(t) or self.net_name(d)
+            msg = "Linked"
+        elif action_id == "unlink":
+            self.st["links"].pop(self.key_of(value or ""), None)
             msg = "Removed"
         elif action_id == "learned":
             self.st["learned"] = True
@@ -656,6 +838,7 @@ class Module(ModuleBase):
         else:
             raise ValueError("Unknown action")
         self.save(True)
+        self.listed = 0.0                      # the list shows it at once
         self.redraw(now)
         return msg
 

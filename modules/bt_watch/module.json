@@ -1,13 +1,14 @@
 {
   "id": "bt_watch",
   "name": "Bluetooth watch (ESPresense)",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "netmaster": "0.2.29",
   "author": "NetMaster",
-  "description": "Alerts when an unknown Bluetooth device, such as a phone, a watch or headphones, comes close to your home and stays. Uses the ESPresense receivers you already have in Home Assistant. A phone with Bluetooth off, or one that does not send anything, is never seen, so use it as an extra clue and not as a burglar alarm. Also has a guide that calibrates the receivers.",
+  "description": "Alerts when an unknown Bluetooth device, such as a phone, a watch or headphones, comes close to your home and stays. Uses the ESPresense receivers you already have in Home Assistant. A phone with Bluetooth off, or one that does not send anything, is never seen, so use it as an extra clue and not as a burglar alarm. Also lists every Bluetooth device under Devices, and has a guide that calibrates the receivers.",
   "provides": [],
   "requires": [],
-  "files": ["module.py", "strings.tsv"],
+  "files": ["module.py", "strings.tsv", "web.js", "web.css"],
+  "web": ["web.js", "web.css"],
   "settings": [
     {"key": "url", "label": "Home Assistant address", "type": "text", "default": "", "help": "Leave empty when NetMaster runs as an add-on in Home Assistant. Otherwise for example http://192.168.1.20:8123"},
     {"key": "token", "label": "Long-lived access token", "type": "password", "help": "Leave empty when NetMaster runs as an add-on in Home Assistant. Otherwise create one under your profile in Home Assistant → Security. It must belong to an administrator."},
@@ -28,6 +29,8 @@
   "actions": [
     {"id": "mine", "label": "It is mine", "panel_only": true},
     {"id": "forget", "label": "Remove", "panel_only": true},
+    {"id": "link", "label": "Link", "panel_only": true},
+    {"id": "unlink", "label": "Unlink", "panel_only": true},
     {"id": "learned", "label": "Finish learning now", "panel_only": true},
     {"id": "cal_phone", "label": "Choose", "panel_only": true},
     {"id": "cal_stop", "label": "Change", "panel_only": true},

@@ -27,24 +27,26 @@
     {
       "id": "bt_watch",
       "name": "Bluetooth watch (ESPresense)",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "author": "NetMaster",
-      "description": "Alerts when an unknown Bluetooth device, such as a phone, a watch or headphones, comes close to your home and stays. Uses the ESPresense receivers you already have in Home Assistant. A phone with Bluetooth off, or one that does not send anything, is never seen, so use it as an extra clue and not as a burglar alarm. Also has a guide that calibrates the receivers.",
+      "description": "Alerts when an unknown Bluetooth device, such as a phone, a watch or headphones, comes close to your home and stays. Uses the ESPresense receivers you already have in Home Assistant. A phone with Bluetooth off, or one that does not send anything, is never seen, so use it as an extra clue and not as a burglar alarm. Also lists every Bluetooth device under Devices, and has a guide that calibrates the receivers.",
       "provides": [],
       "requires": [],
       "netmaster": "0.2.29",
       "description_i18n": {
-        "sv": "Larmar när en okänd Bluetooth-enhet, till exempel en mobil, klocka eller hörlurar, kommer nära ditt hem och stannar kvar. Använder ESPresense-mottagarna du redan har i Home Assistant. En mobil med Bluetooth avstängt, eller som inte sänder något, syns aldrig, så se det som en extra ledtråd och inte som ett inbrottslarm. Har också en guide som kalibrerar mottagarna.",
-        "zh": "当未知蓝牙设备（如手机、手表或耳机）靠近你家并停留时提醒你。使用你在 Home Assistant 中已有的 ESPresense 接收器。关闭蓝牙或不发送信号的手机永远不会被发现，因此请把它当作额外线索，而不是防盗报警器。还提供校准接收器的向导。",
-        "hi": "जब कोई अनजान ब्लूटूथ डिवाइस, जैसे फ़ोन, घड़ी या हेडफ़ोन, आपके घर के पास आकर रुकता है तो अलर्ट देता है। Home Assistant में पहले से मौजूद ESPresense रिसीवर इस्तेमाल करता है। बंद ब्लूटूथ वाला या कुछ न भेजने वाला फ़ोन कभी नहीं दिखता, इसलिए इसे अतिरिक्त संकेत मानें, चोरी का अलार्म नहीं। इसमें रिसीवर कैलिब्रेट करने की गाइड भी है।",
-        "es": "Avisa cuando un dispositivo Bluetooth desconocido, como un móvil, un reloj o unos auriculares, se acerca a tu casa y se queda. Usa los receptores ESPresense que ya tienes en Home Assistant. Un móvil con el Bluetooth apagado, o que no emite nada, nunca se ve, así que úsalo como una pista más y no como alarma antirrobo. También incluye una guía para calibrar los receptores.",
-        "ar": "ينبّه عندما يقترب جهاز بلوتوث غير معروف، مثل هاتف أو ساعة أو سماعات، من منزلك ويبقى. يستخدم مستقبلات ESPresense الموجودة لديك في Home Assistant. الهاتف الذي أُوقف فيه البلوتوث أو لا يرسل شيئاً لا يظهر أبداً، لذا اعتبره دليلاً إضافياً وليس جهاز إنذار ضد السرقة. ويتضمن أيضاً دليلاً لمعايرة المستقبلات.",
-        "fr": "Alerte quand un appareil Bluetooth inconnu, comme un téléphone, une montre ou un casque, s'approche de chez vous et y reste. Utilise les récepteurs ESPresense que vous avez déjà dans Home Assistant. Un téléphone dont le Bluetooth est coupé, ou qui n'émet rien, n'est jamais vu : c'est un indice de plus, pas une alarme antivol. Comprend aussi un guide pour étalonner les récepteurs."
+        "sv": "Larmar när en okänd Bluetooth-enhet, till exempel en mobil, klocka eller hörlurar, kommer nära ditt hem och stannar kvar. Använder ESPresense-mottagarna du redan har i Home Assistant. En mobil med Bluetooth avstängt, eller som inte sänder något, syns aldrig, så se det som en extra ledtråd och inte som ett inbrottslarm. Listar också alla Bluetooth-enheter under Enheter och har en guide som kalibrerar mottagarna.",
+        "zh": "当未知蓝牙设备（如手机、手表或耳机）靠近你家并停留时提醒你。使用你在 Home Assistant 中已有的 ESPresense 接收器。关闭蓝牙或不发送信号的手机永远不会被发现，因此请把它当作额外线索，而不是防盗报警器。还会在“设备”下列出所有蓝牙设备，并提供校准接收器的向导。",
+        "hi": "जब कोई अनजान ब्लूटूथ डिवाइस, जैसे फ़ोन, घड़ी या हेडफ़ोन, आपके घर के पास आकर रुकता है तो अलर्ट देता है। Home Assistant में पहले से मौजूद ESPresense रिसीवर इस्तेमाल करता है। बंद ब्लूटूथ वाला या कुछ न भेजने वाला फ़ोन कभी नहीं दिखता, इसलिए इसे अतिरिक्त संकेत मानें, चोरी का अलार्म नहीं। यह डिवाइस के नीचे हर ब्लूटूथ डिवाइस की सूची भी दिखाता है और इसमें रिसीवर कैलिब्रेट करने की गाइड है।",
+        "es": "Avisa cuando un dispositivo Bluetooth desconocido, como un móvil, un reloj o unos auriculares, se acerca a tu casa y se queda. Usa los receptores ESPresense que ya tienes en Home Assistant. Un móvil con el Bluetooth apagado, o que no emite nada, nunca se ve, así que úsalo como una pista más y no como alarma antirrobo. También muestra todos los dispositivos Bluetooth en Dispositivos e incluye una guía para calibrar los receptores.",
+        "ar": "ينبّه عندما يقترب جهاز بلوتوث غير معروف، مثل هاتف أو ساعة أو سماعات، من منزلك ويبقى. يستخدم مستقبلات ESPresense الموجودة لديك في Home Assistant. الهاتف الذي أُوقف فيه البلوتوث أو لا يرسل شيئاً لا يظهر أبداً، لذا اعتبره دليلاً إضافياً وليس جهاز إنذار ضد السرقة. ويعرض أيضاً كل أجهزة البلوتوث ضمن الأجهزة، ويتضمن دليلاً لمعايرة المستقبلات.",
+        "fr": "Alerte quand un appareil Bluetooth inconnu, comme un téléphone, une montre ou un casque, s'approche de chez vous et y reste. Utilise les récepteurs ESPresense que vous avez déjà dans Home Assistant. Un téléphone dont le Bluetooth est coupé, ou qui n'émet rien, n'est jamais vu : c'est un indice de plus, pas une alarme antivol. Liste aussi tous les appareils Bluetooth sous Appareils et comprend un guide pour étalonner les récepteurs."
       },
       "sha256": {
-        "module.json": "936883743a3d9759b24cce73072bc90a2beac5a2c3044f36e5eca54e9004bd69",
-        "module.py": "50303db515c0f6eaa964a3e3c11c4bc2d25644b965e0a9d6059e012c9f5c4d3b",
-        "strings.tsv": "7f86c1659f7ac37edbb370c9ed5f6dd240b0d3e7545660baf638179b859b0daf"
+        "module.json": "1a5b8b515dd6f9d46e440280a18ac317aef21b553b6ce1ec87661e4a1f571b51",
+        "module.py": "eccacd264a9efff69c04bef32b1319ee060f8026f4345a70f2df9824a3444fdf",
+        "strings.tsv": "b9d2ce2073d80d492cbed40e8fecf4edcb9ecb8ba63b259608bface2dda1a433",
+        "web.js": "8b140e51e68ec59505b0c23f5bc495507d4edef1fd2849e75881c5c30447d8cd",
+        "web.css": "72540df5cd0354300ba06844d5bda949972483e16586f5b29d5194cd292bbe8c"
       }
     },
     {
