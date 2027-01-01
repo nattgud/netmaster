@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import html
+import http.client
 import http.cookiejar
 import re
 import ssl
@@ -17,7 +18,7 @@ LINE = re.compile(r"^\[(?P<msg>.+?)\](?P<rest>.*?)\s+\w+day, (?P<date>\w+ \d+,\d
 
 MAC = re.compile(r"\b(?:[0-9A-F]{2}[:-]){5}[0-9A-F]{2}\b", re.I)
 IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
-DEVICE_PAGES = ("DEV_device.htm", "DEV_device_info.htm", "DEV_device_dual_band.htm", "DEV_show_device.htm")
+DEVICE_PAGES = ("DEV_devices.htm", "DEV_device.htm", "DEV_device_info.htm", "DEV_device_dual_band.htm", "DEV_show_device.htm")
 ENVELOPE = """<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <SOAP-ENV:Envelope xmlns:SOAPSDK1="http://www.w3.org/2001/XMLSchema" xmlns:SOAPSDK2="http://www.w3.org/2001/XMLSchema-instance" xmlns:SOAPSDK3="http://schemas.xmlsoap.org/soap/encoding/" xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/">
 <SOAP-ENV:Header><SessionID>A7D88AE69687E58D9A00</SessionID></SOAP-ENV:Header>
@@ -40,6 +41,18 @@ def page_clients(body: str) -> list[dict] | None:
     """The devices on a page called Attached Devices. None when the page holds no such list."""
     text = html.unescape(re.sub(r"<(?!/?(?:tr|th|td|h\d|b)\b)[^>]*>", " ", body, flags=re.I))
     out, head = {}, ""
+    rows = re.split(r"<tr\b[^>]*>", text, flags=re.I)
+    if all(len(MAC.findall(r)) < 2 for r in rows) and any(re.search(r"<td\b", r, re.I) and MAC.search(r) for r in rows):
+        # one device per table row: how it is connected stands in the last cell that says so (not in its name)
+        for row in rows:
+            m, ip = MAC.search(row), IP.search(row)
+            cells = [re.sub(r"<[^>]+>|\s+", " ", c).strip() for c in re.split(r"<td\b[^>]*>", row, flags=re.I)]
+            said = [c for c in cells if re.search(r"wired|wireless|\d(?:\.\d)?\s*ghz", c, re.I)]
+            if m and (ip or said):
+                out[m[0].lower().replace("-", ":")] = {"ip": ip[0] if ip else None, "conn": band(said[-1]) if said else None, "signal": None, "ssid": None}
+        if any(c["conn"] for c in out.values()) or len(out) > 1:
+            return [{"mac": k, **v} for k, v in out.items()]
+        out = {}
     for row in re.split(r"<tr\b[^>]*>|[\n;]", text, flags=re.I):
         plain = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", row)).strip()
         m = MAC.search(plain)
@@ -74,11 +87,16 @@ class Module(ModuleBase):
         super().__init__(ctx, settings, meta)
         self.host = (settings.get("host") or "").strip()
         self.clients: list[dict] | None = None  # the devices it says are connected; None: it has not told
-        self.soap_next = 0.0
-        self.page = ""      # where the list was found, so the other places are not tried every time
+        self.clients_ts = 0.0
+        self.reported = 0.0
+        self.ask_next = 0.0
+        self.way = ""       # where the list was found ("soap" or a page), so the other places are not tried every time
+        self.base = ""      # the address that answers NETGEAR's phone app
+        self.richer: bool | None = None     # whether it also answers the newer question, with band and network name
+        self.only_band: tuple[float, str] = (0.0, "wifi")   # when one band is switched off: the other one
         self.resyncs: list[float] = []  # times the router restarted its network (NTP sync)
 
-    def _fetch(self) -> str:
+    def _fetch(self, pages: tuple[str, ...] = ()) -> str:
         user, pw = self.settings.get("username") or "admin", self.settings.get("password") or ""
         auth = "Basic " + base64.b64encode(f"{user}:{pw}".encode()).decode()
         opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
@@ -103,23 +121,18 @@ class Module(ModuleBase):
             if not m:
                 raise Busy("Paused: someone is logged in to the router's web page")
             mine = True
-            try:
-                self.clients = self._page_clients(get)
-            except Exception as e:
-                self.clients = None
-                self.ctx.log.info("connected devices: %s", e)
+            for page in pages:
+                status, body = get(page)
+                if status == 200 and (found := page_clients(body)):
+                    self._found(found, page)
+                    break
             return m.group(1)
         finally:
             if mine:
                 get("LGO_logout.htm")
 
-    def _page_clients(self, get) -> list[dict] | None:
-        for page in [self.page] if self.page and self.page != "soap" else [] if self.page else DEVICE_PAGES:
-            status, body = get(page)
-            if status == 200 and (found := page_clients(body)):
-                self.page = page
-                return found
-        return None
+    def _found(self, clients: list[dict], way: str) -> None:
+        self.clients, self.clients_ts, self.way = clients, time.time(), way
 
     def _soap(self, base: str, service: str, action: str, args: str = "", cookie: str = "") -> tuple[str, str]:
         req = urllib.request.Request(f"{base}/soap/server_sa/", ENVELOPE.format(service=service, action=action, args=args).encode(), {
@@ -131,32 +144,66 @@ class Module(ModuleBase):
             return r.read().decode("utf-8", "replace"), (r.headers.get("Set-Cookie") or "").split(";")[0]
 
     def _soap_clients(self) -> list[dict] | None:
-        """The list the router gives NETGEAR's own phone app. Only asked when its web pages have none."""
+        """The list the router gives NETGEAR's own phone app. An access point lists the whole network there,
+        and says "wireless" only for the devices on its own Wi-Fi."""
         user, pw = (html.escape(self.settings.get(k) or d) for k, d in (("username", "admin"), ("password", "")))
-        for base in (f"https://{self.host}", f"http://{self.host}", f"http://{self.host}:5000"):
-            try:
-                body, cookie = self._soap(base, "DeviceConfig", "SOAPLogin", f"<Username>{user}</Username><Password>{pw}</Password>")
-                if not re.search(r"<ResponseCode>0+</ResponseCode>", body):
-                    continue
-                for action in ("GetAttachDevice2", "GetAttachDevice"):
-                    if (found := soap_clients(self._soap(base, "DeviceInfo", action, cookie=cookie)[0])):
-                        self.page = "soap"
-                        return found
-            except OSError:
+
+        def ask(base: str, service: str, action: str, args: str = "", cookie: str = "") -> tuple[str, str]:
+            try:        # some models hang up on a question they do not know: that must not stop the next one
+                return self._soap(base, service, action, args, cookie)
+            except (OSError, http.client.HTTPException):
+                return "", ""
+        for base in [self.base] if self.base else [f"http://{self.host}", f"https://{self.host}", f"http://{self.host}:5000"]:
+            body, cookie = ask(base, "DeviceConfig", "SOAPLogin", f"<Username>{user}</Username><Password>{pw}</Password>")
+            if not re.search(r"<ResponseCode>0+</ResponseCode>", body):
                 continue
+            try:
+                found = self._ask_clients(lambda s, a: ask(base, s, a, cookie=cookie)[0])
+            finally:
+                ask(base, "DeviceConfig", "SOAPLogout", cookie=cookie)     # leave no login behind
+            if found:
+                self.base = base
+                return found
         return None
 
+    def _ask_clients(self, ask) -> list[dict] | None:
+        found = None if self.richer else soap_clients(ask("DeviceInfo", "GetAttachDevice"))
+        if self.richer is not False:
+            more = soap_clients(ask("DeviceInfo", "GetAttachDevice2"))
+            if more or found:
+                self.richer = bool(more)
+            found = more or found
+        if not found:
+            return None
+        if any(c["conn"] == "wifi" for c in found):     # it does not say which band: clear when only one is on
+            if time.time() - self.only_band[0] > 1800:
+                on = [b for b, a in (("host_2g", "GetInfo"), ("host_5g", "Get5GInfo")) if "<NewEnable>0<" not in ask("WLANConfiguration", a)]
+                self.only_band = (time.time(), on[0] if len(on) == 1 else "wifi")
+            for c in found:
+                if c["conn"] == "wifi":
+                    c["conn"] = self.only_band[1]
+        return found
+
     def _read(self) -> str:
-        text = self._fetch()        # raises Busy when someone is logged in: then nothing more is asked
-        if self.clients is None and time.time() > self.soap_next:
-            self.clients = self._soap_clients()
-            if self.clients is None:
-                self.soap_next = time.time() + 6 * 3600     # this model does not tell: ask again much later
+        # The log is always first: it raises Busy when someone is logged in, and then nothing more is asked.
+        if self.way and self.way != "soap":
+            return self._fetch((self.way,))
+        text = self._fetch()
+        if self.way or time.time() > self.ask_next:
+            if (found := self._soap_clients()):
+                self._found(found, "soap")
+            elif not self.way:
+                text = self._fetch(DEVICE_PAGES)
+                if not self.way:
+                    self.ask_next = time.time() + 3600      # this model does not tell: ask again later
+        if self.clients is not None and time.time() - self.clients_ts > 1800:
+            self.clients, self.way, self.base, self.richer = None, "", "", None     # it stopped telling: look everywhere again
         return text
 
     def _report(self) -> None:
-        if self.clients is None or not hasattr(self.ctx, "access_point_read"):  # NetMaster 0.3.0 and later
+        if self.clients is None or self.clients_ts == self.reported or not hasattr(self.ctx, "access_point_read"):  # NetMaster 0.3.0 and later
             return
+        self.reported = self.clients_ts
         self.ctx.access_point_read(self.host)
         self.ctx.report_clients([{"mac": c["mac"], "ip": c["ip"], "ssid": c["ssid"], "signal": c["signal"],
                                   "ap_ip": self.host, "ap_conn": c["conn"]} for c in self.clients if c["conn"]])

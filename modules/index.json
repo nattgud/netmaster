@@ -188,7 +188,7 @@
     {
       "id": "netgear_log",
       "name": "NETGEAR router log",
-      "version": "1.2.1",
+      "version": "1.2.2",
       "author": "NetMaster",
       "description": "Reads the log from a NETGEAR router or access point that cannot send syslog (tested with R6850). Alerts when it restarts. NETGEAR only lets one admin in at a time, so it never logs out someone who is already logged in. Also tells which devices use its Wi-Fi.",
       "provides": [
@@ -198,8 +198,8 @@
       "requires": [],
       "netmaster": "0.4.0",
       "sha256": {
-        "module.json": "a46ea9b21f0aaa50454054369979b5feeca682b413dd72dc75f4496442556aa3",
-        "module.py": "f46730317e117dc19e5ded60eec774dab77addbd27016b9e4d63f1faddcdace4"
+        "module.json": "c610da238a8eb1e76da27d36fdf54c010bf74ca938de1eaeb14c2c8ce0d227cd",
+        "module.py": "3ce0ffbaff7f2ab84906580918d69e4a92be1c838c28db35a37f5525a44725d4"
       }
     },
     {
