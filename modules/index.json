@@ -293,9 +293,9 @@
     {
       "id": "tplink_router",
       "name": "TP-Link router",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "NetMaster",
-      "description": "Reads the system log, connected clients and live traffic from a TP-Link router (Archer and Deco models supported by tplinkrouterc6u). Adds a security check of the router's settings and lets you pause a device's internet. Never logs you out: if you are logged in to the router's web page, it waits.",
+      "description": "Reads the system log, connected clients and live traffic from a TP-Link router (Archer and Deco models supported by tplinkrouterc6u). Adds a security check of the router's settings and lets you pause a device's internet, turn the Wi-Fi off for a while and restart the router. Never logs you out: if you are logged in to the router's web page, it waits.",
       "provides": [
         "router",
         "logs"
@@ -303,9 +303,19 @@
       "requires": [
         "tplinkrouterc6u>=5.0"
       ],
+      "netmaster": "0.2.29",
+      "description_i18n": {
+        "sv": "Läser systemloggen, anslutna enheter och trafik i realtid från en TP-Link-router (Archer- och Deco-modeller som stöds av tplinkrouterc6u). Kontrollerar routerns säkerhetsinställningar och låter dig pausa internet för en enhet, stänga av wifi en stund och starta om routern. Loggar aldrig ut dig: är du inloggad på routerns webbsida så väntar den.",
+        "zh": "读取 TP-Link 路由器（tplinkrouterc6u 支持的 Archer 和 Deco 型号）的系统日志、已连接设备和实时流量。检查路由器的安全设置，并可暂停设备上网、暂时关闭 Wi-Fi 和重启路由器。绝不会让你退出登录：如果你已登录路由器网页，它会等待。",
+        "hi": "TP-Link राउटर (tplinkrouterc6u द्वारा समर्थित Archer और Deco मॉडल) से सिस्टम लॉग, जुड़े डिवाइस और लाइव ट्रैफ़िक पढ़ता है। राउटर की सुरक्षा सेटिंग जाँचता है और किसी डिवाइस का इंटरनेट रोकने, Wi-Fi थोड़ी देर बंद करने और राउटर रीस्टार्ट करने देता है। आपको कभी लॉग आउट नहीं करता: आप राउटर के वेब पेज पर लॉग इन हों तो यह इंतज़ार करता है।",
+        "es": "Lee el registro del sistema, los dispositivos conectados y el tráfico en directo de un router TP-Link (modelos Archer y Deco compatibles con tplinkrouterc6u). Comprueba la seguridad de sus ajustes y permite pausar internet de un dispositivo, apagar el Wi-Fi un rato y reiniciar el router. Nunca cierra tu sesión: si estás en la página web del router, espera.",
+        "ar": "يقرأ سجل النظام والأجهزة المتصلة والحركة المباشرة من راوتر TP-Link (طرازات Archer وDeco التي يدعمها tplinkrouterc6u). يفحص إعدادات الأمان ويتيح إيقاف الإنترنت عن جهاز، وإيقاف Wi-Fi لفترة، وإعادة تشغيل الراوتر. لا يسجّل خروجك أبداً: إن كنت داخل صفحة الراوتر فإنه ينتظر.",
+        "fr": "Lit le journal système, les appareils connectés et le trafic en direct d'un routeur TP-Link (modèles Archer et Deco pris en charge par tplinkrouterc6u). Vérifie la sécurité de ses réglages et permet de suspendre Internet pour un appareil, de couper le Wi-Fi un moment et de redémarrer le routeur. Ne vous déconnecte jamais : si vous êtes connecté à la page du routeur, il attend."
+      },
       "sha256": {
-        "module.json": "c6166a9224cd05cfd128a5a88c316d9d514e2832c9ecbe2600f0326f2902bd7b",
-        "module.py": "d870c5be6ed52b0e3d317fd201913ae06f1deac85772529a968495097cb1dac3"
+        "module.json": "f3202954005c90611789537e7a51974c49a9459d262908c35e5f36a44fe1617c",
+        "module.py": "adb449e845f7416194674f29e2fdb13f8fc34641454924580d152fc0d970d400",
+        "strings.tsv": "a3898c561b2cd183b5ccc4af3cd2f4a85b8f4a8ec3455fb006bdd20f6d1fa310"
       }
     },
     {
@@ -380,6 +390,29 @@
         "module.json": "4a365761c291d1bb6051dbc55642d66233344ff5e0be76bfdf116642825ed89f",
         "module.py": "bb512411f64eb93c56c66641206f08c0e1588c5e42db2a06624011ac3e71b315",
         "strings.tsv": "dd99780a4ccc2a5977332a7f40d4a804ed0df719fd84c0ad783fa0460f10f7bc"
+      }
+    },
+    {
+      "id": "wifi_health",
+      "name": "Wi-Fi health",
+      "version": "1.0.0",
+      "author": "NetMaster",
+      "description": "Finds faults that make many devices stop working at once: a whole Wi-Fi band that no longer answers, and devices that flood the network with messages. Shows which devices it is and keeps history. Has tools that find the fault, try to fix it by themselves and show if what you tried helped.",
+      "provides": [],
+      "requires": [],
+      "netmaster": "0.2.29",
+      "description_i18n": {
+        "sv": "Hittar fel som får många enheter att sluta fungera samtidigt: ett helt wifi-band som inte svarar, och enheter som översvämmar nätverket med meddelanden. Visar vilka enheter det är och sparar historik. Har verktyg som hittar felet, försöker laga det själva och visar om det du provade hjälpte.",
+        "zh": "发现让许多设备同时失灵的故障：整个 Wi-Fi 频段不再响应，以及用消息淹没网络的设备。显示是哪些设备并保留历史记录。 附带查找故障、自动尝试修复并显示你的尝试是否有效的工具。",
+        "hi": "ऐसी खराबियाँ ढूँढता है जिनसे कई डिवाइस एक साथ बंद हो जाते हैं: पूरा Wi-Fi बैंड जो जवाब नहीं देता, और डिवाइस जो नेटवर्क को संदेशों से भर देते हैं। दिखाता है कि कौन से डिवाइस हैं और इतिहास रखता है। इसमें ऐसे टूल हैं जो खराबी ढूँढते हैं, खुद ठीक करने की कोशिश करते हैं और दिखाते हैं कि आपकी कोशिश से मदद मिली या नहीं।",
+        "es": "Encuentra fallos que dejan sin funcionar muchos dispositivos a la vez: una banda Wi-Fi entera que no responde y dispositivos que inundan la red de mensajes. Muestra cuáles son y guarda el historial. Incluye herramientas que buscan el fallo, intentan arreglarlo solas y muestran si lo que probaste ha servido.",
+        "ar": "يكتشف الأعطال التي توقف أجهزة كثيرة معاً: نطاق Wi-Fi كامل لا يستجيب، وأجهزة تغرق الشبكة بالرسائل. يعرض الأجهزة المعنية ويحفظ السجل. يتضمن أدوات تبحث عن العطل وتحاول إصلاحه بنفسها وتبيّن إن كان ما جرّبته قد أفاد.",
+        "fr": "Trouve les pannes qui touchent beaucoup d'appareils à la fois : une bande Wi-Fi entière qui ne répond plus et des appareils qui inondent le réseau de messages. Montre lesquels et garde l'historique. Contient des outils qui trouvent la panne, essaient de la réparer seuls et montrent si votre essai a aidé."
+      },
+      "sha256": {
+        "module.json": "a5804d3ede355702705d43a3e7721ebba6eb27f5f8410715b03c4f2c244b843a",
+        "module.py": "b8ab0c0d01b590233a43b27c16022ee31c5848249b82fdb3765f46ab79b76f50",
+        "strings.tsv": "2bb0821c4c52df680fe0fd44bac9b52de7ff32708b502396c117886c64e56e3d"
       }
     }
   ]
