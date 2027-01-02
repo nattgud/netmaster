@@ -65,8 +65,8 @@ def zigbee_near(zigbee: int | None, ch: int, width="20") -> bool:
 
 
 def refused(home: dict, r: dict, what: str, value) -> bool:
-    """Has this router already said no to it?"""
-    return f"{r['host']}|{r['band']}|{what}|{value}" in home["refused"]
+    """Has this router already said no to it, or to every change of it?"""
+    return what in (r.get("locked") or ()) or f"{r['host']}|{r['band']}|{what}|{value}" in home["refused"]
 
 
 def users(r: dict, what: str) -> int:
@@ -176,6 +176,9 @@ def count(n: int, one: str, more: str) -> str:
 def make(home: dict) -> dict:
     """{"do": plans, "maybe": plans with a downside, "self": what the user has to do, "good": what is right already}."""
     out = {"do": [], "maybe": [], "self": [], "good": []}
+    for r in home["radios"]:
+        if "channel" in (r.get("locked") or ()):
+            out["self"].append({"area": "channels", "label": f"{r['name']} {BANDS.get(r['band'], '')}".strip(), "value": "This router does not let NetMaster change the channel, so it stays where it is", "state": "", "tech": []})
     good = lambda area, label, value: out["good"].append({"area": area, "label": label, "value": value, "state": "up", "tech": []})
     after = {}          # host -> the 5 GHz channel it will have
     for band, label in BANDS.items():
@@ -188,7 +191,7 @@ def make(home: dict) -> dict:
             name, changes = f"{r['name']} {label}", []
             if i in moved:
                 changes.append(("channel", str(then[i][0]), f"channel {now[i][0]} → {then[i][0]}"))
-            elif r.get("channel") == "auto" and then != now and len(radios) + len(fixed) > 1:
+            elif r.get("channel") == "auto" and not refused(home, r, "channel", now[i][0]) and then != now and len(radios) + len(fixed) > 1:
                 changes.append(("channel", str(now[i][0]), f"stays on channel {now[i][0]}"))     # or it could move into another one's space later
             if then[i][1] != now[i][1]:
                 changes.append(("width", str(then[i][1]), f"width {now[i][1]} → {then[i][1]} MHz"))
@@ -325,6 +328,8 @@ def look(band: str, home: dict, radios: list[dict], then: list[tuple], everyone:
     elif len(everyone) > 1:
         out.append(("degraded", "Your own routers", count(left, "1 pair still shares space, there is not room for all", "# pairs still share space, there is not room for all")) if left else
                    ("up", "Your own routers", "none of them disturbs another afterwards"))
+    for name in dict.fromkeys(s["r"]["name"] for s in steps if "proven" in s["r"] and s["what"] not in s["r"]["proven"]):
+        out.append(("", name, "NetMaster has not changed this here before, so it checks that the router takes it"))
     near = sum(loud(n.get("signal")) >= 0.4 and any(clash(band, x, (n["ch"], "20" if band == "2g" else "80")) for _, x in mine) for n in home["foreign"] if (n["ch"] <= 14) == (band == "2g"))
     out.append(("", "Neighbours", "not known, NetMaster's computer hears no Wi-Fi") if not home["heard"] else
                ("up", "Neighbours", "no strong network in the same space") if not near else

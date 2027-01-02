@@ -22,7 +22,7 @@ log = logging.getLogger("netmaster.planned")
 MAC = re.compile(r"(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}")
 IP = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 BACK_S = 300        # a router that has been away longer than this has a problem
-DOWN_S = 45         # one that has answered all along until then did not go down at all
+DOWN_S = 60         # one that has answered all along until then did not restart
 SETTLE_S = 30       # after that it is worth measuring again
 GRACE_S = 90        # the devices need this long to find their way back
 WAN_S = 120         # a main router gets its internet connection back some time after it answers
@@ -69,7 +69,7 @@ class Planned:
                 gone |= {host} | {m for m, d in list(self.inventory.devices.items()) if d.get("ip") == host}
             w = self.windows[key] = {"host": host, "name": name, "what": what, "bands": list(bands), "start": now, "silent": False, "back": None,
                                      "until": now + (BACK_S if restart else seconds or math.inf), "gone": gone,
-                                     "wide": restart and (wide or host in up), "told": not restart, "answered": None}
+                                     "wide": restart and (wide or host in up), "told": not restart, "answered": None, "missed": 0}
         try:
             yield
         except BaseException:
@@ -181,8 +181,15 @@ class Planned:
         answers = await asyncio.to_thread(ping_once, w["host"], 900) is not None
         now = time.time()
         if not answers:
-            w["silent"], w["answered"] = True, None
-        elif w["silent"] or now - w["start"] > DOWN_S:
+            w["missed"] += 1                # one lost answer is not a restart
+            w["silent"], w["answered"] = w["silent"] or w["missed"] > 1, None
+        elif not w["silent"]:
+            w["missed"] = 0
+            if now - w["start"] > DOWN_S:
+                self._drop(w)
+                self.events.emit("system", "warning", f"{w['name']} did not restart", "It has answered all the time since the command was sent. "
+                                 "Try again, or take out its power for ten seconds.", w["host"])
+        else:
             w["answered"] = w["answered"] or now
             if w["wide"] and now - w["answered"] < WAN_S and self.net.internet:
                 got = await asyncio.gather(*(asyncio.to_thread(ping_once, t.host, 900) for t in self.net.internet))
@@ -190,10 +197,13 @@ class Planned:
                     return
             w["back"] = time.time()
 
-    def _end(self, w: dict) -> None:
+    def _drop(self, w: dict) -> None:
         with self._lock:
             for k in [k for k, x in self.windows.items() if x is w]:
                 self.windows.pop(k)
+
+    def _end(self, w: dict) -> None:
+        self._drop(w)
         if w["what"] != "restart":
             return
         self.past = [*self.past[-19:], (w["host"], w["start"], w["back"] or math.inf)]

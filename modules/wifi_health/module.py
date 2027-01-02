@@ -238,7 +238,7 @@ class Module(ModuleBase):
             self.answered = {m: float(t) for m, t in json.loads(self.file.read_text("utf-8")).items()}
         except (OSError, ValueError, AttributeError, TypeError):
             self.answered = {}      # MAC -> when it last answered
-        self.no_file = ctx.data_dir / "refused.json"
+        self.no_file = ctx.data_dir / "refused2.json"     # the first file blamed routers for what NetMaster asked in the wrong way
         try:
             self.refused = {k: float(t) for k, t in json.loads(self.no_file.read_text("utf-8")).items() if time.time() - t < FORGET_S}
         except (OSError, ValueError, AttributeError, TypeError):
@@ -1094,7 +1094,7 @@ class Module(ModuleBase):
         try:
             self.no_file.write_text(json.dumps(self.refused), "utf-8")
         except OSError as e:
-            self.ctx.log.warning("refused.json: %s", e)
+            self.ctx.log.warning("refused2.json: %s", e)
 
     async def revert(self, lots: list[list[dict]]) -> None:
         """Takes back what was done of a plan that could not be finished."""

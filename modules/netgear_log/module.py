@@ -568,7 +568,7 @@ class Module(ModuleBase):
                 value += f" · {self.radio_error[band]}"
             rows.append({"label": f"{name} {label}", "value": value, "state": "up" if on else "degraded" if until else "", "actions": [self._switch(band, on)]})
         kind = "main router" if self.host == self.ctx.gateway else "access point"
-        again = time.time() - self.restarted < 120
+        again = time.time() - self.restarted < 120 and self.ctx.expected(self.host)
         rows.append({"label": name, "value": "restarting, back in about two minutes" if again else self.last_error or kind, "state": "degraded" if self.last_error and not again else "",
                      "actions": [*([{"id": "read_wifi", "label": "Try again"}] if self.last_error and not again else []), self._button("restart", "", "Restart", "Yes, restart it")]})
         return {"panels": [{"id": "wifi-control", "place": "network/wifi", "place_label": "Wi-Fi", "list": "wifi-control", "title": "Wi-Fi on and off", "rows": rows,

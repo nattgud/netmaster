@@ -188,7 +188,7 @@
     {
       "id": "netgear_log",
       "name": "NETGEAR router",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "author": "NetMaster",
       "description": "Reads the log from a NETGEAR router or access point (tested with R6850), since it cannot send it, and alerts when it restarts. Tells which devices use its Wi-Fi, lets you turn the Wi-Fi off for a while and restart the router. With the module Network health it can also make the Wi-Fi faster. NETGEAR only lets one person in at a time, so it never logs out someone who is already logged in.",
       "provides": [
@@ -207,8 +207,8 @@
         "fr": "Lit le journal d'un routeur ou point d'accès NETGEAR (testé avec R6850), car il ne peut pas l'envoyer, et alerte quand il redémarre. Indique quels appareils utilisent son Wi-Fi, permet d'éteindre le Wi-Fi un moment et de redémarrer le routeur. Avec le module Santé du réseau, il peut aussi rendre le Wi-Fi plus rapide. NETGEAR ne laisse entrer qu'une personne à la fois : il ne déconnecte donc jamais quelqu'un déjà connecté."
       },
       "sha256": {
-        "module.json": "8fab40688cd3230afe2c03957b38e1273a84869682064f08b67e4988e00a3b11",
-        "module.py": "1278c68660c2fda8495f467d2f3667ce33e0c1dd752c642d5c1b48cb82db0a4f",
+        "module.json": "51ec7d0474051134a664d1053744ba3f377b8ae683521d6c8c1434bffd9808cb",
+        "module.py": "757e8392b49e0752c470710d6d9fdd6a928f83381fc7e3f3768c8da647486ccf",
         "wifipages.py": "bd7e4ce668107d0f2a7a01a2034c65ac097c3c6a5a27a2eeb41cfa39ffb08467",
         "strings.tsv": "a8eabe729e25516c386fa8d047ac681bfe91c9fc6419fde5c57e62a7a22beba7"
       }
@@ -311,7 +311,7 @@
     {
       "id": "tplink_router",
       "name": "TP-Link router",
-      "version": "1.6.0",
+      "version": "1.6.1",
       "author": "NetMaster",
       "description": "Reads the system log, connected clients and live traffic from a TP-Link router (Archer and Deco models supported by tplinkrouterc6u). Adds a security check of the router's settings and lets you pause a device's internet, turn the Wi-Fi off for a while and restart the router. With the module Network health it can also choose better Wi-Fi channels. Never logs you out: if you are logged in to the router's web page, it waits.",
       "provides": [
@@ -333,9 +333,9 @@
         "fr": "Lit le journal système, les appareils connectés et le trafic en direct d'un routeur TP-Link (modèles Archer et Deco pris en charge par tplinkrouterc6u). Vérifie la sécurité de ses réglages et permet de suspendre Internet pour un appareil, de couper le Wi-Fi un moment et de redémarrer le routeur. Ne vous déconnecte jamais : si vous êtes connecté à la page du routeur, il attend. Avec le module Wi-Fi health, il peut aussi choisir de meilleurs canaux."
       },
       "sha256": {
-        "module.json": "d84ba2466cdec9057e1d10f6c1cedf13929da81d0365fabfe413ad6784929e9a",
-        "module.py": "f914f830afb8faa3cc3cf5801d1c546e67b33a8574954e47a872fd4f3dbd86b0",
-        "strings.tsv": "965c1a4a0d77075bb8f4dc32d2333b5fe6960e5ce891bbde9cc7a6893401e290"
+        "module.json": "f56048dcaf277d4e5155ec4fd6b6a136d0b8f7107cd4a8ed546f3d913f28f8e0",
+        "module.py": "72a1b043bb8d2e8d6f8ef875b21dd2f977b31b1f878592204912e7ef2b1d394f",
+        "strings.tsv": "956e36de365a2bd26b406b1c7c1cb13ed7d4c5a759c066660a957d9d267b5c23"
       }
     },
     {
@@ -418,7 +418,7 @@
     {
       "id": "wifi_health",
       "name": "Network health",
-      "version": "2.2.0",
+      "version": "2.2.1",
       "author": "NetMaster",
       "description": "Checks the internet, cables and addresses, the routers and their settings, the Wi-Fi channels and every device, and says in plain words what is wrong, what can be better and what to do, with the measured values for those who want them. Can fix much of it by itself. Also alerts when a whole Wi-Fi band stops answering.",
       "provides": [
@@ -435,14 +435,14 @@
         "fr": "Vérifie internet, les câbles et les adresses, les routeurs et leurs réglages, les canaux Wi-Fi et chaque appareil, et dit simplement ce qui ne va pas, ce qui peut être amélioré et quoi faire, avec les valeurs mesurées pour ceux qui les veulent. Peut en réparer une grande partie seul. Prévient aussi quand une bande Wi-Fi entière ne répond plus."
       },
       "sha256": {
-        "module.json": "d98e2f4386d137d800929e4f28f9917bf21b0460004f55078d2f98df5a2a893e",
-        "module.py": "dfcb57ecfde94a010e2139e3e058032c3e3f61ced8ff51ec46a868e89c763b12",
+        "module.json": "9a21bfe345d39a0d4870ec7940b4cdcf2a4f408e132f976214cabef721cd3784",
+        "module.py": "19dbec305f225e3add53d6ace3e844a24fc524957f6b3c530a577c2f0ec3cc5b",
         "report.py": "8557b5270e8344d2cd487d0627d3daf4be4eb81dc1d752b23f4745d4153f8af6",
-        "plan.py": "afac15428e6c8c1265d9ba8b64a2d83a92c163dd1b0bef95d353e3e82cf0bfdd",
+        "plan.py": "3f11697829abf3907e24baa7500d172c199a46c2918e5d4c800a7440fe646578",
         "deep.py": "d11969a177b2d63e68f43aa14187ba455ca877d3038315658a8829957b713ac3",
         "web.js": "1b32a6041441668389e4c4d5ab655032809eb7330d1bba825b48de287185a5a3",
         "web.css": "ba579a28893eb7d67875deb5c0379f1bf8fce0cd42fcdbd7813d82f316bdaf53",
-        "strings.tsv": "999d3311dbd06292721d356b8398e1284c7e4d15bb424bc09a74712bbf5c3ab0"
+        "strings.tsv": "de468a6a58a6721664634dd5193196f9f0b8a35bdc8cd31319dd0c404675850e"
       }
     }
   ]
