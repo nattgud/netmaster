@@ -132,3 +132,42 @@
   .zb-fold summary .zb-more { position: absolute; inset-inline-end: .2rem; top: .4rem; }
 }
 [dir="rtl"] .mp-sec[open]:has(> .mp-sec-body > .zb-stick) > summary::after, [dir="rtl"] .zb-fold details[open] > summary .zb-more { transform: rotate(-90deg); }
+
+/* The channels: the picture first in its box, in real pixels, with a corner to drag */
+.mod-panel:has(> .mp-sec .zb-spec) { display: flex; flex-direction: column; box-sizing: border-box; }
+.mod-panel:has(> .mp-sec .zb-spec) > * { order: 2; }
+.mod-panel:has(> .mp-sec .zb-spec) > .panel-head { order: 0; }
+.mod-panel > .mp-sec:has(.zb-spec) { order: 1; border: 0; padding: 0; margin: 0 0 8px; }
+.mod-panel > .mp-sec:has(.zb-spec) > summary { display: none; }
+.zb-spec { position: relative; direction: ltr; width: 0; min-width: 100%; user-select: none; -webkit-user-select: none; }   /* never holds the box open when it gets narrower */
+.zb-sp-plot { min-width: 0; overflow: hidden; }
+.zb-sp-plot svg { display: block; font: 12px system-ui, "Segoe UI", Arial, sans-serif; }
+.zb-sp-plot svg + svg { margin-top: 14px; }
+.zb-sp-title { fill: var(--text); font-size: 13px; font-weight: 600; }
+.zb-sp-axis { stroke: var(--muted); }
+.zb-sp-tick { fill: var(--muted); font-size: 11px; text-anchor: middle; }
+.zb-sp-net { fill: var(--muted); fill-opacity: .13; stroke: var(--muted); cursor: help; }
+.zb-sp-net.own { fill: var(--accent); fill-opacity: .32; stroke: var(--accent); stroke-width: 2; }
+.zb-sp-net.bad { stroke: var(--bad); stroke-width: 2; }
+.zb-sp-net.hot { fill-opacity: .6; }
+.zb-sp-name { fill: var(--text); text-anchor: middle; cursor: help; outline: none; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+.zb-sp-name.own { fill: var(--accent); font-weight: 600; }
+.zb-sp-name.hot, .zb-sp-name:focus-visible { text-decoration: underline; }
+.zb-sp-ch { fill: var(--muted); }
+.zb-sp-bt { stroke: var(--info); stroke-width: 2; }
+.zb-sp-zb { fill: var(--warn); font-weight: 600; }
+.zb-sp-noise { fill: var(--warn); fill-opacity: .4; }
+.zb-sp-noise.now { fill-opacity: 1; }
+.zb-sp-zbline { stroke: var(--warn); stroke-dasharray: 3 3; }
+.zb-sp-tip { position: absolute; z-index: 20; width: max-content; max-width: min(320px, 100%); box-sizing: border-box; padding: 8px 10px; pointer-events: none; background: var(--panel);
+  border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 18px rgb(0 0 0 / 30%); font-size: 13px; }
+.zb-sp-tip[hidden] { display: none; }
+.zb-sp-tip b { overflow-wrap: anywhere; }
+.zb-sp-tip b.own { color: var(--accent); }
+.zb-sp-tip dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; margin: 6px 0 0; }
+.zb-sp-tip dt { color: var(--muted); }
+.zb-sp-tip dd { margin: 0; overflow-wrap: anywhere; }
+.zb-sp-grip { position: absolute; right: -6px; bottom: -6px; width: 24px; height: 24px; min-height: 0; padding: 0; border: 0; cursor: nwse-resize; touch-action: none; opacity: .6;
+  background: linear-gradient(135deg, transparent 55%, var(--muted) 55% 62%, transparent 62% 72%, var(--muted) 72% 79%, transparent 79%) no-repeat center / 15px 15px; }
+.zb-sp-grip:hover, .zb-sp-grip:focus-visible { opacity: 1; }
+@media (hover: none) { .zb-sp-grip { width: 36px; height: 36px; } }

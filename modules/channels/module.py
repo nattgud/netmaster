@@ -74,10 +74,20 @@ def _iw_iface() -> str | None:
     return m.group(1) if m else None
 
 
+def iw_security(part: str, line: str) -> set[str]:
+    if part == "WPA":
+        return {"WPA"}
+    if "802.1X" in line or "EAP" in line:
+        return {"WPA2 Enterprise"}
+    return {name for key, name in (("PSK", "WPA2"), ("SAE", "WPA3"), ("OWE", "Enhanced Open")) if key in line}
+
+
 def parse_iw(text: str) -> list[dict]:
-    nets, cur = [], None
+    nets, cur, part = [], None, ""
     for raw in text.splitlines():
         line = raw.strip()
+        if not line.startswith("*"):
+            part = line.split(":", 1)[0]        # the part of the answer that the lines with * belong to
         m = re.match(r"BSS ([0-9a-f:]{17})", line)
         if m:
             cur = {"bssid": m.group(1), "ssid": "", "freq": None, "signal": None, "width": 20, "center": None, "_off": 0}
@@ -91,6 +101,16 @@ def parse_iw(text: str) -> list[dict]:
             cur["signal"] = float(line.split()[1])
         elif line.startswith("SSID:"):
             cur["ssid"] = line[5:].strip()
+        elif line.startswith("capability:"):
+            cur["_sec"] = {"WEP"} if "Privacy" in line else set()
+        elif "Authentication suites:" in line and part in ("RSN", "WPA"):
+            cur.setdefault("_sec", set()).update(iw_security(part, line.split(":", 1)[1] if part in line[:4] else line))
+        elif part == "WPS" and (m := re.match(r"\* (Manufacturer|Model):\s*(.+)", line)):
+            cur["_" + m.group(1).lower()] = m.group(2).strip()
+        elif part == "BSS Load" and (m := re.match(r"\* (station count|channel utili[sz]ation):\s*(\d+)", line)):
+            cur["clients" if m.group(1)[0] == "s" else "load"] = int(m.group(2)) if m.group(1)[0] == "s" else round(int(m.group(2)) / 2.55)
+        elif m := re.match(r"(HT|VHT|HE|EHT) capabilities", line):
+            cur["wifi"] = max(cur.get("wifi", 0), {"HT": 4, "VHT": 5, "HE": 6, "EHT": 7}[m.group(1)])
         elif "secondary channel offset:" in line:
             off = line.split(":", 1)[1].strip()
             cur["_off"] = 1 if off == "above" else -1 if off == "below" else 0
@@ -114,6 +134,12 @@ def parse_iw(text: str) -> list[dict]:
             n["center"] = n["freq"]
         n.pop("_off", None)
         n.pop("_seg", None)
+        sec = n.pop("_sec", None)
+        if sec is not None:
+            n["security"] = "/".join(sorted(sec - {"WEP"} or sec)) or "Open"
+        maker = " ".join(dict.fromkeys(filter(None, (n.pop("_manufacturer", ""), n.pop("_model", "")))))
+        if maker:
+            n["maker"] = maker[:60]
         n["width_known"] = True
         out.append(n)
     return out
@@ -121,16 +147,22 @@ def parse_iw(text: str) -> list[dict]:
 
 def parse_netsh(text: str) -> list[dict]:
     """netsh output is in the computer's language, so look at the values, not the labels."""
-    nets, ssid = [], ""
+    nets, ssid, sec = [], "", ""
     for raw in text.splitlines():
         if ":" not in raw:
             continue
         key, val = (x.strip() for x in raw.split(":", 1))
         if re.match(r"^SSID \d+$", key):
-            ssid = val
+            ssid, sec = val, ""
+        elif not sec and (m := re.match(r"(WPA\d?)\b.*?(Enterprise|802\.1x)?$", val, re.I)):
+            sec = m.group(1).upper() + (" Enterprise" if m.group(2) else "")
+        elif not sec and re.fullmatch(r"(?i)open|öppen|öppna|abierta|ouvert|开放式?", val):
+            sec = "Open"
         elif re.match(r"^BSSID \d+$", key) and re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", val, re.I):
             nets.append({"bssid": val.lower(), "ssid": ssid, "freq": None, "signal": None, "width": 20,
-                         "width_known": False, "_band": None})
+                         "width_known": False, "_band": None} | ({"security": sec} if sec else {}))
+        elif nets and (m := re.fullmatch(r"802\.11(n|ac|ax|be)", val)):
+            nets[-1]["wifi"] = {"n": 4, "ac": 5, "ax": 6, "be": 7}[m.group(1)]
         elif nets and re.fullmatch(r"\d{1,3}\s*%", val):
             nets[-1]["signal"] = int(val.rstrip("% ")) / 2 - 100  # Windows' percent back to dBm
         elif nets and re.fullmatch(r"\d+(?:[.,]\d+)?\s*GHz", val):
@@ -661,10 +693,56 @@ class Module(ModuleBase):
         when = [f"Wi-Fi scanned {time.strftime('%H:%M', time.localtime(self.wifi_ts))}" if self.wifi_ts else "",
                 f"Zigbee scanned {time.strftime('%Y-%m-%d %H:%M', time.localtime(self.zb['ts']))}" if self.zb.get("found") and self.zb.get("ts") else ""]
         return {"title": "Wi-Fi and Zigbee channels", "subtitle": " · ".join(w for w in when if w),
-                "svg": draw(a), "rows": rows, "progress": self.busy,
+                "rows": rows, "sections": [{"id": "spectrum", "title": "Channels", "open": True, "view": "spectrum", **self._spectrum(a)}], "progress": self.busy,
                 "note": "Measured where NetMaster's computer stands. Teal: your Wi-Fi. Grey: neighbours. Orange: Zigbee "
                         "(bars show the typical noise ZHA measured per channel over many scans; your own channel has no bar, since its own traffic would count as noise). Blue ticks: Bluetooth advertising channels. "
                         "Red: overlaps with yours."}
+
+    def _who(self, n: dict, nets: list[dict], radios: list[dict]) -> str:
+        """Which router a network comes from: one of the home's own, or the maker when it is someone else's."""
+        mac = [int(x, 16) for x in n["bssid"].split(":")]
+        hosts = {r["host"]: r["name"] for r in radios if r.get("host")}
+        for m, d in self.ctx.devices().items():
+            try:
+                o = [int(x, 16) for x in m.split(":")]
+            except ValueError:
+                continue
+            # a router's networks have nearly the same address as the router itself: another last part, or a marked first one
+            if len(o) == 6 and o[1:5] == mac[1:5] and abs(o[5] - mac[5]) <= 8 and (d.get("ip") in hosts or o[5] == mac[5] or n["own"]):
+                return hosts.get(d.get("ip")) or d.get("name") or d.get("hostname") or d.get("vendor") or ""
+        if n["own"]:
+            same = lambda x: x.get("ssid") == n["ssid"] and str(x.get("now") or x.get("channel")) == str(n["chan"])
+            mine = {r["name"] for r in radios if same(r)}
+            if len(mine) == 1 and sum(x["ssid"] == n["ssid"] and x["chan"] == n["chan"] for x in nets) == 1:
+                return mine.pop()
+        if n.get("maker"):
+            return n["maker"]
+        try:                                            # a marked first part hides the maker, without the mark it is known
+            return self.ctx._m.inventory.oui.lookup(":".join([f"{mac[0] & ~2:02x}", *n["bssid"].split(":")[1:]])) or ""
+        except Exception:
+            return ""
+
+    def _spectrum(self, a: dict) -> dict:
+        """What the picture of the channels needs (drawn by web.js, so it fits any size)."""
+        radios = []
+        for m in dict.fromkeys([*self.ctx.providers("wifi"), *self.ctx.providers("router")]):
+            try:
+                radios += m.wifi_settings() if hasattr(m, "wifi_settings") else []
+            except Exception:
+                pass                                    # only the router's name would be missing
+        zr = (zb_freq(a["zb"]) - 1, zb_freq(a["zb"]) + 1) if a["zb"] else None
+        own = [n for n in a["nets"] if n["own"]]
+        nets = []
+        for n in a["nets"]:
+            level = strength(n["signal"])
+            clash = sorted({m["ssid"] or "?" for m in own if m["bssid"] != n["bssid"] and overlap(n["range"], m["range"]) > 0}) if not n["own"] and level >= 2 else []
+            zb = bool(zr and n["band"] == 2 and overlap(n["range"], zr) > 0)
+            nets.append({"id": n["bssid"], "ssid": n["ssid"], "band": n["band"], "ch": n["chan"], "lo": n["range"][0], "hi": n["range"][1],
+                         "own": n["own"], "signal": n["signal"], "level": level, "width": n["width"] if n.get("width_known") else None,
+                         "router": self._who(n, a["nets"], radios), "clash": clash, "zigbee": zb, "bad": bool(clash) or (n["own"] and zb)}
+                        | {k: n[k] for k in ("security", "wifi", "clients", "load") if n.get(k) is not None})
+        noise = {ch: None if ch == a["zb"] else a["typical"].get(ch, a["energy"].get(ch)) for ch in ZB_CHANNELS}
+        return {"nets": nets, "zigbee": {"channel": a["zb"], "noise": noise}}
 
 
 # ---------- the ZHA tools in the panel ----------
@@ -1262,81 +1340,6 @@ def status_panel(rows, bad, problem: str = "") -> dict:
     return {"id": "zigbee-status", "tab": "overview", "title": "Zigbee devices",
             "subtitle": _count(bad, "1 needs attention", "{} need attention") if bad else "",
             "link": {"tab": "devices", "label": "Show all", "panel": "zigbee-devices"}, "rows": show}
-
-
-# ---------- drawing ----------
-def _esc(s: str) -> str:
-    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
-
-
-def draw(a: dict) -> str:
-    W, PAD = 760, 34
-    TEAL, GREY, ORANGE, RED, BLUE, TXT = "#2bb3a3", "#8a94a6", "#f0a030", "#e5534b", "#4c8dff", "#8a94a6"
-    out = []
-    y0 = 0
-
-    def band(title, lo, hi, ticks, nets, zigbee=False):
-        nonlocal y0
-        H = 220 if zigbee else 170
-        top, base = y0 + 44, y0 + 140
-        x = lambda f: PAD + (f - lo) / (hi - lo) * (W - 2 * PAD)
-        g = [f'<text x="{PAD}" y="{y0 + 14}" fill="{TXT}" font-size="13" font-weight="600">{_esc(title)}</text>',
-             f'<line x1="{PAD}" y1="{base}" x2="{W - PAD}" y2="{base}" stroke="{GREY}" stroke-width="1"/>']
-        for ch, f in ticks:
-            g.append(f'<line x1="{x(f):.1f}" y1="{base}" x2="{x(f):.1f}" y2="{base + 4}" stroke="{GREY}"/>'
-                     f'<text x="{x(f):.1f}" y="{base + 15}" fill="{TXT}" font-size="10" text-anchor="middle">{ch}</text>')
-        zr = (zb_freq(a["zb"]) - 1, zb_freq(a["zb"]) + 1) if a["zb"] else None
-        own = [n for n in nets if n["own"]]
-        labels = []
-        for n in sorted(nets, key=lambda n: (n["own"], n["signal"] or -100)):
-            lo_f, hi_f = n["range"]
-            if hi_f < lo or lo_f > hi:
-                continue
-            h = max(8.0, min(1.0, ((n["signal"] or -90) + 95) / 55) * (base - top))
-            x1, x2, sl = x(lo_f), x(hi_f), min(10.0, (x(hi_f) - x(lo_f)) / 5)
-            bad = not n["own"] and any(overlap(n["range"], m["range"]) > 0 and strength(n["signal"]) >= 2 for m in own) \
-                or (n["own"] and zr and overlap(n["range"], zr) > 0)
-            col = TEAL if n["own"] else GREY
-            g.append(f'<path d="M{x1:.1f},{base} L{x1 + sl:.1f},{base - h:.1f} L{x2 - sl:.1f},{base - h:.1f} L{x2:.1f},{base} Z" '
-                     f'fill="{col}" fill-opacity="{0.45 if n["own"] else 0.16}" stroke="{RED if bad else col}" '
-                     f'stroke-width="{2 if bad or n["own"] else 1}"/>')
-            if n["own"] or strength(n["signal"]) >= 3:
-                text = f'{(n["ssid"] or "?")[:18]} · {n["chan"]}'
-                cx, half, ty = (x1 + x2) / 2, len(text) * 2.9 + 4, base - h - 4
-                while any(abs(cx - px) < half + ph and abs(ty - py) < 11 for px, ph, py in labels):
-                    ty -= 11  # move up until it is clear of the labels already drawn
-                labels.append((cx, half, ty))
-                g.append(f'<text x="{cx:.1f}" y="{ty:.1f}" fill="{TEAL if n["own"] else TXT}" font-size="10" '
-                         f'text-anchor="middle">{_esc(text)}</text>')
-        if zigbee:
-            zy = base + 30
-            g.append(f'<text x="{PAD}" y="{zy + 44}" fill="{ORANGE}" font-size="10">Zigbee</text>')
-            for ch in ZB_CHANNELS:
-                f = zb_freq(ch)
-                cur = ch == a["zb"]
-                # other channels: the typical noise; the own channel: no bar height from its own traffic
-                e = None if cur else a["typical"].get(ch, a["energy"].get(ch))
-                eh = 4 + (e or 0) / 100 * 26
-                g.append(f'<rect x="{x(f) - 5:.1f}" y="{zy + 30 - eh:.1f}" width="10" height="{eh:.1f}" fill="{ORANGE}" '
-                         f'fill-opacity="{0.95 if cur else 0.35}" stroke="{RED if cur and any(overlap(n["range"], zr) > 0 for n in nets if n["own"]) else "none"}" stroke-width="2"/>'
-                         f'<text x="{x(f):.1f}" y="{zy + 42}" fill="{ORANGE if cur else TXT}" font-size="{11 if cur else 9}" '
-                         f'font-weight="{700 if cur else 400}" text-anchor="middle">{ch}</text>')
-                if cur:
-                    g.append(f'<line x1="{x(f):.1f}" y1="{top}" x2="{x(f):.1f}" y2="{zy}" stroke="{ORANGE}" stroke-dasharray="3,3"/>')
-            for ch, f in BLE_ADV.items():
-                g.append(f'<line x1="{x(f):.1f}" y1="{base - 10}" x2="{x(f):.1f}" y2="{base}" stroke="{BLUE}" stroke-width="2"/>'
-                         f'<text x="{x(f):.1f}" y="{base - 13}" fill="{BLUE}" font-size="8" text-anchor="middle">BT {ch}</text>')
-        out.extend(g)
-        y0 += H
-
-    n24 = [n for n in a["nets"] if n["band"] == 2]
-    n5 = [n for n in a["nets"] if n["band"] == 5]
-    band("2.4 GHz", 2398, 2490, [(c, wifi_freq(c)) for c in range(1, 14)], n24, zigbee=True)
-    if n5:
-        chans = sorted({n["chan"] for n in n5} | {36, 52, 100, 116, 132, 149})
-        band("5 GHz", 5160, 5850, [(c, wifi_freq(c)) for c in chans], n5)
-    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {y0}" width="{W}" height="{y0}" ' \
-           f'font-family="system-ui,Segoe UI,Arial,sans-serif">{"".join(out)}</svg>'
 
 
 # ---------- the Zigbee stick ----------

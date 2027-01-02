@@ -77,7 +77,7 @@
     {
       "id": "channels",
       "name": "Wi-Fi and Zigbee",
-      "version": "1.13.0",
+      "version": "1.14.0",
       "author": "NetMaster",
       "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. With ZHA in Home Assistant: add Zigbee devices step by step and see what ZHA does with them, check that they really work, remove devices, see every device's signal, battery and last contact, and ZHA's warnings in plain words. Watches the Zigbee stick: whether it answers, what changed, which devices did not follow a stick or channel change, and its own error counters. Tells when a sensor's values stand still although it still sends. Never changes a channel.",
       "provides": [
@@ -95,13 +95,13 @@
         "fr": "Montre quels réseaux Wi-Fi autour de vous partagent des canaux avec les vôtres, et où Wi-Fi, Zigbee (ZHA) et Bluetooth se chevauchent. Avec ZHA dans Home Assistant : ajoutez des appareils Zigbee pas à pas et voyez ce que ZHA en fait, vérifiez qu'ils fonctionnent vraiment, retirez des appareils, voyez le signal, la pile et le dernier contact de chacun, et les avertissements de ZHA en mots simples. Surveille la clé Zigbee : si elle répond, ce qui a changé, quels appareils n'ont pas suivi un changement de clé ou de canal, et ses propres compteurs d'erreurs. Prévient quand les valeurs d'un capteur restent figées alors qu'il émet encore. Ne change jamais de canal."
       },
       "sha256": {
-        "module.json": "14b82cd6c3a8f391e781cee7cea52d275acd53ed18c99a890943ea8a17b66add",
-        "module.py": "cad5fd952502d416fcb7d61acaaa0e71787cbde24d744745afc9dbdf1a358596",
+        "module.json": "b28c6cfa31008c312a86ef8e8cad4625c31a0bea4778b3d2caffd3d0bd5f2181",
+        "module.py": "a28ad96b371368a3b3a8d6d95735c6563170456185b8b06164269a4f0451edb2",
         "zhalink.py": "bf5605ffad3bf478c2e20371d2f9974ed2af1bcdf54dd19cb36733b5f4b2ab7e",
         "zbwatch.py": "8446022ce4db2742ba1a016dc34306021d21acb532b0f1a9ddb429196deb8cd7",
-        "strings.tsv": "7c25194dc9995833d933fa4c2862d6d40b81585ccbf195488b147dd9c62fd282",
-        "web.js": "354bf38933ebcc7415dd24851215d06633cb5da59c9a3485e7afca7633819a80",
-        "web.css": "5124179fcfc0f8bc1bd075f45337937a0469a3e3cd37672a32bdc6479d6811d1"
+        "strings.tsv": "99e98b57a75e5b99a8d9e3274b0530b304200223cfa140496a2481a59a3f2651",
+        "web.js": "dec25a0bf6150e441c6422b2a92b353fea8922ec0157df00dcd70c8644d635be",
+        "web.css": "57c11cc9037f3d1253fda81325e39ed991018a7028689edb905512d4cda22a48"
       }
     },
     {
