@@ -25,6 +25,10 @@ Lists. Most things are lists that any module can add to, so two modules that dea
                        {"place": "network/wifi", "list": "wifi-control", "title": "Wi-Fi on and off", "rows": [...]}.
                        NetMaster's own are "routers" (network/wifi) and "tools" (network/internet,
                        the part called Troubleshoot)
+    a router's row     "router": "192.168.0.1" puts a panel behind Manage on that router's row in the list of routers.
+                       "bands": {"2.4 GHz": {"on": true, "channel": 6}} and "badges": [{"text", "state"}] are shown on
+                       the row itself, and a row's "short" is its name there (NetMaster 0.4.6+)
+    graphs             "charts": true (or "folded") draws what record() has saved in that panel (NetMaster 0.4.6+)
     width              boxes stand side by side when there is room. "wide": true gives a box the whole width (a chart)
     contribute()       anything for other modules' lists: {"name of the list": [items]}. A module reads its list with
                        ctx.collect("name of the list"), and says in its own text what an item looks like. Example:
@@ -87,7 +91,7 @@ Several router modules may run at once (a firewall and a Wi-Fi controller): thei
 the one with block() is used for pausing.
 
 Helpers: HttpSession / http_request (JSON, forms, Basic auth, cookies, self-signed certificates),
-http_get, ServiceWatch. ctx.record(key, value, label, unit) keeps history and draws a graph in the card.
+http_get, ServiceWatch. ctx.record(key, value, label, unit) keeps history for a graph ("charts" in a panel).
 device_info(mac, ip) adds lines to a device's details in the device list. ctx.status() returns what
 GET /api/status does. A setting of type "select" with "options" shows a drop-down list.
 
@@ -99,7 +103,8 @@ so the user can turn the module's alerts on and off, and the module folder may h
 
 Any module may also return {"service": ServiceWatch(...).status()} from status() to show up in the
 Services panel ({"services": [...]} for several, each optionally with "value" and "detail" text),
-{"rows": [{"label", "value", "state": "up"|"degraded"|"down"}]} to list what it watches in its card,
+{"rows": [{"label", "value", "state": "up"|"degraded"|"down"}]} to list what it watches: shown under
+Monitoring when the module has no panel. Settings only hold choices, so there only rows with "setup": True show,
 and protect() -> {ip: reason} for devices that must never be paused.
 
 A module may also show its own panel on the Overview (the user can hide or move it like the others):

@@ -1214,7 +1214,7 @@ class Module(ModuleBase):
             if g["silent"]:
                 secs.append({"id": f"silent_{g['id']}", "title": g["label"], "badge": f"{len(g['silent'])} do not answer", "open": g["state"] == "down",
                              "rows": [{"label": n, "value": ip, "state": "down"} for n, ip in g["silent"]]})
-        over = {"id": "wifi-health", "tab": "overview", "link": {"tab": "network", "label": "Troubleshoot", "panel": "troubleshoot"}, "title": "Network health", "subtitle": sub, "rows": rows, "sections": secs,
+        over = {"id": "wifi-health", "place": "network/wifi", "place_label": "Wi-Fi", "charts": "folded", "link": {"tab": "network", "label": "Troubleshoot", "panel": "troubleshoot"}, "title": "Network health", "subtitle": sub, "rows": rows, "sections": secs,
                 "actions": [{"id": "live", "label": "Measure live for 10 minutes", **({} if live else {"style": "primary"})}],
                 "note": ("Measuring all the time. " if live else "") + f"Last measured {time.strftime('%H:%M:%S', time.localtime(self.at))}" if rows else ""}
         return {"panels": [over, report.panel(self)]}

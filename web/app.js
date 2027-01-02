@@ -148,6 +148,7 @@ function go(to) {
   if (kind === 'login') { routerLogin(id); return; }
   if (kind === 'sec') { showTab('security'); scroll(`#tab-security [data-sec="${id}"]`, 'center'); return; }
   if (kind === 'mod') {  // a module's box: mod:wifi_health/main
+    if (mpRouters[id]) { rtOpen.add(mpRouters[id].p.router); showTab('network', 'wifi'); renderRouters(true); }
     const el = $(`.mod-panel[data-mp-key="${CSS.escape(id)}"]`) || $(`.mod-panel[data-mp="${CSS.escape(id.split('/')[0])}"]`);
     if (!el) { openSetting(`mod:${id.split('/')[0]}`); return; }
     showTab(el.closest('.tab').id.slice(4), el.closest('.sub')?.dataset.sub);
@@ -223,7 +224,8 @@ function listSorted(id, rows, val) {
   }).map(([, r]) => r);
 }
 // A whole list as html. o: {columns, rows, name (heading of the first column, always shown; '' = none), label(row),
-// cell(row, col) -> html, val(row, col id) -> what to sort by, attrs(row), acts(row) -> html, tools: html, empty}
+// cell(row, col) -> html, val(row, col id) -> what to sort by, attrs(row), acts(row) -> html, more(row) -> html of a line
+// under the row ('' = none), tools: html, empty}
 function listHtml(id, o) {
   const cols = listCols(id).filter((c) => c.on), name = { id: '', label: o.name ?? 'Name' }, acts = o.acts && o.rows.some((r) => o.acts(r));
   const rows = listSorted(id, o.rows, o.val);
@@ -231,7 +233,7 @@ function listHtml(id, o) {
   return `${o.tools || btn ? `<div class="list-tools">${o.tools || ''}${btn}</div>` : ''}${listPanel(id)}
     ${rows.length ? `<div class="table-wrap" data-keep="${esc(id)}"><table class="nm-list"><thead><tr>${o.label ? listTh(id, name) : ''}${cols.map((c) => listTh(id, c)).join('')}${acts ? '<th></th>' : ''}</tr></thead>
     <tbody>${rows.map((r) => `<tr ${o.attrs?.(r) || ''}>${o.label ? `<td class="name">${o.label(r)}</td>` : ''}${cols.map((c) => `<td class="c-${esc(c.id)}">${o.cell(r, c) || '<span class="muted">–</span>'}</td>`).join('')}${
-      acts ? `<td class="act-cell">${o.acts(r) || ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : `<p class="muted small">${o.empty || 'Nothing to show.'}</p>`}`;
+      acts ? `<td class="act-cell">${o.acts(r) || ''}</td>` : ''}</tr>${o.more?.(r) ? `<tr class="row-more"><td colspan="${cols.length + (o.label ? 1 : 0) + (acts ? 1 : 0)}">${o.more(r)}</td></tr>` : ''}`).join('')}</tbody></table></div>` : `<p class="muted small">${o.empty || 'Nothing to show.'}</p>`}`;
 }
 function listDefine(id, columns, redraw, colsKey = `nm-cols:${id}`, sortKey = `nm-sort:${id}`) { LISTS[id] = { columns, redraw, colsKey, sortKey }; }
 // Draws html into a box that is drawn again and again: lists stay where they are scrolled, and a search box keeps its cursor.
@@ -1068,11 +1070,11 @@ function moduleSideEffects(s) {
 function loadModMetrics(mid) {
   const have = (state.modMetrics ||= {})[mid];
   if (have && (have.busy || Date.now() - have.ts < 60000)) return;
-  if (!document.querySelector(`#mod-panel [data-mod-st="${mid}"]`)) return;  // only while the card is on screen
+  if (!document.querySelector(`[data-charts="${CSS.escape(mid)}"]`)) return;  // nowhere to draw them
   state.modMetrics[mid] = { ...(have || {}), busy: true, ts: Date.now() };
   api(`/api/modules/${mid}/metrics?hours=24`).then((data) => {
     state.modMetrics[mid] = { data, ts: Date.now() };
-    updateModStatus();
+    for (const el of $$(`[data-charts="${CSS.escape(mid)}"]`)) redrawBox(el, modCharts(mid));
   }).catch(() => { state.modMetrics[mid] = { ...(have || {}), ts: Date.now() }; });
 }
 function modCharts(mid) {
@@ -1794,18 +1796,38 @@ function loadModCells() {  // only while the list is on screen and a module's co
 listDefine('devices', DEV_COLS, () => renderDevices(), 'nm.devcols');
 
 // ---------- routers and access points (Network → Wi-Fi) ----------
+// A module's box with "router": its address is not a box of its own but what Manage opens on that router's row.
+const mpRouters = {};        // "module/panel" -> {mid, p}
+const rtOpen = new Set();    // the routers whose row is open
+const routerPanels = (host) => Object.entries(mpRouters).filter(([, x]) => x.p.router === host);
+const routerBand = (host, band) => routerPanels(host).map(([, x]) => x.p.bands?.[band]).find(Boolean);
+function bandCell(r, band, n) {
+  const b = routerBand(r.host, band);
+  if (b && !b.on) return '<span class="pill degraded">off</span>';
+  return [r.tells ? String(n) : '', b?.channel ? `<span class="muted small">channel ${esc(b.channel)}</span>` : ''].filter(Boolean).join(' · ');
+}
+const routerMore = (host) => `<div class="rt-more">${routerPanels(host).map(([key, { mid, p }]) => `<div class="mod-panel" data-mp="${esc(mid)}" data-mp-key="${esc(key)}"><b>${esc(p.title || '')}</b>${
+  mpPanelHtml(mid, '', { ...p, note: '', list: p.list || key, rows: (p.rows || []).map((r) => (r.short ? { ...r, key: r.key || r.label, label: r.short } : r)) })}${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ''}</div>`).join('')}</div>`;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-rt]');
+  if (!b) return;
+  if (!rtOpen.delete(b.dataset.rt)) rtOpen.add(b.dataset.rt);
+  renderRouters(true);
+});
 const ROUTER_COLS = [
   { id: 'ip', label: 'IP address', cell: (r) => `<span class="mono">${esc(r.host)}</span>`, v: (r) => ipNum(r.host) },
   { id: 'state', label: 'Status', cell: (r) => `<span class="pill ${r.state}">${STATE_LABEL[r.state]}</span>`, v: (r) => -rank(r.state) },
   { id: 'ms', label: 'Response', cell: (r) => esc(fmtMs(r.median_ms)), v: (r) => r.median_ms },
-  { id: 'loss', label: 'Loss', first: -1, cell: (r) => `${r.loss_pct ?? 0} %`, v: (r) => r.loss_pct || 0 },
-  { id: 'g2', label: '2.4 GHz', first: -1, tip: 'Devices on its Wi-Fi now', cell: (r) => (r.tells ? String(r.n['2.4 GHz'] || 0) : ''), v: (r) => (r.tells ? r.n['2.4 GHz'] || 0 : null) },
-  { id: 'g5', label: '5 GHz', first: -1, tip: 'Devices on its Wi-Fi now', cell: (r) => (r.tells ? String((r.n['5 GHz'] || 0) + (r.n['6 GHz'] || 0)) : ''), v: (r) => (r.tells ? r.n['5 GHz'] || 0 : null) },
+  { id: 'loss', label: 'Loss', first: -1, cell: (r) => (r.extra ? '' : `${r.loss_pct ?? 0} %`), v: (r) => r.loss_pct || 0 },
+  { id: 'g2', label: '2.4 GHz', first: -1, tip: 'Devices on its Wi-Fi now', cell: (r) => bandCell(r, '2.4 GHz', r.n['2.4 GHz'] || 0), v: (r) => (r.tells ? r.n['2.4 GHz'] || 0 : null) },
+  { id: 'g5', label: '5 GHz', first: -1, tip: 'Devices on its Wi-Fi now', cell: (r) => bandCell(r, '5 GHz', (r.n['5 GHz'] || 0) + (r.n['6 GHz'] || 0)), v: (r) => (r.tells ? r.n['5 GHz'] || 0 : null) },
   { id: 'tells', label: 'Devices on its Wi-Fi', cell: (r) => (r.tells ? `<b>${r.total}</b>` : silentWhy(r.host)), v: (r) => (r.tells ? r.total : null), first: -1 },
 ];
 listDefine('routers', ROUTER_COLS, () => renderRouters());
-function renderRouters() {
+function renderRouters(now = false) {
   if (!state.status || !subShown('network', 'wifi')) return;
+  const box = $('#routers'), a = document.activeElement;
+  if (!now && (box.querySelector(':active') || (box.contains(a) && a.matches('select')))) return;  // being pressed or chosen in
   const silent = new Set(silentRouters().map((t) => t.host)), on = {};
   for (const d of state.devices?.values() || []) {
     const a = apOf(d);
@@ -1813,9 +1835,20 @@ function renderRouters() {
     const n = on[a.ip] ||= { total: 0 }, band = a.band.split(' · ')[0];
     n.total++; n[band] = (n[band] || 0) + 1;
   }
-  const rows = routerTargets().map((t) => ({ ...t, tells: !silent.has(t.host), n: on[t.host] || {}, total: on[t.host]?.total || 0 }));
-  redrawBox($('#routers'), listHtml('routers', { columns: ROUTER_COLS, rows, tools: '<button type="button" class="ghost" data-add="router">+ Add</button>', label: (r) => `<b translate="no">${esc(r.name)}</b>${r.kind === 'gateway' ? '<span class="host"><span>main router</span></span>' : ''}`,
+  const targets = routerTargets(), read = state.status.router?.ap_read || [];
+  for (const host of new Set(Object.values(mpRouters).map((x) => x.p.router))) {  // one a module knows but that is not measured
+    if (targets.some((t) => t.host === host)) continue;
+    const d = devByIp(host);
+    targets.push({ host, name: loginOf(host)?.d.name || routerName(host), kind: 'device', extra: true, state: d && isOnline(d) ? 'up' : 'unknown' });
+  }
+  const rows = targets.map((t) => ({ ...t, tells: t.extra ? read.includes(t.host) : !silent.has(t.host), n: on[t.host] || {}, total: on[t.host]?.total || 0 }));
+  const under = (r) => [r.kind === 'gateway' ? '<span>main router</span>' : '', ...routerPanels(r.host).flatMap(([, x]) => x.p.badges || []).map((b) => `<span class="${b.state === 'down' ? 'bad-text' : ''}">${esc(b.text)}</span>`)].filter(Boolean).join(' · ');
+  const btns = () => [...box.querySelectorAll('button')], at = btns().indexOf(a), said = a?.textContent;
+  redrawBox(box, listHtml('routers', { columns: ROUTER_COLS, rows, tools: '<button type="button" class="ghost" data-add="router">+ Add</button>', label: (r) => `<b translate="no">${esc(r.name)}</b>${under(r) ? `<span class="host">${under(r)}</span>` : ''}`,
+    acts: (r) => (routerPanels(r.host).length ? `<button type="button" class="ghost small" data-rt="${esc(r.host)}" aria-expanded="${rtOpen.has(r.host)}">Manage</button>` : ''),
+    more: (r) => (rtOpen.has(r.host) && routerPanels(r.host).length ? routerMore(r.host) : ''),
     cell: (r, c) => c.cell(r), val: (r, c) => (c ? ROUTER_COLS.find((x) => x.id === c).v(r) : r.name), attrs: (r) => `class="${esc(r.state)}" data-go="ip:${esc(r.host)}" tabindex="0"`, empty: 'No router found yet.' }));
+  if (at >= 0 && !box.contains(document.activeElement) && btns()[at]?.textContent === said) btns()[at].focus({ preventScroll: true });
 }
 // ---------- what is measured (Overview → Targets) ----------
 const TARGET_COLS = [
@@ -2576,10 +2609,10 @@ function modStatus(m) {
   const live = (state.status?.modules || []).find((x) => x.id === m.id);
   const enabled = live ? live.enabled : m.enabled;
   const line = !m.installed_version ? '' : !enabled ? '<span class="muted">off</span>'
-    : live?.devices?.length > 1 ? `<div class="mod-dev-list">${live.devices.map((d) => `<div><b translate="no">${esc(d.name)}</b> ${stateLine(d)}${d.rows.length ? modRowsHtml(d.rows) : ''}</div>`).join('')}</div>` : stateLine(live);
-  // modules can list what they watch (status() → rows)
-  const rows = enabled && live?.rows?.length && !(live.devices?.length > 1) ? modRowsHtml(live.rows) : '';
-  return line + rows + (enabled && live?.charts?.length ? modCharts(m.id) : '');
+    : live?.devices?.length > 1 ? `<div class="mod-dev-list">${live.devices.map((d) => `<div><b translate="no">${esc(d.name)}</b> ${stateLine(d)}</div>`).join('')}</div>` : stateLine(live);
+  // What is measured is shown on the pages, never here. Only what is needed to set the module up ("setup": true).
+  const rows = enabled ? (live?.rows || []).filter((r) => r.setup) : [];
+  return line + (rows.length ? modRowsHtml(rows) : '');
 }
 function updateModStatus() {
   for (const m of state.mods?.modules || []) {
@@ -3980,7 +4013,16 @@ function mpPanelHtml(mid, name, p) {
       <label class="small"><input type="checkbox"${f.bad ? ' checked' : ''}> Only problems</label></div>` : ''}
     ${main.length ? mpRows(mid, main) : ''}
     ${tips.length ? `<h3 class="sub-h">Suggestions</h3><ul class="mp-tips">${tips.map((t) => `<li>${esc(t.value)}</li>`).join('')}</ul>` : ''}
-    ${(p.sections || []).map((s) => mpSection(mid, s)).join('')}`;
+    ${(p.sections || []).map((s) => mpSection(mid, s)).join('')}
+    ${p.charts ? `<details class="mp-sec" data-mp-open="${esc(`${k}/charts`)}"${mpOpen[`${k}/charts`] ?? p.charts !== 'folded' ? ' open' : ''}><summary><b>Last 24 hours</b></summary><div class="mp-charts" data-charts="${esc(mid)}">${modCharts(mid)}</div></details>` : ''}`;
+}
+// A module that measures something but draws no box of its own gets one under Monitoring, so that nothing it knows is
+// only found in its settings. Certificates and StatusGator are in the list there already.
+const IN_WATCH = new Set(['certs', 'statusgator']);
+function mpPlain(m) {
+  if (!m.enabled || m.panel || IN_WATCH.has(m.id)) return null;
+  const rows = (m.devices?.length > 1 ? m.devices.flatMap((d) => d.rows.map((r) => ({ ...r, key: `${d.id}/${r.label}`, value: `${d.name} · ${r.value || ''}` }))) : m.rows || []).filter((r) => !r.setup);
+  return rows.length || m.charts?.length ? { id: 'status', place: 'watch/watched', title: m.name, rows, charts: !!m.charts?.length } : null;
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('.mod-panel [data-goto-tab]');
@@ -4024,10 +4066,13 @@ function renderModPanels(mods) {
   const live = (mods || []).filter((m) => m.enabled && m.panel);
   // Just updated or restarted, and not done with its first round: what it drew before stays until then.
   const starting = (mods || []).filter((m) => m.enabled && m.running && !m.panel && !m.last_ok && !m.last_error);
+  const plain = (mods || []).map((m) => [m, mpPlain(m)]).filter(([, p]) => p);
   for (const el of $$('.mod-panel[data-mp]')) {
-    if (![...live, ...starting].some((m) => m.id === el.dataset.mp)) { delete modPanelRev[el.dataset.mp]; delete mpOwn[el.dataset.mp]; el.replaceWith(); }
+    if (![...live, ...starting, ...plain.map(([m]) => m)].some((m) => m.id === el.dataset.mp)) { delete modPanelRev[el.dataset.mp]; delete mpOwn[el.dataset.mp]; el.replaceWith(); }
   }
+  for (const [key, x] of Object.entries(mpRouters)) if (![...live, ...starting].some((m) => m.id === x.mid)) { delete mpRouters[key]; delete modPanelRev[x.mid]; }
   mpShowBoxes();
+  for (const [m, p] of plain) mpDraw(m, { panels: [p] });
   for (const m of live) {
     const rev = `${m.version}/${m.panel}`;
     if (modPanelRev[m.id] === rev) continue;
@@ -4044,10 +4089,16 @@ function mpDraw(m, data) {
   const keep = new Set();
   mpOwn[m.id] = (data.panels || []).filter(mpOwnPage);
   mpSettings(m.id);
+  for (const [key, x] of Object.entries(mpRouters)) if (x.mid === m.id) delete mpRouters[key];
   for (const p of data.panels || []) {
     const key = `${m.id}/${p.id || 'main'}`;
     keep.add(key);
     if (mpOwnPage(p)) continue;
+    if (p.router) {
+      mpRouters[key] = { mid: m.id, p };
+      for (const el of $$(`.mod-panel[data-mp-key="${CSS.escape(key)}"]`)) if (!el.closest('#routers')) el.remove();
+      continue;
+    }
     const home = mpBox(key, p), box = p.list ? mpShared(home, p) : home;
     let el = $(`.mod-panel[data-mp-key="${CSS.escape(key)}"]`);
     if (el && el.parentElement !== box) { el.remove(); el = null; }
@@ -4058,6 +4109,7 @@ function mpDraw(m, data) {
     redrawBox(el, mpPanelHtml(m.id, m.name, p));
     mpApplyFilter(el);
   }
+  renderRouters();
   mpRenderSheet();  // an open details sheet follows the new data
   for (const el of $$(`.mod-panel[data-mp="${CSS.escape(m.id)}"]`)) if (!keep.has(el.dataset.mpKey)) el.remove();
   mpShowBoxes();

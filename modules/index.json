@@ -28,7 +28,7 @@
     {
       "id": "bt_watch",
       "name": "Bluetooth watch (ESPresense)",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "author": "NetMaster",
       "description": "Alerts when an unknown Bluetooth device, such as a phone, a watch or headphones, comes close to your home and stays. Uses the ESPresense receivers you already have in Home Assistant. A phone with Bluetooth off, or one that does not send anything, is never seen, so use it as an extra clue and not as a burglar alarm. Also lists every Bluetooth device under Devices, and has a guide that calibrates the receivers.",
       "provides": [],
@@ -43,8 +43,8 @@
         "fr": "Alerte quand un appareil Bluetooth inconnu, comme un téléphone, une montre ou un casque, s'approche de chez vous et y reste. Utilise les récepteurs ESPresense que vous avez déjà dans Home Assistant. Un téléphone dont le Bluetooth est coupé, ou qui n'émet rien, n'est jamais vu : c'est un indice de plus, pas une alarme antivol. Liste aussi tous les appareils Bluetooth sous Appareils et comprend un guide pour étalonner les récepteurs."
       },
       "sha256": {
-        "module.json": "ea5d30ff656362ec612d0941ca9ccd7da42fb22db98398ddb57a2664c4036a99",
-        "module.py": "30ac4f7b0dd9246c5894dd334de6a9263f9c19b3f235df8e719e4904a29aff70",
+        "module.json": "44a6a4ebe523a4148b7e9732dc6304bdd1cb721b3284d570ad10f2dca1326426",
+        "module.py": "e3ecdcc0b89c7ffe9aa339585adf610e11e7af1ec85b70e4025af26552589f5d",
         "strings.tsv": "b9d2ce2073d80d492cbed40e8fecf4edcb9ecb8ba63b259608bface2dda1a433",
         "web.js": "c603023031b4541bbcbcfc4a6815680bb5bfe3f4fc553f901c19f62b8079c30e",
         "web.css": "ad1107fa60804fd50e38d40a04602b5ac6384cf765979660670cb8f403e4b343"
@@ -188,7 +188,7 @@
     {
       "id": "netgear_log",
       "name": "NETGEAR router",
-      "version": "1.4.1",
+      "version": "1.5.0",
       "author": "NetMaster",
       "description": "Reads the log from a NETGEAR router or access point (tested with R6850), since it cannot send it, and alerts when it restarts. Tells which devices use its Wi-Fi, lets you turn the Wi-Fi off for a while and restart the router. With the module Network health it can also make the Wi-Fi faster. NETGEAR only lets one person in at a time, so it never logs out someone who is already logged in.",
       "provides": [
@@ -207,8 +207,8 @@
         "fr": "Lit le journal d'un routeur ou point d'accès NETGEAR (testé avec R6850), car il ne peut pas l'envoyer, et alerte quand il redémarre. Indique quels appareils utilisent son Wi-Fi, permet d'éteindre le Wi-Fi un moment et de redémarrer le routeur. Avec le module Santé du réseau, il peut aussi rendre le Wi-Fi plus rapide. NETGEAR ne laisse entrer qu'une personne à la fois : il ne déconnecte donc jamais quelqu'un déjà connecté."
       },
       "sha256": {
-        "module.json": "51ec7d0474051134a664d1053744ba3f377b8ae683521d6c8c1434bffd9808cb",
-        "module.py": "757e8392b49e0752c470710d6d9fdd6a928f83381fc7e3f3768c8da647486ccf",
+        "module.json": "4342522254384e71aead2c5a30dfa19dce7ba0a37e599b58c5503b79cdcefd9b",
+        "module.py": "e95dd7c4cc4a337fe6883dba09a0c6bbd08a741d5a4228f974465a9365208c96",
         "wifipages.py": "bd7e4ce668107d0f2a7a01a2034c65ac097c3c6a5a27a2eeb41cfa39ffb08467",
         "strings.tsv": "a8eabe729e25516c386fa8d047ac681bfe91c9fc6419fde5c57e62a7a22beba7"
       }
@@ -240,7 +240,7 @@
     {
       "id": "server_guard",
       "name": "Server guard",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "author": "NetMaster",
       "description": "Alerts from an agent on a server on the internet: new logins, risky containers, changed files and open ports. It also alerts when the server goes silent. NetMaster fetches the alerts, so nothing at home is opened. The alerts are in Swedish.",
       "provides": [],
@@ -255,8 +255,8 @@
         "fr": "Alertes d'un agent sur un serveur internet : nouvelles connexions, conteneurs risqués, fichiers modifiés et ports ouverts. Prévient aussi quand le serveur ne répond plus. NetMaster va chercher les alertes, donc rien n'est ouvert à la maison. Les alertes sont en suédois."
       },
       "sha256": {
-        "module.json": "25c4ee016f323f127b0f248c9d26006b54f0997787696edf2a162789402fa423",
-        "module.py": "ef5fc1721cc381bc3ceb7ca66424690374703c6862299572b8b2d792e1a66f2e",
+        "module.json": "79f9f87695aa976da0958990a806b33174517e41dd8707d7a6853057155d29b5",
+        "module.py": "58e784f3217e755095ffba985a93d3cb7b7892ef7b49459ccdd826894dfb6d04",
         "strings.tsv": "f62fa7d56bf59eb892f3a38bed63aeed090678af52a56e6cda70c46225148f77"
       }
     },
@@ -311,7 +311,7 @@
     {
       "id": "tplink_router",
       "name": "TP-Link router",
-      "version": "1.8.0",
+      "version": "1.9.0",
       "author": "NetMaster",
       "description": "Reads the system log, connected clients and live traffic from a TP-Link router (Archer and Deco models supported by tplinkrouterc6u). Adds a security check of the router's settings and lets you pause a device's internet, turn the Wi-Fi off for a while and restart the router. With the module Network health it can also choose better Wi-Fi channels. Never logs you out: if you are logged in to the router's web page, it waits. Manages the mesh on routers that have it.",
       "provides": [
@@ -333,11 +333,11 @@
         "fr": "Lit le journal système, les appareils connectés et le trafic en direct d'un routeur TP-Link (modèles Archer et Deco pris en charge par tplinkrouterc6u). Vérifie la sécurité de ses réglages et permet de suspendre Internet pour un appareil, de couper le Wi-Fi un moment et de redémarrer le routeur. Ne vous déconnecte jamais : si vous êtes connecté à la page du routeur, il attend. Avec le module Wi-Fi health, il peut aussi choisir de meilleurs canaux. Gère le maillage sur les routeurs qui en ont un."
       },
       "sha256": {
-        "module.json": "d867516b3b2a6aa0b0b6bc8f2eaa059dd9fee35759dd618dd2f6fa6a4e02d429",
-        "module.py": "8ab079026b10d512a7853e63de89d715a0cd3889716056d9628e51143c0acbcf",
+        "module.json": "d74e829169a0d9c40054b6d9bf1526a0e6d2e8e38f046c3ba7f9f0f7f5f144df",
+        "module.py": "e33436bb5200e8e81af8c38816ed8ee0372fac388ebf86300e819fa1bb5cf945",
         "extender.py": "b550ae48174a3285279adafa956b4868167abb79f510fd3210abcc1876e4e8bd",
-        "mesh.py": "246def3826f712d0c2a39a6695a7c34bbc763c65ee2b8105c746b5016d6187f6",
-        "strings.tsv": "b1f289522028105558fdf76337292ea992eddc30b012f4a2bf14ad0f48c47118"
+        "mesh.py": "44ce022e22a68229f2bc51092c87d0e871d425f9aa128776221e0b08832fbe1d",
+        "strings.tsv": "319101d4c65a7463fca73219baa64fe61a6fea8db4d1398f3e560941030b0c46"
       }
     },
     {
@@ -420,7 +420,7 @@
     {
       "id": "wifi_health",
       "name": "Network health",
-      "version": "2.2.1",
+      "version": "2.3.0",
       "author": "NetMaster",
       "description": "Checks the internet, cables and addresses, the routers and their settings, the Wi-Fi channels and every device, and says in plain words what is wrong, what can be better and what to do, with the measured values for those who want them. Can fix much of it by itself. Also alerts when a whole Wi-Fi band stops answering.",
       "provides": [
@@ -437,8 +437,8 @@
         "fr": "Vérifie internet, les câbles et les adresses, les routeurs et leurs réglages, les canaux Wi-Fi et chaque appareil, et dit simplement ce qui ne va pas, ce qui peut être amélioré et quoi faire, avec les valeurs mesurées pour ceux qui les veulent. Peut en réparer une grande partie seul. Prévient aussi quand une bande Wi-Fi entière ne répond plus."
       },
       "sha256": {
-        "module.json": "9a21bfe345d39a0d4870ec7940b4cdcf2a4f408e132f976214cabef721cd3784",
-        "module.py": "19dbec305f225e3add53d6ace3e844a24fc524957f6b3c530a577c2f0ec3cc5b",
+        "module.json": "9a7212be0b97d69135c38617fe76b6e3fa2aac2e90e0f5ff01765e9fe8683317",
+        "module.py": "65471f339a384edb283147e42cf8b0b4c4b9fd875e0541a8a529e7408d16a3c1",
         "report.py": "8557b5270e8344d2cd487d0627d3daf4be4eb81dc1d752b23f4745d4153f8af6",
         "plan.py": "3f11697829abf3907e24baa7500d172c199a46c2918e5d4c800a7440fe646578",
         "deep.py": "d11969a177b2d63e68f43aa14187ba455ca877d3038315658a8829957b713ac3",

@@ -218,6 +218,7 @@ class Module(ModuleBase):
                 raise
             except Exception as e:
                 self.phone_error = f"{type(e).__name__}: {e}"[:150]
+                self.panel_rev += 1
             await asyncio.sleep(20)
 
     # ---------- running ----------
@@ -297,6 +298,8 @@ class Module(ModuleBase):
         if self.st["down"]:
             self.st["down"] = ""
             self.alert("Servern hörs igen", "Övervakningen svarar som den ska.", "notice", "server:self")
+        if int(time.time() // 60) != int((self.st["heard"] or 0) // 60):
+            self.panel_rev += 1         # the time shown in its box
         self.st["heard"] = time.time()
         self.save()
         self.ok()
@@ -347,15 +350,18 @@ class Module(ModuleBase):
         raise ValueError("This module has no such action")
 
     def status(self) -> dict:
-        rows = [{"label": "Fingerprint for the server", "value": self.fingerprint}]
+        rows = [{"label": "Fingerprint for the server", "value": self.fingerprint, "setup": True}]
+        return {"rows": rows}
+
+    def contact_rows(self) -> list[dict]:
+        rows = []
         if self.st["heard"]:
             good = not self.st["down"] and not self.bad_since
-            rows.insert(0, {"label": "Last contact", "value": time.strftime("%Y-%m-%d %H:%M", time.localtime(self.st["heard"])),
-                            "state": "up" if good else "down"})
-            rows[1:1] = self.agent_rows()
+            rows.append({"label": "Last contact", "value": time.strftime("%Y-%m-%d %H:%M", time.localtime(self.st["heard"])),
+                         "state": "up" if good else "down"})
         if self.phone_error:
             rows.append({"label": "Button on the phone", "value": self.phone_error, "state": "degraded"})
-        return {"rows": rows}
+        return rows
 
     def agent_rows(self) -> list[dict]:
         return [] if self.st["agent"] is None else [self.agent_row()]    # None: it has not answered yet
@@ -380,6 +386,6 @@ class Module(ModuleBase):
         if agent and self.newer and not self.updating:
             agent[0]["actions"] = [{"id": "update", "label": "Update", "style": "primary"}]
         going = {"progress": {"label": "Updating the server agent", "started": self.updating, "seconds": 60}} if self.updating else {}
-        return {"panels": [{"id": "main", "title": "Server guard", "subtitle": "" if alerts else "No alerts yet", "rows": agent, **going,
+        return {"panels": [{"id": "main", "title": "Server guard", "subtitle": "" if alerts else "No alerts yet", "rows": [*self.contact_rows(), *agent], **going,
                             "sections": [{"id": "alerts", "title": "Latest alerts", "badge": len(alerts), "open": bool(alerts), "rows": alerts}]},
                            {"id": "approved", "tab": "settings", "title": "Approved addresses", "rows": ok, "note": "" if ok else "None yet"}]}

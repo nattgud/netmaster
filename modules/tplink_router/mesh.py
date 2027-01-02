@@ -293,7 +293,9 @@ class Mesh:
         for x in self.found if self.on and (busy or time.time() - self.found_ts < FOUND_KEEP_S) else []:
             rows.append({"key": x["mac"], "label": x["name"], "value": " · ".join(t for t in ("new", self._signal(x["signal"]), x["mac"], self.doing.get(x["mac"], "")) if t),
                          "sub": True, "state": "", "actions": [] if busy else [self.m._button("mesh_add", x["mac"], "Add", "Yes, add it")]})
-        return {"id": "mesh", "place": "network/wifi", "place_label": "Wi-Fi", "list": "mesh", "title": "Mesh", "rows": rows,
+        gone = sum(not u["online"] for u in self.units)
+        badges = [{"text": f"mesh units offline: {gone}", "state": "down"}] if gone else [{"text": "mesh"}] if self.on else []
+        return {"id": "mesh", "router": self.m.host, "badges": badges, "place": "network/wifi", "place_label": "Wi-Fi", "list": "mesh", "title": "Mesh", "rows": rows,
                 "note": NOTE_RE if self.kind == "extender" else NOTE}
 
     async def action(self, action_id: str, v: str) -> None:

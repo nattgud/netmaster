@@ -796,3 +796,39 @@ th[aria-sort="descending"] .th-sort::after { content: "↓"; opacity: 1; }
 .mod-dev.is-new { padding-top: 11px; }
 .mod-dev-list { display: grid; gap: 4px; }
 #mod-home[data-one] .mod:has(.mod-devs) .mod-dev-list > div:not(:has(table)) { display: none; }   /* the folds already say it */
+
+/* ---------- Network → Wi-Fi: close together, side by side on a computer ---------- */
+.mp-charts { display: grid; gap: 4px 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.nm-list tr.row-more > td { max-width: none; position: static; padding: 4px 8px 10px; background: var(--panel-2); cursor: default; }
+.rt-more { display: grid; gap: 8px 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); align-items: start; }
+.rt-more .mod-panel { min-width: 0; white-space: normal; }
+#routers > .table-wrap { container-type: inline-size; }
+.rt-more { position: sticky; left: 8px; width: calc(100cqw - 16px); }   /* as wide as what is seen, also when the list scrolls sideways */
+@media (max-width: 640px) {  /* the buttons under the name and the value */
+  .nm-list .rt-more .mp-table :is(table, tbody) { display: block; }
+  .nm-list .rt-more .mp-table tr { display: flex; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--border); padding: 4px 0; }
+  .nm-list .rt-more .mp-table td:is(*, :first-child) { border: 0; padding-top: 4px; padding-bottom: 4px; }
+  .nm-list .rt-more .mp-table td.mp-name { width: auto; }
+  .nm-list .rt-more .mp-table td.mp-val { flex: 1 1 0; }
+  .nm-list .rt-more .mp-table td.mp-tacts { flex: 1 0 100%; margin: 0; }
+  .nm-list .rt-more .mp-table td.mp-tacts:empty { display: none; }
+}
+.nm-list .rt-more .mp-table td:is(*, :first-child) { position: static; background: none; min-width: 0; max-width: none; width: auto; overflow-wrap: break-word; white-space: normal; }
+.nm-list .rt-more .mp-table td.mp-name { width: 28%; }
+.nm-list .rt-more .mp-list .mp-name > .dot { top: 50%; margin-top: -4px; }
+.nm-list .rt-more .mp-list td.mp-name { position: relative; }
+[data-rt]::after { content: " ▾"; } [data-rt][aria-expanded="true"]::after { content: " ▴"; }
+@media (min-width: 641px) {
+  #routers > .list-tools { margin: -36px 0 4px; justify-content: flex-end; }   /* on the same line as the heading */
+  #routers > .list-tools > [data-list-btn] { margin-left: 0; }
+  #routers td.name .host { display: inline-block; margin-left: 6px; }
+  #routers .rt-more .mp-tacts .mp-acts { flex-wrap: nowrap; max-width: none; }
+  .sub[data-sub="wifi"] :is(.nm-list, .mp-table) td { padding-top: 3px; padding-bottom: 3px; }
+  .sub[data-sub="wifi"] .mp-top { margin: 4px 0; }
+  .sub[data-sub="wifi"] .mp-sec { padding: 4px 0 0; }
+}
+@media (min-width: 1100px) {
+  .sub[data-sub="wifi"]:not([hidden]):has(> .mod-panels > .panel:not(.mp-wide)) { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
+  .sub[data-sub="wifi"]:has(> .mod-panels > .panel:not(.mp-wide)) > .mod-panels:not([hidden]) { display: contents; }
+  .sub[data-sub="wifi"] .mod-panels > .mp-wide { order: 2; }   /* the channels under the two */
+}

@@ -1,7 +1,7 @@
 {
   "id": "tplink_router",
   "name": "TP-Link router",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "recognizes": "tp-?link|archer|deco",
   "netmaster": "0.4.3",
   "author": "NetMaster",

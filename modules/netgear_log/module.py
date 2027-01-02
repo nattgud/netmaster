@@ -566,12 +566,13 @@ class Module(ModuleBase):
                 value += " · " + ("turning on now" if until <= time.time() else f"turns on by itself at {time.strftime('%H:%M:%S', time.localtime(until))}")
             if not on and band in self.radio_error:
                 value += f" · {self.radio_error[band]}"
-            rows.append({"label": f"{name} {label}", "value": value, "state": "up" if on else "degraded" if until else "", "actions": [self._switch(band, on)]})
+            rows.append({"label": f"{name} {label}", "short": label, "value": value, "state": "up" if on else "degraded" if until else "", "actions": [self._switch(band, on)]})
+        bands = {label: {"on": self.radio[b], "channel": (self.radio_set.get(b) or {}).get("now")} for b, label in BANDS.items() if self.radio.get(b) is not None}
         kind = "main router" if self.host == self.ctx.gateway else "access point"
         again = time.time() - self.restarted < 120 and self.ctx.expected(self.host)
         rows.append({"label": name, "value": "restarting, back in about two minutes" if again else self.last_error or kind, "state": "degraded" if self.last_error and not again else "",
                      "actions": [*([{"id": "read_wifi", "label": "Try again"}] if self.last_error and not again else []), self._button("restart", "", "Restart", "Yes, restart it")]})
-        return {"panels": [{"id": "wifi-control", "place": "network/wifi", "place_label": "Wi-Fi", "list": "wifi-control", "title": "Wi-Fi on and off", "rows": rows,
+        return {"panels": [{"id": "wifi-control", "place": "network/wifi", "place_label": "Wi-Fi", "list": "wifi-control", "router": self.host, "bands": bands, "title": "Wi-Fi on and off", "rows": rows,
                             "note": "Devices on a Wi-Fi that is turned off lose contact until it is on again. A restart takes about two minutes, and the main router takes the internet with it."}]}
 
     def device_actions(self, mac: str, ip: str | None) -> list[dict] | None:

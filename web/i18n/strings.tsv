@@ -1181,3 +1181,6 @@ NetMaster has learned that it is always online.	NetMaster har lärt sig att den 
 Last seen {0}. Check that it has power and network.	Sågs senast {0}. Kolla att den har ström och nätverk.	最后出现于 {0}。请检查其电源和网络。	आखिरी बार {0} पर दिखा। जाँचें कि उसमें बिजली और नेटवर्क है।	Visto por última vez a las {0}. Compruebe que tiene corriente y red.	شوهد آخر مرة {0}. تأكد من وصول الكهرباء والشبكة إليه.	Vu pour la dernière fois à {0}. Vérifiez qu'il a du courant et du réseau.
 {0} is online again	{0} är online igen	{0} 已重新上线	{0} फिर ऑनलाइन है	{0} vuelve a estar conectado	{0} متصل من جديد	{0} est de nouveau en ligne
 {0} devices are online again	{0} enheter är online igen	{0} 台设备已重新上线	{0} डिवाइस फिर ऑनलाइन हैं	{0} dispositivos vuelven a estar conectados	{0} من الأجهزة متصلة من جديد	{0} appareils sont de nouveau en ligne
+Manage	Hantera	管理	प्रबंधित करें	Gestionar	إدارة	Gérer
+Last 24 hours	Senaste dygnet	过去 24 小时	पिछले 24 घंटे	Últimas 24 horas	آخر 24 ساعة	Dernières 24 heures
+channel {0}	kanal {0}	信道 {0}	चैनल {0}	canal {0}	القناة {0}	canal {0}

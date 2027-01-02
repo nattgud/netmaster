@@ -528,24 +528,25 @@ class Module(ModuleBase):
         """What goes on (the Overview), and your devices (Settings)."""
         st = self.st
         here = sorted((t for t in self.tracks.values() if now - t.last < 120 and not t.followed), key=lambda t: t.since)
-        unknown, own, home = [], [], []
+        unknown, own = [], []
         for t in here:
             room, dist = t.best(now)
             row = {"label": self.own.get(t.id) or self.called(t) or kind(t.id)[0],
                    "value": f"{self.room(room)} · about {max(1, round(dist))} m · {ago(now - t.since)}"}
-            if self.is_own(t):
-                own.append(row)
+            if self.is_own(t):              # in Settings: whose it is, not where it is (that is in the list under Devices)
+                own.append({"label": row["label"], "value": ""})
             elif t.state == "mine":
+                row["value"] = ""
                 row["actions"] = [{"id": "forget", "label": "Remove", "value": t.key}] if t.key in st["mine"] else []
                 own.append(row)
             elif t.state == "home" or kind(t.id)[1]:
-                home.append(row)
+                continue
             elif now - t.near_last < 120:
                 row["state"] = "down" if t.state == "alerted" else "degraded"
                 row["actions"] = [{"id": "mine", "label": "It is mine", "value": t.key}]
                 unknown.append(row)
         shown = {t.key for t in here}
-        own += [{"label": n, "value": "Not nearby now", "actions": [{"id": "forget", "label": "Remove", "value": k}]}
+        own += [{"label": n, "value": "", "actions": [{"id": "forget", "label": "Remove", "value": k}]}
                 for k, n in st["mine"].items() if k not in shown]
         learning, setup = not st["learned"], []
         left = st["learn_from"] + self.learn_s - now
@@ -573,8 +574,7 @@ class Module(ModuleBase):
         if gone:
             rows.append({"label": "Receivers", "value": f"{gone} of {len(self.nodes)} are offline", "state": "degraded"})
         mine = {"id": "own", "tab": "settings", "title": "Your devices", "rows": setup + own,
-                "note": "Add your phones and watches in ESPresense (Enroll) so that they are always recognised.",
-                "sections": [{"id": "home", "title": "Normal at home", "badge": str(len(home)), "open": False, "rows": home, "note": ""}]}
+                "note": "Add your phones and watches in ESPresense (Enroll) so that they are always recognised."}
         return {"title": "Bluetooth nearby", "rows": rows, "sections": sections}, mine
 
     def cal_panel(self, now: float) -> dict:

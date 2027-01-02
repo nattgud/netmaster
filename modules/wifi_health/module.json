@@ -1,7 +1,7 @@
 {
   "id": "wifi_health",
   "name": "Network health",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "netmaster": "0.4.3",
   "author": "NetMaster",
   "description": "Checks the internet, cables and addresses, the routers and their settings, the Wi-Fi channels and every device, and says in plain words what is wrong, what can be better and what to do, with the measured values for those who want them. Can fix much of it by itself. Also alerts when a whole Wi-Fi band stops answering.",
@@ -13,7 +13,7 @@
     {"key": "interval_min", "label": "Check every (minutes)", "type": "number", "default": 2, "help": "At least 1."}
   ],
   "actions": [
-    {"id": "live", "label": "Measure live for 10 minutes", "help": "Measures all the time, so you see at once what changes when you unplug something."},
+    {"id": "live", "panel_only": true, "label": "Measure live for 10 minutes", "help": "Measures all the time, so you see at once what changes when you unplug something."},
     {"id": "check", "label": "Check the network", "panel_only": true},
     {"id": "fix", "label": "Try to fix it", "panel_only": true},
     {"id": "optimize", "label": "Do it for me", "panel_only": true},
