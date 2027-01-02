@@ -4,7 +4,9 @@ In the background, a few seconds every other minute:
   1. Does each device that should be online answer a ping? Grouped by how the router says it is connected, so a radio
      that has stopped passing traffic shows as "0 of 21 answer" while the rest works.
   2. How many discovery messages (mDNS and SSDP, sent to everyone) pass per second, and from whom? Wi-Fi must send
-     those slowly enough for every device to hear, so a flood fills the 2.4 GHz band.
+     those slowly, on every access point. How many a home has differs a lot, and those who send most often only answer.
+     So the number is never a fault by itself. What is: one device that asks the same thing over and over, which makes
+     all the others answer every time. See loops.
 
 Under Network → Troubleshoot, only when asked for. There is one check per part of the network (AREAS), and all of them
 give their result to the same report:
@@ -12,7 +14,7 @@ give their result to the same report:
   - lan:      cables, loops, who hands out addresses, address conflicts
   - routers:  every setting that matters for speed and range, and how fast each router answers
   - channels: who disturbs whom, how full each channel is, width, Zigbee
-  - devices:  who does not answer, who floods the network, who has a weak signal, who uses the whole connection
+  - devices:  who does not answer, who has a weak signal, who uses the whole connection
   - one:      everything about one device that the user has trouble with
 
 The checks work together. CHECKS says which ones a button runs, and a check that finds something brings in those that
@@ -81,6 +83,8 @@ STEPS = {"internet": ("Checking the internet connection", 20), "lan": ("Checking
          "channels": ("Measuring the Wi-Fi channels", 6), "devices": ("Asking every device and counting messages", 10)}
 KEEP_S = 900            # the result of an earlier check stays in the report this long, when another one is run
 SLOW_MS, LOSS = 50, 20  # a router on the same network should answer faster than this, and lose fewer (%)
+MANY = 50           # messages per second: worth looking for where they come from, if devices have gone silent too
+ASKS = 3            # the same question per second. The standard (RFC 6762) allows one, and then ever more seldom
 DISCOVERY = (("224.0.0.251", 5353), ("239.255.255.250", 1900))
 LISTEN_S, LIVE_S = 8, 600
 ONLINE_S = 900          # a device seen this recently should be there
@@ -107,9 +111,19 @@ def cast_name(data: bytes) -> str:
     return data[i + 3:i + data[i - 1]].decode("utf-8", "replace") if i > 0 else ""
 
 
-def listen(local: str, seconds: float) -> tuple[Counter, dict[str, str]]:
-    """Messages per sender, and names found in them."""
-    count, names, socks = Counter(), {}, []
+def question(data: bytes) -> bytes | None:
+    """The first question in an mDNS message, or None when it is an answer."""
+    if len(data) < 17 or data[2] & 0x80 or not int.from_bytes(data[4:6], "big"):
+        return None
+    i = 12
+    while i < len(data) and 0 < data[i] < 64:
+        i += data[i] + 1
+    return data[12:i + 3]
+
+
+def listen(local: str, seconds: float) -> tuple[Counter, dict[str, str], Counter]:
+    """Messages per sender, names found in them, and how many times each sender asked the question it asked most."""
+    count, names, asked, socks = Counter(), {}, Counter(), []
     try:
         for group, port in DISCOVERY:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
@@ -128,12 +142,17 @@ def listen(local: str, seconds: float) -> tuple[Counter, dict[str, str]]:
                     continue
                 if ip.startswith(net) and ip != local:
                     count[ip] += 1
+                    if s is socks[0] and (q := question(data)):
+                        asked[ip, q] += 1
                     if ip not in names and (n := cast_name(data)):
                         names[ip] = n
     finally:
         for s in socks:
             s.close()
-    return count, names
+    most = Counter()
+    for (ip, _), n in asked.items():
+        most[ip] = max(most[ip], n)
+    return count, names, most
 
 
 def _mac(x: str) -> tuple:
@@ -290,6 +309,7 @@ class Module(ModuleBase):
         self.names: dict[str, str] = {}
         self.groups: list[dict] = []
         self.rate, self.top, self.at, self.saved = None, [], 0.0, 0.0
+        self.loops: list[tuple[str, str, float]] = []   # who asks the same thing over and over: name, IP address, times per second
         self.live_until = 0.0
         self.wake = asyncio.Event()
         self.bad: Counter = Counter()
@@ -377,7 +397,7 @@ class Module(ModuleBase):
             return [x for x in got if x is not None]
 
         flat = [(g, mac, ip) for g, lst in todo.items() for mac, ip in lst]
-        (count, names), *pings = await asyncio.gather(self.ctx.to_thread(listen, local, LISTEN_S), *(ask(ip) for _, _, ip in flat))
+        (count, names, asked), *pings = await asyncio.gather(self.ctx.to_thread(listen, local, LISTEN_S), *(ask(ip) for _, _, ip in flat))
         self.names.update(names)
         res: dict[str, list] = {}
         for (g, mac, ip), ms in zip(flat, pings):
@@ -389,6 +409,7 @@ class Module(ModuleBase):
         self.groups = [self.judge(g, res[g], by_ip) for g in GROUPS if g in res]
         self.rate = round(sum(count.values()) / LISTEN_S, 1)
         self.top = [(self.name(ip, by_ip), ip, round(n / LISTEN_S, 1)) for ip, n in count.most_common(8)]
+        self.loops = [(self.name(ip, by_ip), ip, round(n / LISTEN_S, 1)) for ip, n in asked.most_common(3) if n / LISTEN_S >= ASKS]
         where = {ip: g for g, _, ip in flat}
         self.where, self.flood_by = where, Counter()
         for ip, n in count.items():
@@ -448,17 +469,15 @@ class Module(ModuleBase):
             elif t == "off":
                 self.ctx.emit("disruption", "info", f"Devices answer again on {g['label']}", f"{g['up']} of {g['of']} devices answer.",
                               f"wifi_health:{g['id']}", kind="wifi_band_up")
-        limit = self.num("flood", 50, 5)
-        t = self.turn("flood", self.rate > limit, self.rate < limit / 2)
+        t = self.turn("flood", self.flood(), not self.loops)
         if t == "on":
-            self.ctx.emit("disruption", "warning", "Devices are flooding the network",
-                          f"{self.rate:.0f} messages per second to everyone. Most from: " + ", ".join(f"{n} ({r:.0f}/s)" for n, _, r in self.top[:5]),
+            n, ip, x = self.loops[0]
+            self.ctx.emit("disruption", "warning", f"{n} asks the same thing over and over", f"{x:.0f} times per second, and all the others answer. Devices on the Wi-Fi do not get through. Pull its plug for a minute. {ip}",
                           "wifi_health:flood", kind="network_flood")
         elif t == "off":
-            self.ctx.emit("disruption", "info", "The flood of messages is over", f"{self.rate:.0f} messages per second.",
+            self.ctx.emit("disruption", "info", "The repeated questions have stopped", f"{self.rate:.0f} messages per second.",
                           "wifi_health:flood", kind="network_flood_over")
 
-    # ---------- the tools ----------
     def start(self, label: str, seconds: float, work) -> None:
         """Runs one tool in the background: work() says how it goes with self.say()."""
         if self.job and not self.job.done():
@@ -517,7 +536,7 @@ class Module(ModuleBase):
                 also("Checked too, since the main router does not answer.", "internet", "devices")
             elif area == "channels" and any(c["own"] and not c["other"] and c["busy"] >= 70 for c in self.channels(f["nets"]).values()):
                 also("Checked too, since your own devices almost fill a channel.", "devices")
-            elif area == "devices" and (self.down_groups() or self.flooded()):
+            elif area == "devices" and (self.down_groups() or self.troubled()):
                 also("Checked too, since something is wrong with the devices.", "internet", "lan", "routers", "channels")
             elif area == "one" and (g := deep.group_of(self, f["ip"])) and g["state"] != "up":
                 also("Checked too, since other devices have the same trouble.", "internet", "lan", "routers", "channels")
@@ -655,7 +674,7 @@ class Module(ModuleBase):
         if lan:
             deep.judge_lan(self, lan, check, sign, tip)
         down = self.down_groups() if devs else []
-        flood = bool(devs) and self.rate is not None and self.rate > self.num("flood", 50, 5)
+        flood = bool(devs) and self.flood()
         if (why := self.blocked_by()) and not main_ok(ctl) and (rout or air or devs):
             sign("routers", "NetMaster cannot control the router now", why, "degraded")
         if rout:
@@ -680,10 +699,21 @@ class Module(ModuleBase):
         if devs:
             checks += [{**r, "area": "devices"} for r in self.rows()]
             for n, ip, r in self.top[:5]:
-                check("devices", n, f"{r:g} per second · {ip}", "degraded" if r > 5 else "up")
+                check("devices", n, f"{r:g} per second · {ip}", "up")
             deep.judge_use(self, check, sign)
         if one:
             deep.judge_one(self, one, check, sign, tip)
+        for n, ip, x in self.loops if devs else []:
+            tech = [("The same question", f"{x:g} per second"), ("Allowed", "1 per second at first, then less often"), ("IP address", ip), ("Messages to everyone", f"{self.rate:.0f} per second"),
+                    ("Only answer", ", ".join(a for a, i, _ in self.top if i != ip) or "none")]
+            title, why = f"{n} asks the same thing over and over", "All speakers and TVs answer every time, on every access point. That fills the 2.4 GHz Wi-Fi, which sends such messages very slowly."
+            if flood:
+                sign("devices", title, why, "down",
+                     [f"Pull the plug of {n} for a minute, then put it back. Leave the others alone: they only answer.",
+                      "If it happens again: connect it straight to a router or access point and not through an extender, since an extender can hold back the answers it waits for."],
+                     ["Devices on the Wi-Fi do not get through at the same time."], tech)
+            else:
+                tip("devices", title, "Everything still works, but it can fill the 2.4 GHz Wi-Fi. Pull its plug for a minute, then put it back.", tech)
         for g in down:
             more = ["Other devices answer, so the fault is in this part."] if router and internet and any(x["id"] != g["id"] and x["state"] != "down" for x in self.groups) else []
             if asks := devs["asks"]:
@@ -692,19 +722,9 @@ class Module(ModuleBase):
             tries = []
             if router:
                 tries = ["If nothing helps, the main router's radio may be broken."] if main else \
-                    ["Restart the main router. If the same band stays silent with nothing flooding it, the router's radio may be broken."]
+                    ["Restart the main router. If the same band stays silent and no device asks over and over, the router's radio may be broken."]
             sign("devices", g["label"], "The devices are connected but cannot be reached.", "down", tries, more,
                  [("Answer", f"{g['up']} of {g['of']}"), ("Silent", ", ".join(f"{n} ({ip})" for n, ip in g["silent"][:12]))])
-        if flood:
-            senders, tries = [n for n, _, r in self.top if r > 5][:4], []
-            if senders:
-                tries.append("Restart these in their app, or unplug them for two minutes: " + ", ".join(senders))
-            if not others:
-                tries.append("Turn off Wi-Fi on the other access points for two minutes, in their settings. That shows if the fault comes from a device on them.")
-                if main:
-                    tries.append("NetMaster can do that by itself with a router from TP-Link or NETGEAR: fill in the access point under Settings → Modules.")
-            sign("devices", "Too many messages to everyone", "They can fill the Wi-Fi, but they can also be a result of the fault. Most from: " + ", ".join(senders or ["?"]),
-                 "degraded", tries, tech=[("Messages to everyone", f"{self.rate:.0f} per second"), *((n, f"{r:g} per second · {ip}") for n, ip, r in self.top[:5])])
         full = [(ch, c) for ch, c in chans.items() if c["own"] and c["busy"] >= 70]
         for ch, c in chans.items():
             near = f"{c['other']} other networks" if c["other"] else "only your own networks"
@@ -812,7 +832,7 @@ class Module(ModuleBase):
             for b in main["bands"]:
                 if b in ids or b in full:
                     add("cycle", main, [b], f"Restart only {GROUPS.get(b, BANDS.get(b, b))}", "about 2 minutes")
-        if flood and internet:
+        if down and internet and not flood and self.storm():      # nobody asks without end, so look for where it comes from
             for c in others:
                 if c["bands"]:
                     add("off", c, c["bands"], f"Turn off the Wi-Fi on {c['name']} for a moment, to see if the fault comes from a device there", "about 3 minutes")
@@ -1025,8 +1045,17 @@ class Module(ModuleBase):
                 "area": "channels" if what in ("channel", "width") else "routers",
                 "tech": [("Router", where), ("Setting", what.removeprefix("all_")), ("Now", str(now)), ("Suggested", value), *tech]}
 
-    def flooded(self) -> bool:
-        return self.rate is not None and (self.rate > self.num("flood", 50, 5) or any(g["state"] == "down" for g in self.groups))
+    def flood(self) -> bool:
+        """A device that asks without end, while others cannot be reached."""
+        return bool(self.loops) and any(g["state"] != "up" for g in self.groups)
+
+    def storm(self) -> bool:
+        """Many messages while devices cannot be reached. It says nothing about who causes it."""
+        return self.rate is not None and self.rate > MANY and any(g["state"] != "up" for g in self.groups)
+
+    def troubled(self) -> bool:
+        """Something is wrong now, so settings are left alone and the check looks further."""
+        return self.rate is not None and (self.flood() or any(g["state"] == "down" for g in self.groups))
 
     def lost(self, now: dict) -> bool:
         """Have devices that answered before the change gone silent?"""
@@ -1047,7 +1076,7 @@ class Module(ModuleBase):
             say("Measuring how it is now", 10)
             self.base = None
             await self.measure()
-            if self.flooded():
+            if self.troubled():
                 self.tune_verdict = ("Fix the fault first", "Something is wrong with the network now, so nothing was changed. Check everything to find it.", "degraded")
                 return
             self.base = self.picture()
@@ -1130,7 +1159,7 @@ class Module(ModuleBase):
         """How it is now. With like: for the same devices, also when they have moved to another band or access point."""
         groups = [{**g, "up": sum(self.oks.get(m, False) for m in g["macs"])} for g in like["groups"]] if like else \
             [{k: g[k] for k in ("id", "label", "up", "of", "state", "macs")} for g in self.groups if g["of"]]
-        return {"at": time.time(), "rate": self.rate, "groups": groups}
+        return {"at": time.time(), "rate": self.rate, "flood": self.storm(), "groups": groups}
 
     async def snap(self, which: str) -> None:
         if which == "before":
@@ -1153,14 +1182,14 @@ class Module(ModuleBase):
         if before.get("internet") is False:
             was_bad += 1
             better += bool(after.get("internet"))
-        b, a, limit = before["rate"], after["rate"], self.num("flood", 50, 5)
+        b, a = before["rate"], after["rate"]
         rows.append({"label": "Messages to everyone", "value": f"{b:.0f} per second before · {a:.0f} per second now",
-                     "state": "down" if a > limit else "degraded" if a > limit / 2 else "up"})
+                     "state": "degraded" if after["flood"] else "up"})
         if better:
             return "helped", rows
-        if b > limit and a < b / 2:
+        if before["flood"] and a < b / 2:
             return ("fewer" if was_bad else "helped"), rows
-        return ("same" if was_bad or b > limit else "fine"), rows
+        return ("same" if was_bad or before["flood"] else "fine"), rows
 
     def compare(self) -> tuple[str, str, list[dict]]:
         res, rows = self.judge_change(self.before, self.after)
@@ -1177,9 +1206,8 @@ class Module(ModuleBase):
             return []
         rows = [{"label": g["label"], "state": g["state"],
                  "value": f"{g['up']} of {g['of']} answer" + (f" · {g['ms']} ms" if g["ms"] is not None else "")} for g in self.groups if g["of"]]
-        limit = self.num("flood", 50, 5)
-        rows.append({"label": "Messages to everyone", "value": f"{self.rate:.0f} per second",
-                     "state": "down" if self.rate > limit else "degraded" if self.rate > limit / 2 else "up"})
+        rows.append({"label": "Messages to everyone", "value": f"{self.rate:.0f} per second", "state": "up"})
+        rows += [{"label": n, "value": f"asks the same thing {x:g} times per second", "state": "down" if self.flood() else "degraded"} for n, _, x in self.loops]
         return rows
 
     def status(self) -> dict:
@@ -1201,9 +1229,9 @@ class Module(ModuleBase):
         sub = "Measuring for the first time" if not rows else "Everything looks fine" if not bad else f"{bad} need attention"
         secs = []
         if self.top:
-            secs.append({"id": "top", "title": "Who sends the most messages", "open": self.rate > self.num("flood", 50, 5) / 2,
-                         "note": "Messages to everyone are how devices find each other. Too many of them fill the Wi-Fi, above all on 2.4 GHz.",
-                         "rows": [{"label": n, "value": f"{r:g} per second · {ip}", "state": "degraded" if r > 5 else "up"} for n, ip, r in self.top]})
+            secs.append({"id": "top", "title": "Who sends the most messages", "open": bool(self.loops),
+                         "note": "Messages to everyone are how devices find each other. Speakers and TVs send many, and that is normal: most of them only answer.",
+                         "rows": [{"label": n, "value": f"{r:g} per second · {ip}", "state": "up"} for n, ip, r in self.top]})
         for g in self.groups:
             if g["silent"]:
                 secs.append({"id": f"silent_{g['id']}", "title": g["label"], "badge": f"{len(g['silent'])} do not answer", "open": g["state"] == "down",

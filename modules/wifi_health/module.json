@@ -1,17 +1,16 @@
 {
   "id": "wifi_health",
   "name": "Network health",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "netmaster": "0.4.2",
   "author": "NetMaster",
-  "description": "Checks the internet, cables and addresses, the routers and their settings, the Wi-Fi channels and every device, and says in plain words what is wrong, what can be better and what to do, with the measured values for those who want them. Can fix much of it by itself. Also alerts when a whole Wi-Fi band stops answering or devices flood the network.",
+  "description": "Checks the internet, cables and addresses, the routers and their settings, the Wi-Fi channels and every device, and says in plain words what is wrong, what can be better and what to do, with the measured values for those who want them. Can fix much of it by itself. Also alerts when a whole Wi-Fi band stops answering.",
   "provides": ["network_check"],
   "requires": [],
   "files": ["module.py", "report.py", "deep.py", "web.js", "web.css", "strings.tsv"],
   "web": ["web.js", "web.css"],
   "settings": [
-    {"key": "interval_min", "label": "Check every (minutes)", "type": "number", "default": 2, "help": "At least 1."},
-    {"key": "flood", "label": "Alert above this many messages per second", "type": "number", "default": 50, "help": "Counts the messages devices send to the whole network to find each other. A home often has a few per second."}
+    {"key": "interval_min", "label": "Check every (minutes)", "type": "number", "default": 2, "help": "At least 1."}
   ],
   "actions": [
     {"id": "live", "label": "Measure live for 10 minutes", "help": "Measures all the time, so you see at once what changes when you unplug something."},
@@ -25,7 +24,7 @@
   "notifications": [
     {"id": "band", "group": "Wi-Fi", "label": "A whole Wi-Fi band does not answer", "desc": "Almost none of the devices on a band of the main router answer, although they are connected.", "match": "^Almost nothing answers on ", "default": true},
     {"id": "band_ok", "group": "Wi-Fi", "label": "A Wi-Fi band works again", "desc": "The devices on the band answer again.", "match": "^Devices answer again on ", "default": true},
-    {"id": "flood", "group": "Wi-Fi", "label": "Devices flood the network", "desc": "Some devices send so many messages to everyone that the Wi-Fi may become slow or stop working.", "match": "^Devices are flooding the network$", "default": true},
-    {"id": "flood_ok", "group": "Wi-Fi", "label": "The flood is over", "desc": "The number of messages is normal again.", "match": "^The flood of messages is over$", "default": true}
+    {"id": "flood", "group": "Wi-Fi", "label": "A device asks the same thing over and over", "desc": "One device keeps asking, all the others answer, and devices on the Wi-Fi no longer get through.", "match": " asks the same thing over and over$", "default": true},
+    {"id": "flood_ok", "group": "Wi-Fi", "label": "The repeated questions have stopped", "desc": "No device asks over and over any more.", "match": "^The repeated questions have stopped$", "default": true}
   ]
 }

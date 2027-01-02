@@ -473,16 +473,14 @@ def judge_lan(m, f: dict, check, sign, tip) -> None:
     if not every:
         check(A, "Traffic to everyone, and loops", NOT)
         return
-    loop, much = every["back"] >= 10 and every["back"] >= every["sent"], every["rate"] > 200
-    check(A, "Traffic to everyone", f"{every['rate']:.0f} per second", "degraded" if much or loop else "up")
+    loop = every["back"] >= 10 and every["back"] >= every["sent"]
+    check(A, "Traffic to everyone", f"{every['rate']:.0f} per second", "degraded" if loop else "up")
     check(A, "Cable loops", "signs of one" if loop else "none", "down" if loop else "up")
-    top = [(device_name(ctx, mac), f"{n:.0f} per second · {mac}") for mac, n in every["top"]]
+    for mac, n in every["top"]:
+        check(A, device_name(ctx, mac), f"{n:.0f} per second · {mac}", "up")
     if loop:
         sign(A, "Cables seem to form a loop", "What NetMaster sends comes back to it. A loop can stop the whole network.", "down",
              ["Look for a cable with both ends in the same switch or router, or an access point that is connected both with a cable and as an extender."], tech=[("Sent", every["sent"]), ("Came back", every["back"])])
-    elif much and not m.flooded():
-        sign(A, "Too much traffic to everyone", "Every device has to listen to it, and Wi-Fi sends it slowly.", "degraded",
-             ["Unplug the one that sends most for two minutes, and check again."], tech=top)
 
 
 def device_name(ctx, mac: str) -> str:

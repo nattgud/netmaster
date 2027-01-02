@@ -418,30 +418,30 @@
     {
       "id": "wifi_health",
       "name": "Network health",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "author": "NetMaster",
-      "description": "Checks the internet, cables and addresses, the routers and their settings, the Wi-Fi channels and every device, and says in plain words what is wrong, what can be better and what to do, with the measured values for those who want them. Can fix much of it by itself. Also alerts when a whole Wi-Fi band stops answering or devices flood the network.",
+      "description": "Checks the internet, cables and addresses, the routers and their settings, the Wi-Fi channels and every device, and says in plain words what is wrong, what can be better and what to do, with the measured values for those who want them. Can fix much of it by itself. Also alerts when a whole Wi-Fi band stops answering.",
       "provides": [
         "network_check"
       ],
       "requires": [],
       "netmaster": "0.4.2",
       "description_i18n": {
-        "sv": "Kontrollerar internet, kablar och adresser, routrarna och deras inställningar, wifi-kanalerna och alla enheter, och säger med enkla ord vad som är fel, vad som kan bli bättre och vad du kan göra. Alla mätvärden finns med för den som vill se dem. Kan laga mycket av det själv. Larmar också när ett helt wifi-band slutar svara eller när enheter översvämmar nätverket.",
-        "zh": "检查互联网、网线和地址、路由器及其设置、Wi-Fi 信道和每台设备，并用通俗的话说明哪里有问题、哪里可以改进以及该怎么做，同时提供测量数值。很多问题可以自动修复。当整个 Wi-Fi 频段停止响应或设备淹没网络时也会发出警报。",
-        "hi": "इंटरनेट, केबल और पते, राउटर और उनकी सेटिंग, Wi-Fi चैनल और हर डिवाइस जाँचता है, और सरल शब्दों में बताता है कि क्या गलत है, क्या बेहतर हो सकता है और क्या करना है। मापे गए मान भी देखे जा सकते हैं। बहुत कुछ खुद ठीक कर सकता है। जब पूरा Wi-Fi बैंड जवाब देना बंद कर दे या डिवाइस नेटवर्क को भर दें, तब भी सूचना देता है।",
-        "es": "Comprueba internet, los cables y las direcciones, los routers y sus ajustes, los canales Wi-Fi y cada dispositivo, y dice con palabras sencillas qué falla, qué puede mejorar y qué hacer, con los valores medidos para quien los quiera. Puede arreglar mucho por sí solo. También avisa cuando una banda Wi-Fi entera deja de responder o hay dispositivos que inundan la red.",
-        "ar": "يفحص الإنترنت والكابلات والعناوين والموجّهات وإعداداتها وقنوات Wi-Fi وكل جهاز، ويوضح بكلمات بسيطة ما الخلل وما يمكن تحسينه وما العمل، مع القيم المقيسة لمن يريدها. يمكنه إصلاح الكثير بنفسه. وينبّه أيضاً عندما يتوقف نطاق Wi-Fi كامل عن الاستجابة أو تغرق أجهزة الشبكة بالرسائل.",
-        "fr": "Vérifie internet, les câbles et les adresses, les routeurs et leurs réglages, les canaux Wi-Fi et chaque appareil, et dit simplement ce qui ne va pas, ce qui peut être amélioré et quoi faire, avec les valeurs mesurées pour ceux qui les veulent. Peut en réparer une grande partie seul. Prévient aussi quand une bande Wi-Fi entière ne répond plus ou que des appareils inondent le réseau."
+        "sv": "Kontrollerar internet, kablar och adresser, routrarna och deras inställningar, wifi-kanalerna och alla enheter, och säger med enkla ord vad som är fel, vad som kan bli bättre och vad du kan göra. Alla mätvärden finns med för den som vill se dem. Kan laga mycket av det själv. Larmar också när ett helt wifi-band slutar svara.",
+        "zh": "检查互联网、网线和地址、路由器及其设置、Wi-Fi 信道和每台设备，并用通俗的话说明哪里有问题、哪里可以改进以及该怎么做，同时提供测量数值。很多问题可以自动修复。当整个 Wi-Fi 频段停止响应时也会发出警报。",
+        "hi": "इंटरनेट, केबल और पते, राउटर और उनकी सेटिंग, Wi-Fi चैनल और हर डिवाइस जाँचता है, और सरल शब्दों में बताता है कि क्या गलत है, क्या बेहतर हो सकता है और क्या करना है। मापे गए मान भी देखे जा सकते हैं। बहुत कुछ खुद ठीक कर सकता है। जब पूरा Wi-Fi बैंड जवाब देना बंद कर दे, तब भी सूचना देता है।",
+        "es": "Comprueba internet, los cables y las direcciones, los routers y sus ajustes, los canales Wi-Fi y cada dispositivo, y dice con palabras sencillas qué falla, qué puede mejorar y qué hacer, con los valores medidos para quien los quiera. Puede arreglar mucho por sí solo. También avisa cuando una banda Wi-Fi entera deja de responder.",
+        "ar": "يفحص الإنترنت والكابلات والعناوين والموجّهات وإعداداتها وقنوات Wi-Fi وكل جهاز، ويوضح بكلمات بسيطة ما الخلل وما يمكن تحسينه وما العمل، مع القيم المقيسة لمن يريدها. يمكنه إصلاح الكثير بنفسه. وينبّه أيضاً عندما يتوقف نطاق Wi-Fi كامل عن الاستجابة.",
+        "fr": "Vérifie internet, les câbles et les adresses, les routeurs et leurs réglages, les canaux Wi-Fi et chaque appareil, et dit simplement ce qui ne va pas, ce qui peut être amélioré et quoi faire, avec les valeurs mesurées pour ceux qui les veulent. Peut en réparer une grande partie seul. Prévient aussi quand une bande Wi-Fi entière ne répond plus."
       },
       "sha256": {
-        "module.json": "1e4e590589448e5073229f2beeb27de3cea48c786ac084a8673c47bef3d16050",
-        "module.py": "5a934486ef711592ab32254d099e06638c19f829b54fb5ddca59471bc9388f69",
-        "report.py": "621849e3efcee13387aa68427137ff2c611eccd95b5a0895d29471a2bac66970",
-        "deep.py": "703bf188a1b7c1567e910ab87395b004c70ff449dd463e70b24be24cdc260779",
+        "module.json": "f915870083674bb4b9e22464671b05887772eed6cbe774b11cc04e50ea9bb4a3",
+        "module.py": "f5c558d69da7b1e668710e35fc430e6bcb1a7d3fc09a57cb57928b710b637884",
+        "report.py": "b8f57bf9b48d7bf02d6742ece8bda6d0ed5e0ccbc674f96650784ba0c19c5339",
+        "deep.py": "d11969a177b2d63e68f43aa14187ba455ca877d3038315658a8829957b713ac3",
         "web.js": "48a745d3de0b446938578104d1461787f09d244a49e1f364841f813391e65fad",
         "web.css": "ccda329ae4e1d63b0ce4bbab81bef77c32a0e186418281bdeb643a5db2a8afe4",
-        "strings.tsv": "d87b8e584b4461978115bfe42e800c240cf8596ed22d2f901aa98961190e941f"
+        "strings.tsv": "c5c64ca397924dea97703ff0aff7c4f2247460ae6652bfa37c45f9b14202b8ab"
       }
     }
   ]

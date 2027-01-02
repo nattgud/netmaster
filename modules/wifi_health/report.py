@@ -15,7 +15,7 @@ AREAS = {   # area -> (name, what it looks at)
     "lan": ("Cables and addresses", "Cable speed and faults, loops, who hands out addresses (DHCP) and address conflicts"),
     "routers": ("Routers and access points", "Every setting that affects speed and range, how fast they answer, and the channels"),
     "channels": ("Wi-Fi channels", "Who disturbs whom, how full the channels are, width and Zigbee"),
-    "devices": ("Devices", "Who does not answer, who floods the network, who has a weak signal and who uses the whole connection"),
+    "devices": ("Devices", "Who does not answer, who has a weak signal and who uses the whole connection"),
     "one": ("One device", "Everything about one device that does not work as it should"),
 }
 RANK = {"down": 0, "degraded": 1, "better": 2, "up": 3}
@@ -132,7 +132,7 @@ def faults(m, signs: list[dict]) -> dict:
 
 def improvements(m, better: list[dict]) -> list[dict]:
     """Two sections at most: what is worth doing, and what has a downside. And what is right already."""
-    b, out, blocked = m.better, [], m.flooded()
+    b, out, blocked = m.better, [], m.troubled()
 
     def card(o: dict) -> dict:
         if "r" not in o:        # advice: the user does it
