@@ -1,15 +1,21 @@
 {
   "id": "netgear_log",
-  "name": "NETGEAR router log",
-  "version": "1.2.2",
+  "name": "NETGEAR router",
+  "version": "1.3.0",
   "netmaster": "0.4.0",
   "recognizes": "netgear|nighthawk|orbi",
   "author": "NetMaster",
-  "description": "Reads the log from a NETGEAR router or access point that cannot send syslog (tested with R6850). Alerts when it restarts. NETGEAR only lets one admin in at a time, so it never logs out someone who is already logged in. Also tells which devices use its Wi-Fi.",
-  "provides": ["logs"],
+  "description": "Reads the log from a NETGEAR router or access point (tested with R6850), since it cannot send it, and alerts when it restarts. Tells which devices use its Wi-Fi, lets you turn the Wi-Fi off for a while and restart the router. With the module Wi-Fi health it can also make the Wi-Fi faster. NETGEAR only lets one person in at a time, so it never logs out someone who is already logged in.",
+  "provides": ["logs", "wifi"],
   "requires": [],
-  "files": ["module.py"],
+  "files": ["module.py", "wifipages.py", "strings.tsv"],
   "devices": {"add": "Add a router", "by": "host", "unique": true},
+  "actions": [
+    {"id": "wifi_off", "label": "Turn off", "panel_only": true},
+    {"id": "wifi_on", "label": "Turn on now", "panel_only": true},
+    {"id": "restart", "label": "Restart", "panel_only": true},
+    {"id": "read_wifi", "label": "Try again", "panel_only": true}
+  ],
   "settings": [
     {"key": "host", "label": "Router IP address", "type": "text", "default": ""},
     {"key": "username", "label": "Username", "type": "text", "default": "admin"},

@@ -1,7 +1,7 @@
 {
   "id": "wifi_health",
   "name": "Wi-Fi health",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "netmaster": "0.3.0",
   "author": "NetMaster",
   "description": "Finds faults that make many devices stop working at once: a whole Wi-Fi band that no longer answers, and devices that flood the network with messages. Shows which devices it is and keeps history. Has tools that find the fault, try to fix it by themselves and show if what you tried helped, and one that makes the Wi-Fi faster.",

@@ -165,6 +165,8 @@ WORTH = 20                  # how much less disturbance a new channel must give.
 # The router's less common settings: name -> (the value it should have, or a test, what the user reads, why).
 # "{r}" is the router, or the router and band. Only those the router itself says it has are looked at.
 SETTINGS = {
+    "modern": ("on", "Turn on faster Wi-Fi on {r}", "It is set to the old kind of Wi-Fi with at most 54 Mbit/s. Old devices can still connect."),
+    "beamforming": ("on", "Turn on beamforming on {r}", "Aims the signal at each device, so it reaches further and gets faster."),
     "wmm": ("on", "Turn on WMM on {r}", "Without it Wi-Fi 4, 5 and 6 cannot go faster than old 54 Mbit/s Wi-Fi."),
     "shortgi": ("on", "Turn on Short GI on {r}", "Shorter pauses between the radio's symbols. Gives up to a tenth more speed."),
     "mu_mimo": ("on", "Turn on MU-MIMO on {r}", "Lets the router send to several devices at the same time instead of one by one."),
@@ -177,7 +179,7 @@ SETTINGS = {
     "frag": ("2346", "Normal fragment size (2346) on {r}", "A low value cuts every packet in pieces, which costs a lot of speed."),
     "zerowait": ("on", "Turn on Zero-Wait DFS on {r}", "The router can change to a free 5 GHz channel without a pause."),
 }
-NAMES = {"wmm": "WMM", "shortgi": "Short GI", "mu_mimo": "MU-MIMO", "ofdma": "OFDMA", "ofdma_mimo": "OFDMA and MU-MIMO", "airtime": "Airtime Fairness",
+NAMES = {"modern": "Wi-Fi 4", "beamforming": "beamforming", "wmm": "WMM", "shortgi": "Short GI", "mu_mimo": "MU-MIMO", "ofdma": "OFDMA", "ofdma_mimo": "OFDMA and MU-MIMO", "airtime": "Airtime Fairness",
          "beacon": "beacon", "dtim": "DTIM", "rts": "RTS", "frag": "fragments", "zerowait": "Zero-Wait DFS", "boost": "NAT Boost", "twt": "Target Wake Time"}
 # These can help but have a downside, so they are never part of "Do it for me"
 CAREFUL = {
@@ -198,6 +200,11 @@ def best_channels(band: str, own: list[dict], foreign: list[dict], zigbee: int |
     """Which of our own networks should move, and where: {index: channel}. Tries every combination, since they disturb each other."""
     picks = (1, 6, 11) if band == "2g" else BLOCKS
 
+    def allowed(n: dict) -> list[int]:
+        """Those this router can use, when its module tells. Another router's are not known."""
+        offers = (n["ctl"] or {}).get("channels")
+        return [p for p in picks if offers is None or str(p) in offers]
+
     def strong(n: dict) -> int:
         s = n["signal"]
         return 10 if s is None else 30 if s >= -67 else 15 if s >= -78 else 5 if s >= -88 else 0
@@ -215,7 +222,7 @@ def best_channels(band: str, own: list[dict], foreign: list[dict], zigbee: int |
     idx = sorted(range(len(own)), key=lambda i: not own[i]["ctl"])[:5]
     now = [n["ch"] for n in own]
     best, best_sum = now, cost(now)
-    for combo in itertools.product(*((now[i], *(p for p in picks if disturbs(band, p, now[i]) != 1)) for i in idx)):
+    for combo in itertools.product(*((now[i], *(p for p in allowed(own[i]) if disturbs(band, p, now[i]) != 1)) for i in idx)):
         chs = now[:]
         for i, c in zip(idx, combo):
             chs[i] = c
@@ -523,7 +530,7 @@ class Module(ModuleBase):
             if not others:
                 tries.append("Turn off Wi-Fi on the other access points for two minutes, in their settings. That shows if the fault comes from a device on them.")
                 if main:
-                    tries.append("If the access point is a TP-Link, fill it in under Settings → Modules → TP-Link router. Then NetMaster can do that by itself.")
+                    tries.append("NetMaster can do that by itself with a router from TP-Link or NETGEAR: fill in the access point under Settings → Modules.")
         for ch, c in full:
             if c["other"]:
                 signs.append(row(f"Wi-Fi channel {ch}", "It is almost full, and other networks use it too.", "degraded"))
@@ -541,7 +548,7 @@ class Module(ModuleBase):
             tries.append("Restart the main router. If the same band stays silent with nothing flooding it, the router's radio may be broken.")
         self.offers = self.plan(main, others, router, internet, down, flood, {"2g" if ch <= 14 else "5g" for ch, _ in full})
         if (down or flood or not internet) and not ctl:
-            tries.append("With a TP-Link router NetMaster can do the repair by itself: add or update the module TP-Link router under Settings → Modules.")
+            tries.append("NetMaster can do the repair by itself with a router from TP-Link or NETGEAR: add or update its module under Settings → Modules.")
         for g in weak:
             signs.append(row(g["label"], "Some devices answer slowly or not at all.", "degraded"))
         if not signs:
@@ -796,7 +803,7 @@ class Module(ModuleBase):
         if not radios:
             why = self.blocked_by()
             todo.insert(0, row("NetMaster cannot control the router now", why) if why else
-                        row("Let NetMaster do it", "With a TP-Link router NetMaster can change this by itself: add or update the module TP-Link router under Settings → Modules."))
+                        row("Let NetMaster do it", "NetMaster can change this by itself in a router from TP-Link or NETGEAR: add or update its module under Settings → Modules."))
         return {"at": time.time(), "do": do, "maybe": maybe, "self": todo, "good": good}
 
     @staticmethod
