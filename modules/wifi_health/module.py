@@ -1,54 +1,86 @@
-"""Wi-Fi health: faults that hit many devices at once.
+"""Network health: finds what is wrong with the network, or could be better, and does something about it.
 
-Two measurements, a few seconds every other minute:
+In the background, a few seconds every other minute:
   1. Does each device that should be online answer a ping? Grouped by how the router says it is connected, so a radio
      that has stopped passing traffic shows as "0 of 21 answer" while the rest works.
   2. How many discovery messages (mDNS and SSDP, sent to everyone) pass per second, and from whom? Wi-Fi must send
      those slowly enough for every device to hear, so a flood fills the 2.4 GHz band.
 
-Tools under Network → Wi-Fi, run only when asked for:
-  - Find the fault: checks the router, internet, name lookups, every Wi-Fi band and how busy the channels are, and says
-    what the results point to and what to try first.
-  - Did it help?: measures before and after a change, for the same devices.
+Under Network → Troubleshoot, only when asked for. There is one check per part of the network (AREAS), and all of them
+give their result to the same report:
+  - internet: the router, the connection, name lookups, and how the line behaves when it is full
+  - lan:      cables, loops, who hands out addresses, address conflicts
+  - routers:  every setting that matters for speed and range, and how fast each router answers
+  - channels: who disturbs whom, how full each channel is, width, Zigbee
+  - devices:  who does not answer, who floods the network, who has a weak signal, who uses the whole connection
+  - one:      everything about one device that the user has trouble with
 
-  - Try to fix it: with a router module that can control the Wi-Fi, does the steps by itself, the gentlest first, and
-    measures after each. It stops at the first that helps. Wi-Fi it turns off is always turned on again.
+The checks work together. CHECKS says which ones a button runs, and a check that finds something brings in those that
+can explain it (see check()), so the user never has to know which one to try next.
 
-  - Make the Wi-Fi faster: looks at both bands and every setting the router has for them (see SETTINGS), and suggests
-    only what is likely to make a difference. With a router module that can change them it does it by itself, measures before and after, and
-    puts everything back if devices lose contact.
+What the report offers to do:
+  - repair: does the steps that fit a fault by itself, the gentlest first, and measures after each. It stops at the
+    first that helps. Wi-Fi it turns off is always turned on again.
+  - improve: changes settings (see SETTINGS), measures before and after, and puts everything back if devices lose contact.
+  - compare: measures before and after something the user changed.
+The checks only listen, ping, scan and read.
 
-Apart from the last two it only listens, pings and scans.
+Files: module.py measures, draws conclusions and changes things. deep.py has the more thorough measurements. report.py turns that into what the page shows, and
+web.js and web.css draw it.
 
 Works together with other modules (see the top of netmaster/sdk.py):
-  - "wifi": every module that provides it has its routers included in the repair and in Make the Wi-Fi faster
+  - provides "network_check": others can leave advice about channels and routers to this one
+  - "wifi": every module that provides it has its routers included. Optional: router_load() -> {"host", "cpu", "mem"} (%)
   - "wifi_scan": used when this computer's Wi-Fi card cannot be read here; "zigbee": its channel is kept free
   - collect("wifi_advice"): other modules add their own advice with contribute():
-    {"wifi_advice": [{"label", "value", "state", "good": True when it is fine already}]}
+    {"wifi_advice": [{"label", "value", "state", "good": True when it is fine already, "area": one of AREAS}]}
 """
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import itertools
 import json
 import re
 import select
 import socket
+import statistics
 import subprocess
 import sys
 import time
 from collections import Counter
 
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from netmaster.sdk import Busy, Context, ModuleBase
 
 ping_once, dns_query = Context.ping, Context.dns_query
 
+
+def _sibling(name: str):
+    """A file beside this one, loaded fresh with it (never an older copy after an update)."""
+    spec = importlib.util.spec_from_file_location(f"netmaster_module_wifi_health_{name}", Path(__file__).with_name(f"{name}.py"))
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+deep = _sibling("deep")
+report = _sibling("report")
+
 GROUPS = {"2g": "Wi-Fi 2.4 GHz on the main router", "5g": "Wi-Fi 5 GHz on the main router",
           "6g": "Wi-Fi 6 GHz on the main router", "other": "Cable and other access points", "all": "All devices"}
 BANDS = {"2g": "2.4 GHz", "5g": "5 GHz", "5g_2": "5 GHz (second)", "6g": "6 GHz"}
-PLACE = {"place": "network/wifi", "place_label": "Wi-Fi"}
+AREAS = ("internet", "lan", "routers", "channels", "devices", "one")
+# What each button checks. The routers' settings and the channels decide the speed together, so those come together.
+CHECKS = {"all": AREAS[:-1], "internet": ("internet",), "lan": ("lan",), "routers": ("routers", "channels", "lan"), "channels": ("channels",),
+          "devices": ("devices",), "one": ("devices", "one")}
+STEPS = {"internet": ("Checking the internet connection", 20), "lan": ("Checking cables and addresses", 11), "one": ("Checking the device", 12), "routers": ("Checking the routers and their settings", 5),
+         "channels": ("Measuring the Wi-Fi channels", 6), "devices": ("Asking every device and counting messages", 10)}
+KEEP_S = 900            # the result of an earlier check stays in the report this long, when another one is run
+SLOW_MS, LOSS = 50, 20  # a router on the same network should answer faster than this, and lose fewer (%)
 DISCOVERY = (("224.0.0.251", 5353), ("239.255.255.250", 1900))
 LISTEN_S, LIVE_S = 8, 600
 ONLINE_S = 900          # a device seen this recently should be there
@@ -116,12 +148,23 @@ def channel_of(mhz: float) -> int | None:
 def parse_radio(text: str) -> list[dict]:
     """Networks with channel and how busy the channel is, from `iw scan` or Windows' netsh (in any language)."""
     nets: list[dict] = []
+    name = None         # Windows tells it before the networks it belongs to, Linux after
     for raw in text.splitlines():
         line = raw.strip()
         if m := re.match(r"BSS ([0-9a-f:]{17})", line) or re.match(r"BSSID \d+\s*:\s*([0-9a-fA-F:]{17})", line):
-            nets.append({"mac": m.group(1).lower(), "ch": None, "busy": None, "signal": None, "width": 20})
+            nets.append({"mac": m.group(1).lower(), "ch": None, "busy": None, "signal": None, "width": 20, "ssid": name, "sec": None, "stations": None})
+        elif m := re.match(r"SSID \d+\s*:\s*(.*)$", line):
+            name = m.group(1)
         elif not nets:
             continue
+        elif m := re.match(r"SSID: (.+)", line):
+            nets[-1]["ssid"] = m.group(1)
+        elif line.startswith("capability:"):
+            nets[-1]["sec"] = "WEP" if "Privacy" in line else "open"    # until the lines below tell more
+        elif m := re.match(r"\* (?:Pairwise|Group) ciphers?: (.+)", line):
+            nets[-1]["sec"] = "WPA2/WPA3 (AES)" if re.search("CCMP|GCMP", m.group(1) + (nets[-1]["sec"] or "").replace("AES", "CCMP")) else "TKIP"
+        elif m := re.match(r"\* station count: (\d+)", line):
+            nets[-1]["stations"] = int(m.group(1))
         elif m := re.match(r"freq: (\d+)", line):
             nets[-1]["ch"] = channel_of(int(m.group(1)))
         elif m := re.match(r"signal: (-[\d.]+)", line):
@@ -206,7 +249,7 @@ def best_channels(band: str, own: list[dict], foreign: list[dict], zigbee: int |
         return [p for p in picks if offers is None or str(p) in offers]
 
     def strong(n: dict) -> int:
-        s = n["signal"]
+        s = n.get("signal")
         return 10 if s is None else 30 if s >= -67 else 15 if s >= -78 else 5 if s >= -88 else 0
 
     def alone(ch: int) -> float:
@@ -255,8 +298,11 @@ class Module(ModuleBase):
         self.lock = asyncio.Lock()      # one measurement at a time
         self.job: asyncio.Task | None = None
         self.busy: dict | None = None   # the tool running now, as a progress bar
-        self.busy_in = ""
-        self.found: dict | None = None  # what "Find the fault" found
+        self.facts: dict[str, dict] = {}    # area -> what its latest check measured, and when
+        self.why: dict[str, str] = {}       # area -> why it was checked too, when it was not what the user pressed
+        self.found: dict | None = None      # what the checks found wrong
+        self.asked = ""                     # the check the user started last
+        self.tips: list[dict] = []          # what deep.py found that could be better
         self.before: dict | None = None
         self.after: dict | None = None
         self.offers: list[dict] = []    # what NetMaster can do by itself about what was found
@@ -267,10 +313,10 @@ class Module(ModuleBase):
         self.quiet = False              # no alerts about what the repair itself causes
         self.flood_by: Counter = Counter()
         self.where: dict[str, str] = {}
-        self.better: dict | None = None     # what "Make the Wi-Fi faster" found
+        self.better: dict | None = None     # what the checks found that could be better
         self.tuned: list[dict] = []
         self.tune_verdict: tuple[str, str, str] | None = None
-        self.failed: dict[str, str] = {}
+        self.failed = ""                # why the last tool did not get to the end
         self.oks: dict[str, bool] = {}  # MAC -> did it answer in the last round
 
     def num(self, key: str, default: float, low: float) -> float:
@@ -413,28 +459,28 @@ class Module(ModuleBase):
                           "wifi_health:flood", kind="network_flood_over")
 
     # ---------- the tools ----------
-    def start(self, where: str, steps: list[tuple[str, int]], work) -> None:
+    def start(self, label: str, seconds: float, work) -> None:
+        """Runs one tool in the background: work() says how it goes with self.say()."""
         if self.job and not self.job.done():
             raise ValueError("A measurement is already running")
-        self.failed.pop(where, None)
-        self.busy_in = where
-
-        def step(i: int) -> None:
-            self.busy = {"label": steps[i][0], "step": i + 1, "of": len(steps), "started": time.time(), "seconds": steps[i][1]}
-            self.panel_rev += 1
+        self.failed = ""
 
         async def go() -> None:
             try:
-                await work(step)
+                await work()
             except Exception as e:
-                self.failed[where] = str(e) or type(e).__name__
-                self.ctx.log.warning("%s failed: %s", where, e)
+                self.failed = str(e) or type(e).__name__
+                self.ctx.log.warning("%s failed: %s", label, e)
             finally:
                 self.busy = None
                 self.panel_rev += 1
 
-        step(0)
+        self.say(label, seconds)
         self.job = asyncio.create_task(go())
+
+    def say(self, label: str, seconds: float, step: int = 1, of: int = 1) -> None:
+        self.busy = {"label": label, "step": step, "of": of, "started": time.time(), "seconds": seconds}
+        self.panel_rev += 1
 
     def dns_host(self) -> str | None:
         """Where the DNS filter (AdGuard Home and the like) answers, when its module runs."""
@@ -443,117 +489,275 @@ class Module(ModuleBase):
         except (AttributeError, KeyError, TypeError, ValueError):
             return None
 
-    async def find(self, step) -> None:
+    async def check(self, which: str = "all", quiet: bool = False) -> None:
+        """One of CHECKS. What it finds decides if more is needed: the user should not have to guess what to check next."""
+        which, _, mac = which.partition(":")
+        todo, why, fresh = list(CHECKS[which]), {}, {}
+        if quiet:       # in the middle of a repair: only what can have changed, and nothing that fills the line
+            todo = [a for a in todo if a != "lan"]
+        if which == "routers":
+            why["channels"] = "Checked too, since the channels decide how fast the routers' Wi-Fi is."
+            why["lan"] = "Checked too, since bad cables and address conflicts slow down the routers."
+        elif which == "one":
+            why["devices"] = "Checked too, to see if other devices have the same trouble."
+
+        def also(reason: str, *areas: str) -> None:
+            for a in areas:
+                if a not in todo:
+                    todo.append(a)
+                    why[a] = reason
+
+        for i, area in enumerate(todo):     # grows while it runs
+            if not quiet:
+                self.say(*STEPS[area], i + 1, len(todo))
+            fresh[area] = f = {"at": time.time(), **await (self.check_one(mac) if area == "one" else getattr(self, f"check_{area}")())}
+            if area == "internet" and not f["router"]:
+                also("Checked too, since the main router does not answer.", "devices")
+            elif area == "routers" and f["pings"].get(self.ctx.gateway) == []:
+                also("Checked too, since the main router does not answer.", "internet", "devices")
+            elif area == "channels" and any(c["own"] and not c["other"] and c["busy"] >= 70 for c in self.channels(f["nets"]).values()):
+                also("Checked too, since your own devices almost fill a channel.", "devices")
+            elif area == "devices" and (self.down_groups() or self.flooded()):
+                also("Checked too, since something is wrong with the devices.", "internet", "lan", "routers", "channels")
+            elif area == "one" and (g := deep.group_of(self, f["ip"])) and g["state"] != "up":
+                also("Checked too, since other devices have the same trouble.", "internet", "lan", "routers", "channels")
+        if not quiet:
+            self.asked = which
+        self.facts = {a: f for a, f in self.facts.items() if time.time() - f["at"] < KEEP_S} | fresh
+        self.why = why
+        self.digest()
+
+    def digest(self) -> None:
+        """What the measured facts mean. Changes nothing and measures nothing."""
+        self.found, self.better = self.conclude(), self.advise()
+
+    async def check_internet(self) -> dict:
         call = self.ctx.to_thread
 
-        async def reach(ip: str) -> bool:
-            return any([await call(ping_once, ip, 900) is not None for _ in range(3)])
+        async def ask(ip: str) -> list[float]:
+            return [x for _ in range(deep.PINGS) if (x := await call(ping_once, ip, 900)) is not None]
 
         gw, dns = self.ctx.gateway, self.dns_host()
-        router, net1, net2 = await asyncio.gather(reach(gw) if gw else asyncio.sleep(0, True), reach("1.1.1.1"), reach("8.8.8.8"))
-        step(1)
+        near, *far = await asyncio.gather(ask(gw) if gw else asyncio.sleep(0, [0.0]), ask("1.1.1.1"), ask("8.8.8.8"))
         servers = list(dict.fromkeys(x for x in (dns, gw) if x))
         answers = await asyncio.gather(*(call(dns_query, ip, name) for ip in servers for name in ("www.google.com", "www.wikipedia.org")))
-        lookups = {ip: any(a is not None for a in answers[i * 2:i * 2 + 2]) for i, ip in enumerate(servers)}
-        step(2)
+        times = {ip: [a for a in answers[i * 2:i * 2 + 2] if a is not None] for i, ip in enumerate(servers)}
+        try:
+            speed = self.ctx.status()["speedtest"]["last"]
+        except (AttributeError, KeyError, TypeError):
+            speed = None
+        best = max(far, key=len)            # one of them may be down by itself
+        return {"router": bool(near), "internet": bool(best), "dns": dns, "lookups": {ip: bool(v) for ip, v in times.items()},
+                "lookup_ms": {ip: min(v) for ip, v in times.items() if v}, "near": near, "far": best, "speed": speed,
+                "deep": await deep.probe_internet(self.ctx, ping_once, gw) if near and not self.quiet else self.facts.get("internet", {}).get("deep", {})}
+
+    async def check_routers(self) -> dict:
+        await self.reach()
+        hosts = list(dict.fromkeys(h for h in (self.ctx.gateway, *(c["host"] for c in self.control()), *(r["host"] for r in self.radios())) if h))
+
+        async def ask(ip: str) -> list[float]:
+            return [x for _ in range(deep.PINGS) if (x := await self.ctx.to_thread(ping_once, ip, 900)) is not None]
+
+        pings = dict(zip(hosts, await asyncio.gather(*map(ask, hosts))))
+        load = [x for m in self.controllers() if hasattr(m, "router_load") and (x := m.router_load())]
+        return {"pings": pings, "load": {x["host"]: x for x in load}}
+
+    async def check_channels(self) -> dict:
+        await self.reach()
+        return {"nets": await self.ctx.to_thread(self.scan), "air": await self.ctx.to_thread(deep.quiet, deep.air_time)}
+
+    async def check_lan(self) -> dict:
+        return await deep.probe_lan(self.ctx, self.ctx.gateway)
+
+    async def check_one(self, mac: str) -> dict:
+        d = self.ctx.devices().get(mac)
+        if not d or not d.get("ip"):
+            raise RuntimeError("This device has no known address")
+        return {"name": self.name(d["ip"], {d["ip"]: d}), **await deep.probe_one(self.ctx, ping_once, mac, d["ip"])}
+
+    async def check_devices(self) -> dict:
         await self.measure()
-        step(3)
-        nets = await call(self.scan)
-        own = {_mac(m) for m in self.ctx.devices()}
         asks = []       # silent devices whose questions still arrive: their way out works, the way back does not
         for g in self.groups:
             for (name, ip) in g["silent"] if g["id"] in ("2g", "5g", "6g", "all") else []:
-                n = sum(x.get("n") or 0 for x in await call(self.ctx.top_domains, ip, 1, 40) or [])
+                n = sum(x.get("n") or 0 for x in await self.ctx.to_thread(self.ctx.top_domains, ip, 1, 40) or [])
                 if n >= 100:
                     asks.append((name, n))
-        await self.reach()
-        self.found = self.conclude(router, net1 or net2, lookups, dns, nets, own, sorted(asks, key=lambda x: -x[1]))
+        return {"asks": sorted(asks, key=lambda x: -x[1])}
 
-    def conclude(self, router: bool, internet: bool, lookups: dict, dns: str | None, nets: list[dict], own: set, asks: list) -> dict:
-        """What was checked, what it points to and what to try, the cheapest first. Says "points to": nothing here is proof."""
-        checks, signs, tries = [], [], []
+    def down_groups(self) -> list[dict]:
+        return [g for g in self.groups if g["state"] == "down" and g["id"] in ("2g", "5g", "6g", "all")]
+
+    def own_macs(self) -> set[tuple]:
+        return {_mac(m) for m in self.ctx.devices()}
+
+    def channels(self, nets: list[dict]) -> dict[int, dict]:
+        """channel -> {"own", "other": how many networks, "busy": %, as the access points themselves say}."""
+        own, out = self.own_macs(), {}
+        for n in nets:
+            c = out.setdefault(n["ch"], {"own": 0, "other": 0, "busy": 0})
+            c["own" if _mac(n["mac"]) in own else "other"] += 1
+            c["busy"] = max(c["busy"], n.get("busy") or 0)
+        return dict(sorted(out.items()))
+
+    def router_label(self, host: str) -> str:
+        return next((c["name"] for c in [*self.control(), *self.radios()] if c["host"] == host), "") or host
+
+    def conclude(self) -> dict:
+        """What is wrong. {"at", "checks": what was measured, "signs": what it points to, each with what to try, the cheapest
+        first, "tries": all of that together}. Says "points to": nothing here is proof."""
+        checks, signs = [], []
+        net, lan, rout, air, devs, one = (self.facts.get(a) for a in AREAS)
+        self.tips = []
         ctl = self.control()
         main = next((c for c in ctl if c["host"] == self.ctx.gateway), None)
         others = [c for c in ctl if c is not main]
-        row = lambda label, value, state="up": {"label": label, "value": value, "state": state}
-        checks.append(row("Main router", "answers" if router else "does not answer", "up" if router else "down"))
-        checks.append(row("Internet", "works" if internet else "does not answer", "up" if internet else "down"))
-        for ip, good in lookups.items():
-            # a router that does not answer name lookups is normal when a DNS filter does it
-            if good or ip == dns or not dns:
-                checks.append(row("DNS filter" if ip == dns else "Name lookups in the router", "answers" if good else "does not answer",
-                                  "up" if good else "down"))
-        checks += self.rows()
-        mine = [n for n in nets if _mac(n["mac"]) in own]
-        chans = {}
-        for n in nets:
-            c = chans.setdefault(n["ch"], {"own": 0, "other": 0, "busy": 0})
-            c["own" if n in mine else "other"] += 1
-            c["busy"] = max(c["busy"], n["busy"] or 0)
-        full = [(ch, c) for ch, c in sorted(chans.items()) if c["own"] and c["busy"] >= 70]
-        for ch, c in sorted(chans.items()):
-            if c["own"]:
-                near = f" · {c['other']} other networks" if c["other"] else " · only your own networks"
-                checks.append(row(f"Wi-Fi channel {ch}", f"{c['busy']} % busy" + near,
-                                  "down" if c["busy"] >= 70 else "degraded" if c["busy"] >= 50 else "up"))
-        if not chans:
-            checks.append(row("Wi-Fi channels", "NetMaster's computer cannot measure them", ""))
-        heard = {"2g" if n["ch"] <= 14 else "5g" for n in mine if _mac(n["mac"]) == _mac(self.router_mac())} if self.router_mac() else set()
 
-        flood = self.rate is not None and self.rate > self.num("flood", 50, 5)
-        senders = [n for n, _, r in self.top if r > 5][:4]
-        down = [g for g in self.groups if g["state"] == "down" and g["id"] in ("2g", "5g", "6g", "all")]
-        weak = [g for g in self.groups if g["state"] != "up" and g not in down]
-        if (why := self.blocked_by()) and not main_ok(ctl):
-            signs.append(row("NetMaster cannot control the router now", why, "degraded"))
-        if not router:
-            signs.append(row("The main router", "It does not answer, so nothing beyond it can work.", "down"))
-            tries.append("Check that the router has power and that the cable to it is in place. Then restart it.")
-        elif not internet:
-            signs.append(row("The internet connection", "The router answers but the internet does not.", "down"))
-            tries.append("If a restart of the router does not help, ask your internet provider about a fault." if main else
-                         "Restart the router. If it does not help, ask your internet provider about a fault.")
-        elif lookups and not any(ok for ip, ok in lookups.items() if ip == dns or not dns):
-            signs.append(row("Name lookups (DNS)", "The internet works, but names of sites cannot be looked up.", "down"))
-            tries.append("Restart the DNS filter." if dns else "Restart the router.")
+        def check(area: str, label: str, value: str, state: str = "up") -> None:
+            checks.append({"area": area, "label": label, "value": value, "state": state})
+
+        def sign(area: str, label: str, value: str, state: str, tries=(), more=(), tech=()) -> None:
+            signs.append({"area": area, "label": label, "value": value, "state": state, "try": list(tries), "more": list(more), "tech": list(tech)})
+
+        def tip(area: str, label: str, value: str, tech=()) -> None:
+            self.tips.append({"area": area, "label": label, "value": value, "state": "", "tech": list(tech)})
+
+        ms, lost = deep.ms, deep.lost
+        router, internet = (net["router"], net["internet"]) if net else (True, True)
+        if net:
+            check("internet", "Main router", f"answers · {ms(net['near'])} · {lost(net['near'])}" if router else "does not answer", "up" if router else "down")
+            check("internet", "Internet", f"works · {ms(net['far'])} · {lost(net['far'])}" if internet else "does not answer", "up" if internet else "down")
+            for ip, good in net["lookups"].items():
+                # a router that does not answer name lookups is normal when a DNS filter does it
+                if good or ip == net["dns"] or not net["dns"]:
+                    check("internet", "DNS filter" if ip == net["dns"] else "Name lookups in the router",
+                          f"answers · {net['lookup_ms'][ip]:.0f} ms · {ip}" if good else f"does not answer · {ip}", "up" if good else "down")
+            if (s := net["speed"]) and s.get("down_mbps"):
+                check("internet", "Latest speed test", f"{s['down_mbps']:.0f} Mbit/s down · {s.get('up_mbps') or 0:.0f} Mbit/s up", "")
+            if not router:
+                sign("internet", "The main router", "It does not answer, so nothing beyond it can work.", "down",
+                     ["Check that the router has power and that the cable to it is in place. Then restart it."], tech=[("IP address", self.ctx.gateway or "?")])
+            elif not internet:
+                sign("internet", "The internet connection", "The router answers but the internet does not.", "down",
+                     ["If a restart of the router does not help, ask your internet provider about a fault." if main else
+                      "Restart the router. If it does not help, ask your internet provider about a fault."],
+                     tech=[("Main router", ms(net["near"])), ("Ping to 1.1.1.1 and 8.8.8.8", "no answer")])
+            elif net["lookups"] and not any(ok for ip, ok in net["lookups"].items() if ip == net["dns"] or not net["dns"]):
+                sign("internet", "Name lookups (DNS)", "The internet works, but names of sites cannot be looked up.", "down",
+                     ["Restart the DNS filter." if net["dns"] else "Restart the router."], tech=[("DNS server", ", ".join(net["lookups"]))])
+            elif len(net["far"]) < deep.PINGS * 0.85:
+                sign("internet", "The internet connection", "Some of what is sent gets lost on the way, so calls and games can stutter.", "degraded",
+                     ["Check again in a while. If it stays, ask your internet provider about a fault."] if len(net["near"]) >= deep.PINGS * 0.9 else
+                     ["It gets lost already on the way to the router. Connect NetMaster's computer with a cable, or restart the router."],
+                     tech=[("Main router", f"{ms(net['near'])} · {lost(net['near'])}"), ("Internet", f"{ms(net['far'])} · {lost(net['far'])}")])
+
+            deep.judge_internet(self, net, check, sign, tip)
+        if lan:
+            deep.judge_lan(self, lan, check, sign, tip)
+        down = self.down_groups() if devs else []
+        flood = bool(devs) and self.rate is not None and self.rate > self.num("flood", 50, 5)
+        if (why := self.blocked_by()) and not main_ok(ctl) and (rout or air or devs):
+            sign("routers", "NetMaster cannot control the router now", why, "degraded")
+        if rout:
+            for host, got in rout["pings"].items():
+                name, slow = self.router_label(host), bool(got) and (statistics.median(got) > SLOW_MS or 100 - 100 * len(got) / deep.PINGS > LOSS)
+                check("routers", name, f"{'answers' if got else 'does not answer'} · {host}" + (f" · {ms(got)} · {lost(got)}" if got else ""),
+                      "down" if not got else "degraded" if slow else "up")
+                if not got and not (host == self.ctx.gateway and net):      # the internet check already says so
+                    sign("routers", name, "It does not answer.", "down", ["Check that it has power and that its cable is in place. Then restart it."], tech=[("IP address", host)])
+                elif slow:
+                    sign("routers", name, "It answers slowly, which makes everything that goes through it slow.", "degraded",
+                         ["Restart it. If it is slow again after a while, it may be too old for this many devices."],
+                         tech=[("IP address", host), ("Answer time", f"{ms(got)} · {lost(got)}")])
+            for host, x in rout["load"].items():
+                name = self.router_label(host)
+                check("routers", f"Load on {name}", f"processor {x['cpu']:.0f} %" + (f" · memory {x['mem']:.0f} %" if x.get("mem") is not None else ""),
+                      "degraded" if x["cpu"] >= 90 else "up")
+                if x["cpu"] >= 90:
+                    sign("routers", f"{name} works at its limit", "Its processor is almost fully used, so it cannot pass on more traffic.", "degraded",
+                         ["Restart it. If it is slow again after a while, it may be too old for this many devices."], tech=[("Processor", f"{x['cpu']:.0f} %")])
+        chans = self.channels(air["nets"]) if air else {}
+        if devs:
+            checks += [{**r, "area": "devices"} for r in self.rows()]
+            for n, ip, r in self.top[:5]:
+                check("devices", n, f"{r:g} per second · {ip}", "degraded" if r > 5 else "up")
+            deep.judge_use(self, check, sign)
+        if one:
+            deep.judge_one(self, one, check, sign, tip)
         for g in down:
-            signs.append(row(g["label"], "The devices are connected but cannot be reached.", "down"))
-            if router and internet and any(x["id"] != g["id"] and x["state"] != "down" for x in self.groups):
-                signs.append(row("Not the whole network", "Other devices answer, so the fault is in this part.", ""))
-        if asks:
-            signs.append(row("The way back to the devices", f"{asks[0][0]} has asked for addresses {asks[0][1]} times in the last hours but cannot be reached. "
-                             "So its messages get out, but the answers seem not to get back.", "degraded"))
+            more = ["Other devices answer, so the fault is in this part."] if router and internet and any(x["id"] != g["id"] and x["state"] != "down" for x in self.groups) else []
+            if asks := devs["asks"]:
+                more.append(f"{asks[0][0]} has asked for addresses {asks[0][1]} times in the last hours but cannot be reached. "
+                            "So its messages get out, but the answers seem not to get back.")
+            tries = []
+            if router:
+                tries = ["If nothing helps, the main router's radio may be broken."] if main else \
+                    ["Restart the main router. If the same band stays silent with nothing flooding it, the router's radio may be broken."]
+            sign("devices", g["label"], "The devices are connected but cannot be reached.", "down", tries, more,
+                 [("Answer", f"{g['up']} of {g['of']}"), ("Silent", ", ".join(f"{n} ({ip})" for n, ip in g["silent"][:12]))])
         if flood:
-            signs.append(row("Too many messages to everyone", "They can fill the Wi-Fi, but they can also be a result of the fault. Most from: " + ", ".join(senders or ["?"]), "degraded"))
+            senders, tries = [n for n, _, r in self.top if r > 5][:4], []
             if senders:
                 tries.append("Restart these in their app, or unplug them for two minutes: " + ", ".join(senders))
             if not others:
                 tries.append("Turn off Wi-Fi on the other access points for two minutes, in their settings. That shows if the fault comes from a device on them.")
                 if main:
                     tries.append("NetMaster can do that by itself with a router from TP-Link or NETGEAR: fill in the access point under Settings → Modules.")
+            sign("devices", "Too many messages to everyone", "They can fill the Wi-Fi, but they can also be a result of the fault. Most from: " + ", ".join(senders or ["?"]),
+                 "degraded", tries, tech=[("Messages to everyone", f"{self.rate:.0f} per second"), *((n, f"{r:g} per second · {ip}") for n, ip, r in self.top[:5])])
+        full = [(ch, c) for ch, c in chans.items() if c["own"] and c["busy"] >= 70]
+        for ch, c in chans.items():
+            near = f"{c['other']} other networks" if c["other"] else "only your own networks"
+            if c["own"]:
+                check("channels", f"Wi-Fi channel {ch}", f"{c['busy']} % busy · {near}", "down" if c["busy"] >= 70 else "degraded" if c["busy"] >= 50 else "up")
         for ch, c in full:
+            tech = [("Busy", f"{c['busy']} %"), ("Networks on the channel", f"own networks: {c['own']} · others: {c['other']}")]
             if c["other"]:
-                signs.append(row(f"Wi-Fi channel {ch}", "It is almost full, and other networks use it too.", "degraded"))
-                tries.append("Choose a channel with fewer networks in the router's settings.")
+                sign("channels", f"Wi-Fi channel {ch}", "It is almost full, and other networks use it too.", "degraded",
+                     ["Choose a channel with fewer networks in the router's settings."] if not any(r["now"] == ch for r in self.radios()) else [], tech=tech)
             else:
-                signs.append(row(f"Wi-Fi channel {ch}", "It is almost full, but no other network uses it. The traffic seems to come from your own network, so another channel will hardly help.", "degraded"))
-        for g in down:
-            if chans and g["id"] in ("2g", "5g") and g["id"] not in heard:
-                signs.append(row("Not measured", f"NetMaster's computer does not hear the main router's {BANDS[g['id']]} network, so it cannot tell how full that channel is.", ""))
-        for u in self.unread():
-            checks.append(row(f"{u['name']} {BANDS.get(u['band'], u['band'])}", f"the router did not tell · {u['why']}", "degraded"))
-        if down and router and main:
-            tries.append("If nothing helps, the main router's radio may be broken.")
-        elif down and router:
-            tries.append("Restart the main router. If the same band stays silent with nothing flooding it, the router's radio may be broken.")
+                sign("channels", f"Wi-Fi channel {ch}", "It is almost full, but no other network uses it. The traffic seems to come from your own network, so another channel will hardly help.", "degraded", tech=tech)
+        if air:
+            own = self.own_macs()
+            deep.judge_air(self, air, [n for n in air["nets"] if _mac(n["mac"]) in own], check, sign, tip)
+        if air and not chans:
+            check("channels", "Wi-Fi channels", "NetMaster's computer cannot measure them", "")
+        if air and (mac := self.router_mac()):
+            heard = {"2g" if n["ch"] <= 14 else "5g" for n in air["nets"] if _mac(n["mac"]) == _mac(mac)}
+            for g in down:
+                if chans and g["id"] in ("2g", "5g") and g["id"] not in heard:
+                    sign("channels", "Not measured", f"NetMaster's computer does not hear the main router's {BANDS[g['id']]} network, so it cannot tell how full that channel is.", "")
+        if rout or air:
+            for u in self.unread():
+                check("routers", f"{u['name']} {BANDS.get(u['band'], u['band'])}", f"the router did not tell · {u['why']}", "degraded")
         self.offers = self.plan(main, others, router, internet, down, flood, {"2g" if ch <= 14 else "5g" for ch, _ in full})
-        if (down or flood or not internet) and not ctl:
-            tries.append("NetMaster can do the repair by itself with a router from TP-Link or NETGEAR: add or update its module under Settings → Modules.")
-        for g in weak:
-            signs.append(row(g["label"], "Some devices answer slowly or not at all.", "degraded"))
-        if not signs:
-            signs.append(row("No fault found", "Everything that was checked works.", "up"))
-        return {"at": time.time(), "checks": checks, "signs": signs, "tries": list(dict.fromkeys(tries))}
+        bad = [s for s in signs if s["state"]]
+        if (down or flood or not internet) and not ctl and bad:
+            bad[0]["try"].append("NetMaster can do the repair by itself with a router from TP-Link or NETGEAR: add or update its module under Settings → Modules.")
+        for g in self.groups if devs else []:
+            if g["state"] != "up" and g not in down:
+                sign("devices", g["label"], "Some devices answer slowly or not at all.", "degraded",
+                     tech=[("Answer", f"{g['up']} of {g['of']}"), ("Answer time", f"{g['ms']} ms" if g["ms"] is not None else "?"), ("Silent", ", ".join(f"{n} ({ip})" for n, ip in g["silent"][:12]) or "none")])
+        signs.sort(key=lambda s: (not (self.asked == s["area"] == "one"), ("down", "degraded", "").index(s["state"])))     # what was asked about, then the worst
+        return {"at": time.time(), "checks": checks, "signs": signs, "tries": list(dict.fromkeys(x for s in signs for x in s["try"])),
+                "short": self.short(net, lan, rout, chans, devs, one, ms, lost)}
+
+    def short(self, net, lan, rout, chans: dict, devs, one, ms, lost) -> dict[str, str]:
+        """The most telling number of every check, for its tile."""
+        out = {}
+        if net and net["far"]:
+            out["internet"] = f"{ms(net['far'])} · {lost(net['far'])}"
+        if lan and lan.get("link"):
+            out["lan"] = f"{'Wi-Fi' if lan['link']['wifi'] else 'cable'} · {lan['link']['speed']} Mbit/s"
+        if one:
+            out["one"] = one["name"]
+        if rout:
+            out["routers"] = f"{sum(bool(x) for x in rout['pings'].values())} of {len(rout['pings'])} answer"
+        if chans:
+            out["channels"] = f"own networks: {sum(c['own'] for c in chans.values())} · others: {sum(c['other'] for c in chans.values())}"
+        if devs and self.groups:
+            out["devices"] = f"{sum(g['up'] for g in self.groups)} of {sum(g['of'] for g in self.groups)} answer"
+        return out
 
     # ---------- the repair ----------
     def control(self) -> list[dict]:
@@ -573,7 +777,7 @@ class Module(ModuleBase):
             return nets
         for m in self.ctx.providers("wifi_scan"):
             try:
-                if nets := [{"mac": n["bssid"], "ch": ch, "busy": n.get("busy"), "signal": n["signal"], "width": n.get("width") or 20}
+                if nets := [{"mac": n["bssid"], "ch": ch, "busy": n.get("busy"), "signal": n["signal"], "width": n.get("width") or 20, "ssid": n.get("ssid")}
                             for n in m.scan_wifi() if (ch := channel_of(n["freq"]))]:
                     return nets
             except Exception as e:
@@ -674,13 +878,12 @@ class Module(ModuleBase):
         await asyncio.sleep(SETTLE_S)
         return ("fixed", "It helped") if await self.until_better(0) else ("source", "It worked while this was off, and stopped again when it came on")
 
-    async def repair(self, step, key: str) -> None:
+    async def repair(self, key: str) -> None:
         todo = [o for o in self.offers if not key or o["key"] == key]
         self.tried, self.verdict, self.quiet = [], None, True
 
         def say(label: str, seconds: float) -> None:
-            self.busy = {"label": label, "step": len(self.tried) + 1, "of": len(todo), "started": time.time(), "seconds": seconds}
-            self.panel_rev += 1
+            self.say(label, seconds, len(self.tried) + 1, len(todo))
 
         try:
             say("Measuring how it is now", 10)
@@ -689,7 +892,7 @@ class Module(ModuleBase):
             self.base = {**self.picture(), "internet": await self.online()}
             if self.judge_change(self.base, self.base)[0] == "fine":
                 self.verdict = ("It works now", "Nothing is wrong any more, so nothing was changed.", "up")
-                await self.find(lambda i: None)
+                await self.check(quiet=True)
                 return
             for o in todo:
                 try:
@@ -710,7 +913,7 @@ class Module(ModuleBase):
                 if self.verdict:
                     if res == "fixed":
                         say("Checking how it is now", 15)
-                        await self.find(lambda i: None)     # so the page shows how it is now
+                        await self.check(quiet=True)     # so the page shows how it is now
                     return
             if all(t["state"] == "down" for t in self.tried):
                 self.verdict = ("The repair could not be done", "See below why. Then try again.", "down")
@@ -728,10 +931,11 @@ class Module(ModuleBase):
         """The Zigbee channel, when a module knows it."""
         return next((ch for m in self.ctx.providers("zigbee") if (ch := m.zigbee_channel())), None)
 
-    def advise(self, nets: list[dict]) -> dict:
-        """What could be better: {"at", "do": NetMaster can do it, "maybe": it can do it but it has a downside, "self": the user does it, "good": what is fine already}."""
+    def advise(self) -> dict:
+        """What could be better in the parts that were checked: {"at", "do": NetMaster can do it, "maybe": it can do it but it has a downside, "self": the user does it, "good": what is fine already}."""
+        nets = self.facts["channels"]["nets"] if "channels" in self.facts else []
         do, maybe, todo, good, bands = [], [], [], [], {"2g": "2.4 GHz", "5g": "5 GHz"}
-        row = lambda label, value, state="": {"label": label, "value": value, "state": state}
+        row = lambda area, label, value, state="", tech=(): {"area": area, "label": label, "value": value, "state": state, "tech": list(tech)}
         radios, devs = self.radios(), self.ctx.devices()
         known = {_mac(m): (d.get("name") or d.get("hostname") or d.get("vendor") or d.get("ip") or m, d.get("ip")) for m, d in devs.items()}
         hosts = {r["host"] for r in radios}
@@ -743,7 +947,7 @@ class Module(ModuleBase):
                 name, ip = known.get(_mac(n["mac"]), (None, None))
                 if name and ip not in hosts and (ip, n["ch"]) not in seen:     # several names in one router are one radio
                     seen.add((ip, n["ch"]))
-                    own.append({"ch": n["ch"], "name": f"{name} {label}", "ctl": None, "signal": n["signal"], "width": None})
+                    own.append({"ch": n["ch"], "name": f"{name} {label}", "ctl": None, "signal": n.get("signal"), "width": None})
             foreign = [n for n in heard if _mac(n["mac"]) not in known]
             move = best_channels(band, own, foreign, self.zigbee())
             for i, n in enumerate(own):
@@ -751,13 +955,15 @@ class Module(ModuleBase):
                 far = [o for o in foreign if disturbs(band, n["ch"], o["ch"])]
                 why = f"It disturbs your own {near[0]['name']} on channel {near[0]['ch']}." if near else f"{len(far)} other networks use the same space." if far else \
                     "It gets further from your Zigbee network."
+                seen_by = [("Your own network", f"{o['name']} · channel {o['ch']}") for o in near] + [
+                    ("Other network", f"channel {o['ch']} · {o['signal']:.0f} dBm · {o.get('width') or 20} MHz") for o in sorted(far, key=lambda o: -(o.get("signal") or -100))[:6] if o.get("signal") is not None]
                 if i in move:
                     if n["ctl"]:
-                        do.append(self.step_for(n["ctl"], "channel", str(move[i]), f"Channel {n['ch']} → {move[i]} on {n['name']}", why))
+                        do.append(self.step_for(n["ctl"], "channel", str(move[i]), f"Channel {n['ch']} → {move[i]} on {n['name']}", why, seen_by))
                     else:
-                        todo.append(row(f"Channel {n['ch']} → {move[i]} on {n['name']}", why + " Change it in that router's settings."))
+                        todo.append(row("channels", f"Channel {n['ch']} → {move[i]} on {n['name']}", why + " Change it in that router's settings.", tech=seen_by))
                 else:
-                    good.append(row(n["name"], f"channel {n['ch']} is a good choice", "up"))
+                    good.append(row("channels", n["name"], f"channel {n['ch']} is a good choice", "up"))
             for n in own:
                 r = n["ctl"]
                 if not r:
@@ -765,7 +971,7 @@ class Module(ModuleBase):
                 wide = any(_mac(x["mac"]) in known and x["ch"] == r["now"] and x["width"] > 20 for x in heard)
                 if band == "2g" and (r["width"] == "40" or r["width"] == "auto" and wide) and (len(own) > 1 or foreign or self.zigbee()):
                     do.append(self.step_for(r, "width", "20", f"Narrower channel (20 MHz) on {n['name']}", "40 MHz takes most of the band, so networks disturb each other more. 20 MHz is steadier, above all for smart home devices."))
-                if band == "5g" and r["width"] == "80" and "160" in r.get("widths", ()) and not [o for o in foreign if o["signal"] and o["signal"] >= -78]:
+                if band == "5g" and r["width"] == "80" and "160" in r.get("widths", ()) and not [o for o in foreign if o.get("signal") and o.get("signal") >= -78]:
                     maybe.append(self.step_for(r, "width", "160", f"Widest channel (160 MHz) on {n['name']}", "Doubles the top speed for the newest devices close by. It reaches less far and shares space with radar, so it can go quiet for a minute."))
                 if band == "5g" and r["width"] in ("20", "40"):
                     do.append(self.step_for(r, "width", "80", f"Wider channel (80 MHz) on {n['name']}", "Gives two to four times the top speed for phones and computers nearby."))
@@ -787,43 +993,46 @@ class Module(ModuleBase):
                 else:
                     (maybe if plain in CAREFUL else do).append(self.step_for(r, key, want, text.replace("{r}", name), why))
             if fine:
-                good.append(row(name, "right already: " + ", ".join(fine), "up"))
+                good.append(row("routers", name, "right already: " + ", ".join(fine), "up"))
             if r.get("more", {}).get("smart") == "on":
-                todo.append(row(f"Smart Connect is on in {r['name']}", "Both bands have the same name and the router chooses for each device. If smart home devices have trouble connecting, turn it off in the router."))
+                todo.append(row("routers", f"Smart Connect is on in {r['name']}", "Both bands have the same name and the router chooses for each device. If smart home devices have trouble connecting, turn it off in the router."))
         for u in self.unread():
-            todo.append(row(f"{u['name']} {BANDS.get(u['band'], u['band'])}", f"the router did not tell · {u['why']}", "degraded"))
+            todo.append(row("routers", f"{u['name']} {BANDS.get(u['band'], u['band'])}", f"the router did not tell · {u['why']}", "degraded"))
         for a in self.ctx.collect("wifi_advice"):
-            (good if a.get("good") else todo).append(row(a["label"], a.get("value", ""), a.get("state", "")))
+            (good if a.get("good") else todo).append(row(a.get("area", "channels"), a["label"], a.get("value", ""), a.get("state", "")))
         weak = sorted(((d.get("name") or d.get("hostname") or d.get("vendor") or d.get("ip"), t["signal"]) for m, d in devs.items()
                        if (t := self.ctx.traffic(m) or {}) and isinstance(t.get("signal"), (int, float)) and -100 < t["signal"] <= -75), key=lambda x: x[1])
         if weak:
-            todo.append(row("Devices with a weak signal", "They slow down everyone else on the same Wi-Fi. Move them or an access point closer: " + ", ".join(str(n) for n, _ in weak[:5])))
+            todo.append(row("devices", "Devices with a weak signal", "They slow down everyone else on the same Wi-Fi. Move them or an access point closer: " + ", ".join(str(n) for n, _ in weak[:5]),
+                            tech=[(str(n), f"{s:.0f} dBm") for n, s in weak[:12]]))
         if any(c["id"] == "firmware" and c["ok"] is False for m in self.ctx.providers("router") for c in getattr(m, "audit", None) or []):
-            todo.append(row("Update the router", "There is a newer version of its software. Install it from the router's web page or app."))
+            todo.append(row("routers", "Update the router", "There is a newer version of its software. Install it from the router's web page or app."))
         if not radios:
             why = self.blocked_by()
-            todo.insert(0, row("NetMaster cannot control the router now", why) if why else
-                        row("Let NetMaster do it", "NetMaster can change this by itself in a router from TP-Link or NETGEAR: add or update its module under Settings → Modules."))
-        return {"at": time.time(), "do": do, "maybe": maybe, "self": todo, "good": good}
+            todo.insert(0, row("routers", "NetMaster cannot control the router now", why) if why else
+                        row("routers", "Let NetMaster do it", "NetMaster can change this by itself in a router from TP-Link or NETGEAR: add or update its module under Settings → Modules."))
+        todo += self.tips
+        have = {a for a in AREAS if a in self.facts}
+        if "channels" in have:
+            have.add("routers" if not radios else "channels")       # why nothing can be changed belongs with the channels too
+        return {"at": time.time(), **{k: [x for x in lst if x["area"] in have] for k, lst in (("do", do), ("maybe", maybe), ("self", todo), ("good", good))}}
 
     @staticmethod
-    def step_for(r: dict, what: str, value: str, text: str, why: str) -> dict:
-        return {"key": f"{r['host']}:{r['band']}:{what}", "r": r, "what": what, "to": value, "text": text, "why": why}
+    def step_for(r: dict, what: str, value: str, text: str, why: str, tech=()) -> dict:
+        now = r["more"].get(what) if what in r.get("more", {}) else r.get(what)
+        where = f"{r['name']} · {r['host']}" + (f" · {BANDS[r['band']]}" if r["band"] in BANDS else "")
+        return {"key": f"{r['host']}:{r['band']}:{what}", "r": r, "what": what, "to": value, "text": text, "why": why,
+                "area": "channels" if what in ("channel", "width") else "routers",
+                "tech": [("Router", where), ("Setting", what.removeprefix("all_")), ("Now", str(now)), ("Suggested", value), *tech]}
 
     def flooded(self) -> bool:
         return self.rate is not None and (self.rate > self.num("flood", 50, 5) or any(g["state"] == "down" for g in self.groups))
-
-    async def look(self, step) -> None:
-        await self.measure()
-        step(1)
-        await self.reach()
-        self.better = self.advise(await self.ctx.to_thread(self.scan))
 
     def lost(self, now: dict) -> bool:
         """Have devices that answered before the change gone silent?"""
         return any(b["up"] - a["up"] >= max(2, b["of"] * 0.2) for b, a in zip(self.base["groups"], now["groups"]))
 
-    async def optimize(self, step, key: str) -> None:
+    async def optimize(self, key: str) -> None:
         todo = [o for o in self.better["do"] if not key] or [o for o in self.better["do"] + self.better["maybe"] if o["key"] == key]
         parts: dict[tuple, list] = {}       # everything for one radio at once, so its Wi-Fi only restarts once
         for o in todo:
@@ -832,15 +1041,14 @@ class Module(ModuleBase):
         self.tuned, self.tune_verdict, self.quiet = [], None, True
 
         def say(label: str, seconds: float, n: int = 1) -> None:
-            self.busy = {"label": label, "step": n, "of": len(parts) + 2, "started": time.time(), "seconds": seconds}
-            self.panel_rev += 1
+            self.say(label, seconds, n, len(parts) + 2)
 
         try:
             say("Measuring how it is now", 10)
             self.base = None
             await self.measure()
             if self.flooded():
-                self.tune_verdict = ("Fix the fault first", "Something is wrong with the network now, so nothing was changed. Use Find the fault.", "degraded")
+                self.tune_verdict = ("Fix the fault first", "Something is wrong with the network now, so nothing was changed. Check everything to find it.", "degraded")
                 return
             self.base = self.picture()
             ms = {g["id"]: g["ms"] for g in self.groups}
@@ -874,7 +1082,8 @@ class Module(ModuleBase):
         finally:
             self.quiet, self.base = False, None
             self.bad.clear()
-        self.better = self.advise(await call(self.scan))
+        self.facts["channels"] = {"at": time.time(), "nets": await call(self.scan)}
+        self.digest()
 
     async def change(self, group: list[dict]) -> list[tuple[str, list[dict]]]:
         """Sets everything for one radio. If the router refuses, one at a time, so one setting does not stop the rest."""
@@ -903,45 +1112,12 @@ class Module(ModuleBase):
                 self.tuned.append({"label": f"{r['name']} {BANDS.get(band, '')}".strip(), "value": str(e) or type(e).__name__, "state": "down"})
         return ok
 
-    async def undo(self, step) -> None:
+    async def undo(self) -> None:
         self.tuned = []
         ok = await self.put_back([r for r in self.radios() if r["changed"]])
         self.tune_verdict = ("Put back as it was", "The router has the same Wi-Fi settings as before NetMaster changed them.", "up") if ok else \
             ("Could not put everything back", "Press Put back how it was to try again.", "down")
-        self.better = None
-
-    def faster(self) -> dict:
-        b, done = self.better, self.tune_verdict
-        undo = [self.button("put_back", "", "Put back how it was", "Yes, put it back")] if any(r["changed"] for r in self.radios()) else []
-        one = {"id": "optimize", **PLACE, "title": "Make the Wi-Fi faster", "rows": [], "sections": [],
-               "actions": [{"id": "look", "label": "Check again" if b else "See what can be better", "style": "primary"}, *undo],
-               "note": "Looks at both bands: channels, width, signal and the router's advanced settings. Suggests only what is likely to make a difference. Takes about 20 seconds and changes nothing."}
-        if done:
-            one["rows"].append({"label": done[0], "value": done[1], "state": done[2]})
-        if self.tuned:
-            one["sections"].append({"id": "tuned", "title": "What NetMaster did", "open": True, "rows": self.tuned})
-        if not b or self.quiet:
-            return one
-        one |= {"note": "", "subtitle": f"Checked {time.strftime('%H:%M:%S', time.localtime(b['at']))}"}
-        if self.flooded():
-            one["rows"].append({"label": "Fix the fault first", "value": "Something is wrong with the network now. Use Find the fault before you change anything here.", "state": "degraded"})
-        elif b["do"]:
-            one["actions"] = [self.button("optimize", "", "Do it for me", "Yes, start", style="primary"), {"id": "look", "label": "Check again"}, *undo]
-        elif not done and not self.unread():
-            one["rows"].append({"label": "Nothing to change", "value": "NetMaster found no setting that would make a clear difference.", "state": "up"})
-        if b["do"]:
-            one["sections"].append({"id": "do", "title": "What NetMaster can do by itself", "open": True,
-                                    "note": "The Wi-Fi disappears for up to a minute while the router changes. NetMaster measures before and after, and puts it back if devices do not return.",
-                                    "rows": [{"label": o["text"], "value": o["why"], **({} if self.busy or self.flooded() else {"actions": [self.button("optimize", o["key"], "Only this", "Yes, start")]})} for o in b["do"]]})
-        if b["maybe"]:
-            one["sections"].append({"id": "maybe", "title": "Can be tried, but has a downside", "open": not b["do"],
-                                    "note": "Not part of Do it for me. Try one at a time. NetMaster puts it back if devices do not return.",
-                                    "rows": [{"label": o["text"], "value": o["why"], **({} if self.busy or self.flooded() else {"actions": [self.button("optimize", o["key"], "Only this", "Yes, start")]})} for o in b["maybe"]]})
-        if b["self"]:
-            one["sections"].append({"id": "self", "title": "What you can do yourself", "open": True, "rows": b["self"]})
-        if b["good"]:
-            one["sections"].append({"id": "good", "title": "Already good", "rows": b["good"]})
-        return one
+        self.digest()
 
     def button(self, aid: str, value: str, label: str, sure: str, **more) -> dict:
         armed = time.time() - self.armed.get(f"{aid}/{value}", 0) < 20
@@ -956,7 +1132,7 @@ class Module(ModuleBase):
             [{k: g[k] for k in ("id", "label", "up", "of", "state", "macs")} for g in self.groups if g["of"]]
         return {"at": time.time(), "rate": self.rate, "groups": groups}
 
-    async def snap(self, step, which: str) -> None:
+    async def snap(self, which: str) -> None:
         if which == "before":
             await self.measure()
             self.before, self.after = self.picture(), None
@@ -995,54 +1171,6 @@ class Module(ModuleBase):
             "same": ("It made no difference", "Some devices need a few minutes to come back. If a new measurement shows the same, change it back and try the next thing."),
         }[res], rows)
 
-    def tools(self) -> list[dict]:
-        when = lambda t: time.strftime("%H:%M:%S", time.localtime(t))
-        f, busy = self.found, self.busy
-        one = {"id": "troubleshoot", **PLACE, "title": "Find the fault", "rows": [],
-               "actions": [] if busy else [{"id": "find", "label": "Check again" if f else "Find the fault", "style": "primary"}],
-               "note": "Checks the router, the internet, name lookups and the Wi-Fi, and says what the fault points to. Takes about 20 seconds and changes nothing."}
-        if f:
-            fix = [self.button("fix", "", "Try to fix it", "Yes, start", style="primary")] if self.offers and not busy else []
-            if fix:
-                one["actions"] = [*fix, {"id": "find", "label": "Check again"}]
-            done = self.verdict
-            one |= {"note": "", "subtitle": f"Checked {when(f['at'])}", "rows": [
-                *([{"label": done[0], "value": done[1], "state": done[2]}] if done else []), *([] if self.quiet and self.busy_in == "troubleshoot" else f["signs"])], "sections": [
-                *([{"id": "tried", "title": "What NetMaster tried", "open": True, "rows": self.tried}] if self.tried else []),
-                *([{"id": "offers", "title": "What NetMaster can do by itself", "open": not done,
-                    "note": "Try to fix it does these in order and stops at the first that helps. Wi-Fi that is turned off is always turned on again.",
-                    "rows": [{"label": o["text"], "value": o["takes"], **({} if busy else {"actions": [self.button("fix", o["key"], "Only this", "Yes, start")]})}
-                             for o in self.offers]}] if self.offers else []),
-                *([{"id": "try", "title": "What you can try yourself, one thing at a time", "open": not self.offers or bool(done and done[2] != "up"),
-                    "note": "Measure with Did it help? before and after, so you know what made the difference.",
-                    "rows": [{"label": str(i), "value": t} for i, t in enumerate(f["tries"], 1)]}] if f["tries"] else []),
-                {"id": "checks", "title": "What was checked", "badge": f"{len(f['checks'])} checks", "rows": f["checks"]}]}
-            if self.quiet and self.busy_in == "troubleshoot":   # during the repair the old findings no longer hold
-                one["sections"] = [s for s in one["sections"] if s["id"] == "tried"]
-        two = {"id": "compare", **PLACE, "title": "Did it help?", "rows": []}
-        if not self.before:
-            two |= {"note": "Measures before and after you change something, so you see if it made a difference.",
-                    "actions": [{"id": "before", "label": "1. Measure before", "style": "primary"}]}
-        else:
-            two["actions"] = [{"id": "after", "label": "Measure again" if self.after else "2. I have changed it, measure now", "style": "primary"},
-                              {"id": "before", "label": "Start over from how it is now"}]
-            if self.after:
-                head, text, rows = self.compare()
-                two |= {"subtitle": head, "note": text, "rows": rows}
-            else:
-                two |= {"subtitle": f"Measured before {when(self.before['at'])}",
-                        "note": "Now change one thing and wait two minutes, so the devices have time to come back. Then measure again.",
-                        "rows": [{"label": g["label"], "value": f"{g['up']} of {g['of']} answer", "state": g["state"]} for g in self.before["groups"]]}
-        three = self.faster()
-        for p in (one, three, two):
-            if busy:
-                p["actions"] = []
-                if self.busy_in == p["id"]:
-                    p["progress"] = busy
-            elif p["id"] in self.failed:
-                p["rows"] = [{"label": "The measurement failed", "value": self.failed[p["id"]], "state": "down"}, *p["rows"]]
-        return [one, three, two]
-
     # ---------- what the user sees ----------
     def rows(self) -> list[dict]:
         if self.rate is None:
@@ -1056,6 +1184,12 @@ class Module(ModuleBase):
 
     def status(self) -> dict:
         return {"rows": self.rows()}
+
+    def device_actions(self, mac: str, ip: str | None) -> list[dict] | None:
+        """In the device list: the check of one device starts where the user sees the device."""
+        if not ip or ip == self.ctx.local_ip:
+            return None
+        return [{"id": "check", "value": f"one:{mac}", "label": "Check why it does not work"}]
 
     def attention(self) -> list[dict]:
         """On top of the Overview, with the way to the tool that finds the fault."""
@@ -1074,50 +1208,38 @@ class Module(ModuleBase):
             if g["silent"]:
                 secs.append({"id": f"silent_{g['id']}", "title": g["label"], "badge": f"{len(g['silent'])} do not answer", "open": g["state"] == "down",
                              "rows": [{"label": n, "value": ip, "state": "down"} for n, ip in g["silent"]]})
-        over = {"id": "wifi-health", "tab": "overview", "link": {"tab": "network", "label": "Find the fault", "panel": "troubleshoot"}, "title": "Wi-Fi health", "subtitle": sub, "rows": rows, "sections": secs,
+        over = {"id": "wifi-health", "tab": "overview", "link": {"tab": "network", "label": "Troubleshoot", "panel": "troubleshoot"}, "title": "Network health", "subtitle": sub, "rows": rows, "sections": secs,
                 "actions": [{"id": "live", "label": "Measure live for 10 minutes", **({} if live else {"style": "primary"})}],
                 "note": ("Measuring all the time. " if live else "") + f"Last measured {time.strftime('%H:%M:%S', time.localtime(self.at))}" if rows else ""}
-        return {"panels": [over, *self.tools()]}
+        return {"panels": [over, report.panel(self)]}
 
     async def action(self, action_id: str, value: str | None = None) -> str:
-        if action_id == "find":
-            self.verdict, self.tried = None, []
-            self.start("troubleshoot", [("Checking the router and the internet", 3), ("Checking name lookups", 2),
-                                        ("Asking every device and counting messages", 10), ("Measuring the Wi-Fi channels", 6)], self.find)
-            return " "
-        if action_id == "fix":
-            key = value or ""
-            if not self.offers or (key and key not in [o["key"] for o in self.offers]):
-                raise ValueError("Find the fault again first")
-            if time.time() - self.armed.get(f"fix/{key}", 0) > 20:
-                self.armed[f"fix/{key}"] = time.time()
-                self.panel_rev += 1
-                return "Press again to start"
-            self.armed.clear()
-            self.start("troubleshoot", [("Measuring how it is now", 10)], lambda step: self.repair(step, key))
-            return " "
-        if action_id == "look":
-            self.tune_verdict, self.tuned = None, []
-            self.start("optimize", [("Asking every device and counting messages", 10), ("Measuring the Wi-Fi channels", 6)], self.look)
-            return " "
-        if action_id in ("optimize", "put_back"):
-            key = value or ""
-            if action_id == "optimize" and (not self.better or not (key or self.better["do"]) or key and key not in [o["key"] for o in self.better["do"] + self.better["maybe"]]):
-                raise ValueError("Check what can be better again first")
+        key = value or ""
+        if action_id == "check":
+            if (key or "all").partition(":")[0] not in CHECKS or key == "one":
+                raise ValueError("This module has no such action")
+            self.verdict, self.tried, self.tune_verdict, self.tuned = None, [], None, []
+            self.start(*STEPS[CHECKS[(key or "all").partition(":")[0]][0]], lambda: self.check(key or "all"))
+            return "The result comes under Network → Troubleshoot" if key.startswith("one:") else " "
+        if action_id in ("fix", "optimize", "put_back"):
+            b = self.better or {"do": [], "maybe": []}
+            if action_id == "fix" and key not in ["", *(o["key"] for o in self.offers)] or action_id == "fix" and not self.offers or \
+                    action_id == "optimize" and (not (key or b["do"]) or key and key not in [o["key"] for o in b["do"] + b["maybe"]]):
+                raise ValueError("Check again first")
             if time.time() - self.armed.get(f"{action_id}/{key}", 0) > 20:
                 self.armed[f"{action_id}/{key}"] = time.time()
                 self.panel_rev += 1
                 return "Press again to start"
             self.armed.clear()
-            if action_id == "optimize":
-                self.start("optimize", [("Measuring how it is now", 10)], lambda step: self.optimize(step, key))
+            if action_id == "put_back":
+                self.start("Putting everything back", 40, self.undo)
             else:
-                self.start("optimize", [("Putting everything back", 40)], self.undo)
+                self.start("Measuring how it is now", 10, lambda: (self.repair if action_id == "fix" else self.optimize)(key))
             return " "
         if action_id in ("before", "after"):
             if action_id == "after" and not self.before:
                 raise ValueError("Measure before you change anything first")
-            self.start("compare", [("Asking every device and counting messages", 10)], lambda step: self.snap(step, action_id))
+            self.start(*STEPS["devices"], lambda: self.snap(action_id))
             return " "
         if action_id != "live":
             raise ValueError("This module has no such action")

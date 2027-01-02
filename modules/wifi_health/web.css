@@ -1,0 +1,44 @@
+/* Network health: this module's own look. Colours come from NetMaster's theme. */
+.nh-down { --nh: var(--bad); }
+.nh-degraded { --nh: var(--warn); }
+.nh-better { --nh: var(--info); }
+.nh-up { --nh: var(--ok); }
+.nh-none { --nh: var(--border); }
+
+.nh-mark { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 12px; font-weight: 700; line-height: 1;
+  color: var(--panel); background: var(--nh); }
+.nh-mark.nh-none { background: var(--muted); }
+
+.nh-banner { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: var(--panel-2); border-left: 4px solid var(--nh); }
+.nh-banner b { font-size: 16px; }
+.nh-banner .nh-mark { width: 26px; height: 26px; font-size: 15px; }
+
+.nh-tiles { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.nh-tile { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--border); border-top: 3px solid var(--nh); border-radius: 10px; }
+.nh-tile select { max-width: 100%; min-width: 0; flex: 1 1 140px; }
+.mod-panel:has(.nh-tiles) { scroll-margin-top: 64px; }
+.nh-head { display: flex; align-items: center; gap: 8px; }
+.nh-head svg { flex: none; color: var(--accent); }
+.nh-says { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.nh-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 4px; }
+
+.nh-list { display: grid; gap: 10px; }
+.nh-card { padding: 12px 14px; border: 1px solid var(--border); border-left: 4px solid var(--nh); border-radius: 10px; display: grid; gap: 6px; }
+.nh-card p { margin: 0; max-width: 75ch; }
+.nh-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.nh-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.nh-chip { font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--panel-2); color: var(--muted); white-space: nowrap; }
+.nh-do ul { margin: 2px 0 0; padding-left: 20px; max-width: 75ch; }
+.nh-card summary { cursor: pointer; color: var(--muted); }
+.nh-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 8px 0 0; font-size: 13px; }
+.nh-facts dt { color: var(--muted); }
+.nh-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.nh-steps { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
+.nh-steps li > div { display: inline; margin-right: 10px; }
+.nh-values { display: grid; gap: 4px; }
+.nh-values .mp-val { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .nh-chips { margin-left: 0; width: 100%; }
+  .nh-facts { grid-template-columns: minmax(0, 1fr); gap: 0 0; }
+  .nh-facts dd { margin-bottom: 6px; }
+}

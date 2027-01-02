@@ -64,8 +64,8 @@ class L2:
         from scapy.all import ARP, Ether, srp
         with self._lock:
             ans, _ = srp(Ether(dst="ff:ff:ff:ff:ff:ff") / ARP(pdst=cidr), timeout=timeout,
-                         iface=self.iface, verbose=0)
-        return [(r.psrc, norm_mac(r.hwsrc)) for _, r in ans]
+                         iface=self.iface, multi=True, verbose=0)     # multi: two devices can have the same address
+        return list(dict.fromkeys((r.psrc, norm_mac(r.hwsrc)) for _, r in ans))
 
     def dhcp_probe(self, timeout: float = 5.0) -> list[dict]:
         """Sends a DHCPDISCOVER with a made-up client MAC and collects all offers.

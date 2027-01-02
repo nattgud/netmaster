@@ -605,6 +605,16 @@ class Module(ModuleBase):
         except (KeyError, TypeError, ValueError):
             return None
 
+    def contribute(self) -> dict[str, list[dict]] | None:
+        """For the check of the whole network: how the Zigbee channel is doing."""
+        if not self.zb.get("found") or not self.wifi:
+            return None
+        a = self.analyse()
+        st, label, parts = next(f for f in a["findings"] if f[1] == "Zigbee (ZHA)")
+        zb = [{"area": "channels", "label": label, "value": " · ".join(parts), "state": "up", "good": True}] if st == "up" else []
+        return {"wifi_advice": zb + [{"area": "channels", "label": f"Zigbee channel {a['zb']} → {a['advice']}", "value": t, "state": "degraded"}
+                                     for t in a["tips"] if a["advice"] and t.startswith("Zigbee: over")]}
+
     def scan_wifi(self) -> list[dict]:
         """Scans now. Blocking."""
         return scan_wifi()
@@ -646,7 +656,8 @@ class Module(ModuleBase):
             rows.append({"label": "Wi-Fi", "value": self.wifi_error, "state": "down"})
         if self.zb_error:
             rows.append({"label": "Zigbee", "value": self.zb_error, "state": "down"})
-        rows += [{"label": "Tip", "value": t, "state": ""} for t in a["tips"]]
+        elsewhere = bool(self.ctx.providers("network_check"))   # what to change is said in one place, not two
+        rows += [{"label": "Tip", "value": t, "state": ""} for t in a["tips"] if not elsewhere or t.startswith("Zigbee")]
         when = [f"Wi-Fi scanned {time.strftime('%H:%M', time.localtime(self.wifi_ts))}" if self.wifi_ts else "",
                 f"Zigbee scanned {time.strftime('%Y-%m-%d %H:%M', time.localtime(self.zb['ts']))}" if self.zb.get("found") and self.zb.get("ts") else ""]
         return {"title": "Wi-Fi and Zigbee channels", "subtitle": " · ".join(w for w in when if w),

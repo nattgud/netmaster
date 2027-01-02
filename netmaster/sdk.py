@@ -23,23 +23,26 @@ Lists. Most things are lists that any module can add to, so two modules that dea
 
     a shared box       panels with the same "list" in the same place become one box, each module with its rows and buttons:
                        {"place": "network/wifi", "list": "wifi-control", "title": "Wi-Fi on and off", "rows": [...]}.
-                       NetMaster's own are "routers" (network/wifi) and "tools" (network/internet)
+                       NetMaster's own are "routers" (network/wifi) and "tools" (network/internet,
+                       the part called Troubleshoot)
     width              boxes stand side by side when there is room. "wide": true gives a box the whole width (a chart)
     contribute()       anything for other modules' lists: {"name of the list": [items]}. A module reads its list with
                        ctx.collect("name of the list"), and says in its own text what an item looks like. Example:
-                       Wi-Fi health collects "wifi_advice"
+                       Network health collects "wifi_advice"
 
 How modules use each other: put a word of your choice in "provides" in module.json and describe the methods that come
 with it. Any module finds it with ctx.provider("word") (the first one running, or None) or ctx.providers("word"), and
 calls its methods directly. Words in use, so that modules from different authors fit together:
 
     "router", "dns", "smart_home", "logs"   see below
-    "wifi"     can read and change a router's Wi-Fi. wifi_control(), wifi_settings(), tune(where, band, **change),
+    "wifi"     can read and change a router's Wi-Fi. wifi_control(), router_load(), wifi_settings(), tune(where, band, **change),
                restore(where, band), hold_off(where, band, seconds), turn_on(where, band), restart(where), reach()
                (described in modules/tplink_router/module.py)
     "wifi_scan" scan_wifi() -> networks heard by this computer's Wi-Fi card
                [{"bssid", "ssid", "freq", "center", "width", "signal", "busy" (% of the time the channel is in use)}]
     "zigbee"   zigbee_channel() -> int | None
+    "network_check" the user checks the whole network there (Network → Troubleshoot). Leave advice about channels and
+               router settings to it, with contribute(): {"wifi_advice": [...]} (described in modules/wifi_health/module.py)
 
 "recognizes" in module.json is a regular expression for the makes and names of devices the module can talk to, for
 example "tp-?link|archer|deco". NetMaster then leads the user from such a router straight to the module.
@@ -237,6 +240,35 @@ class Context:
         """Asks one DNS server for a name: the response time in ms, or None. Blocking. NetMaster 0.3.0+."""
         from .probes import dns_query
         return dns_query(server, name, timeout_s)
+
+    async def trace(self, ip: str, most: int = 20) -> list[dict] | None:
+        """The way to an address: [{"n", "ip", "ms"}], without the steps that do not answer. None when it cannot be
+        measured. Takes up to a second per step. NetMaster 0.4.2+."""
+        try:
+            return await self._m.geo.hops(ip, most) if self._m.geo else None
+        except Exception as e:
+            self.log.info("trace: %s", e)
+            return None
+
+    async def arp_scan(self, ip: str | None = None) -> list[tuple[str, str]] | None:
+        """Asks one address, or all in the home network, who has it: [(ip, mac)]. An address that is there twice has two
+        devices. None when this computer may not (see "l2" in status()). About 4 seconds. NetMaster 0.4.2+."""
+        return await self._l2("arping", ip or f"{self.local_ip}/24") if self.local_ip else None
+
+    async def dhcp_offers(self) -> list[dict] | None:
+        """Everyone that hands out addresses: [{"server_id", "router", "dns", "src_mac"}]. Leases nothing. None when this
+        computer may not. About 6 seconds, since a router can take long to answer. NetMaster 0.4.2+."""
+        return await self._l2("dhcp_probe", timeout=6.0)
+
+    async def _l2(self, what: str, *args, timeout: float = 3.0):
+        l2 = self._m.l2
+        if not l2 or not l2.available:
+            return None
+        try:
+            return await asyncio.to_thread(getattr(l2, what), *args, timeout)
+        except Exception as e:
+            self.log.info("%s: %s", what, e)
+            return None
 
     def device_by_ip(self, ip: str) -> tuple[str, str]:
         """(MAC, display name) for an IP address, or (ip, ip) when unknown."""

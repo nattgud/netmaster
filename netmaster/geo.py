@@ -67,18 +67,18 @@ class Geo:
 
     # ------------------------------------------------ traceroute
     @staticmethod
-    def _tracert(ip: str) -> list[dict]:
+    def _tracert(ip: str, most: int = 20) -> list[dict]:
         hops = []
         if os.name != "nt":
             # " 3  80.91.1.1  8.123 ms", or " 3  *" for a router that does not answer
-            out = subprocess.run(["traceroute", "-n", "-m", "20", "-q", "1", "-w", "1", ip], capture_output=True,
+            out = subprocess.run(["traceroute", "-n", "-m", str(most), "-q", "1", "-w", "1", ip], capture_output=True,
                                  text=True, errors="replace", timeout=90).stdout
             for line in out.splitlines()[1:]:
                 m = re.match(r"^\s*(\d+)\s+(\d{1,3}(?:\.\d{1,3}){3})\s+([\d.]+) ms", line)
                 if m:
                     hops.append({"n": int(m.group(1)), "ip": m.group(2), "ms": round(float(m.group(3)))})
             return hops
-        out = subprocess.run(["tracert", "-d", "-h", "20", "-w", "600", ip], capture_output=True, timeout=90,
+        out = subprocess.run(["tracert", "-d", "-h", str(most), "-w", "600", ip], capture_output=True, timeout=90,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.decode("cp850", "replace")
         for line in out.splitlines():
             m = re.match(r"^\s*(\d+)\s+(.*?)(\d{1,3}(?:\.\d{1,3}){3})\s*$", line)
@@ -88,8 +88,12 @@ class Geo:
             hops.append({"n": int(m.group(1)), "ip": m.group(3), "ms": min(ms) if ms else None})
         return hops
 
-    async def trace(self, ip: str) -> list[dict]:
+    async def hops(self, ip: str, most: int = 20) -> list[dict]:
+        """The way to an address, without looking up where the steps are."""
         ipaddress.ip_address(ip)  # only valid addresses reach tracert
-        hops = await asyncio.to_thread(self._tracert, ip)
+        return await asyncio.to_thread(self._tracert, ip, most)
+
+    async def trace(self, ip: str) -> list[dict]:
+        hops = await self.hops(ip)
         await self.lookup(h["ip"] for h in hops)
         return [{**h, "geo": self.get(h["ip"])} for h in hops]

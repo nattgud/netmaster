@@ -1,11 +1,11 @@
 {
   "id": "tplink_router",
   "name": "TP-Link router",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "recognizes": "tp-?link|archer|deco",
   "netmaster": "0.4.0",
   "author": "NetMaster",
-  "description": "Reads the system log, connected clients and live traffic from a TP-Link router (Archer and Deco models supported by tplinkrouterc6u). Adds a security check of the router's settings and lets you pause a device's internet, turn the Wi-Fi off for a while and restart the router. With the module Wi-Fi health it can also choose better Wi-Fi channels. Never logs you out: if you are logged in to the router's web page, it waits.",
+  "description": "Reads the system log, connected clients and live traffic from a TP-Link router (Archer and Deco models supported by tplinkrouterc6u). Adds a security check of the router's settings and lets you pause a device's internet, turn the Wi-Fi off for a while and restart the router. With the module Network health it can also choose better Wi-Fi channels. Never logs you out: if you are logged in to the router's web page, it waits.",
   "provides": ["router", "logs", "wifi"],
   "requires": ["tplinkrouterc6u>=5.0"],
   "files": ["module.py", "strings.tsv"],

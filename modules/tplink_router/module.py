@@ -97,6 +97,7 @@ class Module(ModuleBase):
         self._fails = 0
         self._lock = threading.Lock()       # one login at a time (the router only allows one)
         self._radio_ts = 0.0
+        self.load: list[tuple] = []         # the latest readings: (when, processor, memory), 0 to 1, as the router says itself
         self.radio: dict[str, bool] = {}    # "2g" -> is it on
         self.radio_error: dict[str, str] = {}
         self.restarted = 0.0
@@ -244,7 +245,10 @@ class Module(ModuleBase):
                 if main:
                     raise
                 self.ctx.log.debug("log: %s", e)        # some keep no log as an access point
-            devs = list(getattr(r.get_status(), "devices", []) or [])
+            st = r.get_status()
+            devs = list(getattr(st, "devices", []) or [])
+            if isinstance(cpu := getattr(st, "cpu_usage", None), (int, float)):
+                self.load = [*self.load[-2:], (time.time(), cpu, getattr(st, "mem_usage", None))]
             if main:
                 try:
                     self.blocked = [_mac(b.macaddr) for b in r.get_blocked_devices()]
@@ -555,6 +559,13 @@ class Module(ModuleBase):
         """The routers this module can control: [{"where", "name", "host", "bands": [those that are on]}]."""
         return [{"where": self.ctx.device, "name": self.name, "host": self.host,
                  "bands": [] if self._own_wifi() else [b for b in BANDS if self.radio.get(b)]}] if self.ready else []
+
+    def router_load(self) -> dict | None:
+        """How hard the router works, in per cent: {"host", "cpu", "mem"}. None when it does not tell."""
+        if not self.load or time.time() - self.load[-1][0] > 1800:
+            return None
+        mem = self.load[-1][2]      # the lowest processor load of the latest readings: being read costs the router some by itself
+        return {"host": self.host, "cpu": min(x[1] for x in self.load) * 100, "mem": mem * 100 if isinstance(mem, (int, float)) else None}
 
     def wifi_settings(self) -> list[dict]:
         """The bands that are on and can be tuned: [{"where", "band", "name", "host", "ssid", "channel" ("auto" or a number

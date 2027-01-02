@@ -90,6 +90,7 @@ async def lifespan(app: FastAPI):
     s.modules.pause_fn = lambda mac, on, via: set_paused(s, mac, on, via)
     s.modules.protected_fn = lambda: _protected(s)
     s.modules.status_fn = lambda: _status(app)
+    s.modules.l2 = l2
     s.usage = s.modules.usage = Usage(db, events, inventory)
     s.wifi = s.modules.wifi = WifiWatch(db, events, inventory)
     s.calls = CallQuality(net, events, s.modules.load_mbps, db)
@@ -102,7 +103,7 @@ async def lifespan(app: FastAPI):
     inventory.on_move = [s.checks.move, push.move]
     from .hostflows import HostFlows
     from .geo import Geo
-    s.geo = Geo(db)
+    s.geo = s.modules.geo = Geo(db)
     s.hostflows = HostFlows(db, events, l2, s.geo, lambda: s.modules.public_ip)
     # The frontend's version: changes when any web file changes, so open apps reload themselves.
     from .updater import Updater

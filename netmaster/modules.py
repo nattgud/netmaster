@@ -162,6 +162,7 @@ class ModuleManager:
         self.usage = self.wifi = None       # insights.Usage / WifiWatch, set by app
         self.pause_fn = None                # async (mac, paused, via) -> bool, set by app
         self.protected_fn = lambda: {}      # {mac: reason} for devices that must never be paused, set by app
+        self.l2 = self.geo = None           # packet access and traceroute, set by app
         self.status_fn = lambda: {}         # the same status the web page gets, set by app
         self.instances: dict[str, ModuleBase] = {}
         self.tasks: dict[str, asyncio.Task] = {}
