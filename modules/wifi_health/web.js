@@ -46,6 +46,8 @@ export default function setup(nm) {
       <div class="nh-top">${mark(r.state)}<b>${esc(r.label)}</b><span class="nh-chips"><span class="nh-chip">${esc(r.area)}</span>${r.by ? `<span class="nh-chip">${esc(r.by)}</span>` : ''}</span></div>
       <p>${parts(r.value)}</p>${r.more.map((x) => `<p>${esc(x)}</p>`).join('')}
       ${r.try.length ? `<div class="nh-do"><b>What you can do</b><ul>${r.try.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+      ${r.plan?.length ? `<div class="nh-do"><b>What NetMaster changes</b>${facts(r.plan)}</div>` : ''}
+      ${r.checks?.length ? `<div class="nh-do"><b>What it affects</b><ul class="nh-checks">${r.checks.map((c) => `<li class="${st(c.state)}">${mark(c.state)}<span><b>${esc(c.label)}</b> <span>${parts(c.value)}</span></span></li>`).join('')}</ul></div>` : ''}
       ${r.actions?.length ? nm.acts(r.actions) : ''}
       ${r.tech.length ? `<details ${nm.openAttr(`tech:${s.id}:${r.key}`)}><summary class="small">Technical details</summary>${facts(r.tech)}</details>` : ''}
     </article>`).join('')}</div>`;

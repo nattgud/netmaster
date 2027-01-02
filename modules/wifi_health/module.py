@@ -23,12 +23,13 @@ can explain it (see check()), so the user never has to know which one to try nex
 What the report offers to do:
   - repair: does the steps that fit a fault by itself, the gentlest first, and measures after each. It stops at the
     first that helps. Wi-Fi it turns off is always turned on again.
-  - improve: changes settings (see SETTINGS), measures before and after, and puts everything back if devices lose contact.
+  - improve: one plan per band, worked out for the whole home together (plan.py). Measures before and after, and puts everything
+    back if devices lose contact or the routers end up in each other's way.
   - compare: measures before and after something the user changed.
 The checks only listen, ping, scan and read.
 
-Files: module.py measures, draws conclusions and changes things. deep.py has the more thorough measurements. report.py turns that into what the page shows, and
-web.js and web.css draw it.
+Files: module.py measures, draws conclusions and changes things. deep.py has the more thorough measurements. plan.py works out the best settings. report.py turns
+it all into what the page shows, and web.js and web.css draw it.
 
 Works together with other modules (see the top of netmaster/sdk.py):
   - provides "network_check": others can leave advice about channels and routers to this one
@@ -41,7 +42,6 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
-import itertools
 import json
 import re
 import select
@@ -71,6 +71,7 @@ def _sibling(name: str):
 
 deep = _sibling("deep")
 report = _sibling("report")
+plan = _sibling("plan")
 
 GROUPS = {"2g": "Wi-Fi 2.4 GHz on the main router", "5g": "Wi-Fi 5 GHz on the main router",
           "6g": "Wi-Fi 6 GHz on the main router", "other": "Cable and other access points", "all": "All devices"}
@@ -219,82 +220,14 @@ def scan_radio() -> list[dict]:
         return []
 
 
-# ---------- choosing channels ----------
-BLOCKS = (36, 52, 100)      # 80 MHz each; the last two are shared with radar, so the router listens a minute first
-WORTH = 20                  # how much less disturbance a new channel must give. Below that a change is only trouble
-
-
-# The router's less common settings: name -> (the value it should have, or a test, what the user reads, why).
-# "{r}" is the router, or the router and band. Only those the router itself says it has are looked at.
-SETTINGS = {
-    "modern": ("on", "Turn on faster Wi-Fi on {r}", "It is set to the old kind of Wi-Fi with at most 54 Mbit/s. Old devices can still connect."),
-    "beamforming": ("on", "Turn on beamforming on {r}", "Aims the signal at each device, so it reaches further and gets faster."),
-    "wmm": ("on", "Turn on WMM on {r}", "Without it Wi-Fi 4, 5 and 6 cannot go faster than old 54 Mbit/s Wi-Fi."),
-    "shortgi": ("on", "Turn on Short GI on {r}", "Shorter pauses between the radio's symbols. Gives up to a tenth more speed."),
-    "mu_mimo": ("on", "Turn on MU-MIMO on {r}", "Lets the router send to several devices at the same time instead of one by one."),
-    "ofdma": ("on", "Turn on OFDMA on {r}", "Lets several Wi-Fi 6 devices share each transmission, so many devices wait less."),
-    "ofdma_mimo": ("all", "Turn on OFDMA and MU-MIMO on {r}", "Lets the router send to several devices at the same time instead of one by one."),
-    "airtime": ("on", "Turn on Airtime Fairness on {r}", "Gives every device the same time, so a slow device does not hold up the fast ones."),
-    "beacon": ("100", "Normal beacon interval (100) on {r}", "Another value makes devices lose contact or wastes airtime."),
-    "dtim": ("1", "Normal DTIM interval (1) on {r}", "A high value makes devices that sleep between messages answer slowly."),
-    "rts": ("2346", "Normal RTS threshold (2346) on {r}", "A low value makes the router ask for permission before almost every packet."),
-    "frag": ("2346", "Normal fragment size (2346) on {r}", "A low value cuts every packet in pieces, which costs a lot of speed."),
-    "zerowait": ("on", "Turn on Zero-Wait DFS on {r}", "The router can change to a free 5 GHz channel without a pause."),
-}
-NAMES = {"modern": "Wi-Fi 4", "beamforming": "beamforming", "wmm": "WMM", "shortgi": "Short GI", "mu_mimo": "MU-MIMO", "ofdma": "OFDMA", "ofdma_mimo": "OFDMA and MU-MIMO", "airtime": "Airtime Fairness",
-         "beacon": "beacon", "dtim": "DTIM", "rts": "RTS", "frag": "fragments", "zerowait": "Zero-Wait DFS", "boost": "NAT Boost", "twt": "Target Wake Time"}
-# These can help but have a downside, so they are never part of "Do it for me"
-CAREFUL = {
-    "boost": ("on", "Turn on NAT Boost on {r}", "The router passes internet traffic on in hardware, which matters with a fast connection. It restarts, and its own traffic control (QoS) may stop working."),
-    "twt": ("on", "Turn on Target Wake Time on {r}", "Saves battery in new phones and frees airtime. Some older smart home devices do not like it."),
-}
-
-
-def disturbs(band: str, a: int, b: int) -> int:
-    """0 = far apart, 1 = the same channel (they take turns), 2 = partly the same (they destroy each other's messages)."""
-    if band == "5g":
-        block = lambda c: next((i for i, (lo, hi) in enumerate(((36, 48), (52, 64), (100, 112), (116, 128), (132, 144), (149, 161))) if lo <= c <= hi), c)
-        return int(block(a) == block(b))
-    return 1 if a == b else 2 if abs(a - b) < 5 else 0
-
-
-def best_channels(band: str, own: list[dict], foreign: list[dict], zigbee: int | None) -> dict[int, int]:
-    """Which of our own networks should move, and where: {index: channel}. Tries every combination, since they disturb each other."""
-    picks = (1, 6, 11) if band == "2g" else BLOCKS
-
-    def allowed(n: dict) -> list[int]:
-        """Those this router can use, when its module tells. Another router's are not known."""
-        offers = (n["ctl"] or {}).get("channels")
-        return [p for p in picks if offers is None or str(p) in offers]
-
-    def strong(n: dict) -> int:
-        s = n.get("signal")
-        return 10 if s is None else 30 if s >= -67 else 15 if s >= -78 else 5 if s >= -88 else 0
-
-    def alone(ch: int) -> float:
-        x = sum(strong(n) * disturbs(band, ch, n["ch"]) for n in foreign)
-        if band == "2g" and zigbee and abs(2405 + 5 * (zigbee - 11) - (2407 + 5 * ch)) < 11:
-            x += 40
-        return x
-
-    def cost(chs) -> float:
-        return sum(map(alone, chs)) + sum(15 * disturbs(band, a, b) for a, b in itertools.combinations(chs, 2))
-
-    # those NetMaster can change itself first; at most five, or there are too many combinations
-    idx = sorted(range(len(own)), key=lambda i: not own[i]["ctl"])[:5]
-    now = [n["ch"] for n in own]
-    best, best_sum = now, cost(now)
-    for combo in itertools.product(*((now[i], *(p for p in allowed(own[i]) if disturbs(band, p, now[i]) != 1)) for i in idx)):
-        chs = now[:]
-        for i, c in zip(idx, combo):
-            chs[i] = c
-        # a change costs a little, more when the user has to do it, and radar channels a little too
-        total = cost(chs) + sum((8 if own[i]["ctl"] else 15) + (12 if band == "5g" and chs[i] > 48 else 0) for i in idx if chs[i] != now[i])
-        # between equals: the one that helps most even if the user never gets to their part
-        total += cost([c if own[i]["ctl"] else now[i] for i, c in enumerate(chs)]) / 1000
-        if total < best_sum:
-            best, best_sum = chs, total
-    return {i: best[i] for i in idx if best[i] != now[i]} if cost(now) - cost(best) >= WORTH else {}
+# Simple devices that live on 2.4 GHz and need it to stay simple: plugs, lamps, sensors, vacuum cleaners ...
+SMART = re.compile(r"espressif|\besp[-_ ]?\d*|tuya|shelly|allterco|sonoff|itead|tasmota|esphome|broadlink|yeelight|wiz\b|lifx|signify|\bhue\b|ikea|nedis|deltaco|meross|"
+                   r"gosund|ring\b|roborock|dreame|irobot|roomba|ecovacs|netatmo|tado|ecobee|honeywell|beken|bouffalo|ai-thinker|hi-flying|\btapo|\bkasa|plug|bulb|\blamp|sensor|vacuum|"
+                   r"thermostat|doorbell|smart ?life|wled|switchbot|aqara|xiaomi communications|imou|ezviz|reolink|wyze", re.I)
+EXTENDER = re.compile(r"extender|repeater|\bre\d{3}\b|\bwa8\d\dre\b|\bex\d{4}\b", re.I)
+SPACE = ("channel", "width", "modern")     # settings that only make sense together
+NO = ("did not accept", "cannot be set like that", "cannot change this")     # how the router modules say that the router does not want it
+FORGET_S = 30 * 86400       # ask the router again after this long: it may have got new software
 
 
 class Module(ModuleBase):
@@ -305,6 +238,11 @@ class Module(ModuleBase):
             self.answered = {m: float(t) for m, t in json.loads(self.file.read_text("utf-8")).items()}
         except (OSError, ValueError, AttributeError, TypeError):
             self.answered = {}      # MAC -> when it last answered
+        self.no_file = ctx.data_dir / "refused.json"
+        try:
+            self.refused = {k: float(t) for k, t in json.loads(self.no_file.read_text("utf-8")).items() if time.time() - t < FORGET_S}
+        except (OSError, ValueError, AttributeError, TypeError):
+            self.refused = {}       # "host|band|setting|value" -> when a router said no to it, so it is not suggested again
         self.conn: dict[str, tuple[str, float]] = {}   # the router may be unreadable for a while: remember the connection
         self.names: dict[str, str] = {}
         self.groups: list[dict] = []
@@ -951,74 +889,61 @@ class Module(ModuleBase):
         """The Zigbee channel, when a module knows it."""
         return next((ch for m in self.ctx.providers("zigbee") if (ch := m.zigbee_channel())), None)
 
-    def advise(self) -> dict:
-        """What could be better in the parts that were checked: {"at", "do": NetMaster can do it, "maybe": it can do it but it has a downside, "self": the user does it, "good": what is fine already}."""
+    def home(self) -> dict:
+        """Everything that the settings of the routers affect, as plan.py wants it."""
         nets = self.facts["channels"]["nets"] if "channels" in self.facts else []
-        do, maybe, todo, good, bands = [], [], [], [], {"2g": "2.4 GHz", "5g": "5 GHz"}
+        radios, devs, gw = self.radios(), self.ctx.devices(), self.ctx.gateway
+        text = lambda d: " ".join(str(d.get(k) or "") for k in ("name", "hostname", "vendor"))
+        by_mac = {_mac(m): d for m, d in devs.items()}
+        places, lost, ext = {}, 0, set()        # (host, band) -> who uses it
+        for mac, d in devs.items():
+            t = self.ctx.traffic(mac) or {}
+            host, conn = (t["ap_ip"], t.get("ap_conn")) if t.get("ap_ip") else (gw, t.get("conn"))
+            band, smart = group_of(conn), bool(SMART.search(text(d)))
+            if EXTENDER.search(text(d)):
+                ext |= {(host, "2g"), (host, "5g")}
+                continue
+            if band == "other":
+                lost += smart and not conn      # it can be anywhere, so every router has to take it into account
+                continue
+            places.setdefault(host, []).append((band, smart, isinstance(t.get("signal"), (int, float)) and -100 < t["signal"] <= -75))
+
+        def users(host: str, band: str) -> dict | None:
+            if host not in places:
+                return None
+            here = [p for p in places[host] if band == "all" or p[0] == band[:2]]
+            return {"n": len(here), "smart": sum(p[1] for p in here) + (lost if band[:2] != "5g" else 0), "fast": sum(p[0] != "2g" and not p[1] for p in here), "weak": sum(p[2] for p in here)}
+
+        hosts, fixed, foreign, old, seen = {r["host"] for r in radios}, [], [], set(), set()
+        for n in nets:
+            band, d = "2g" if n["ch"] <= 14 else "5g", by_mac.get(_mac(n["mac"]))
+            if not d:
+                foreign.append(n)
+                continue
+            if n.get("sec") in ("WEP", "TKIP"):
+                old.add((d.get("ip"), band))
+            # several names in one router are one radio, and an extender has to be where its router is
+            if d.get("ip") not in hosts and not EXTENDER.search(text(d)) and (d.get("ip"), n["ch"]) not in seen:
+                seen.add((d.get("ip"), n["ch"]))
+                fixed.append({"ch": n["ch"], "name": d.get("name") or d.get("hostname") or d.get("vendor") or d.get("ip") or n["mac"], "band": band})
+        wide = {n["ch"] for n in nets if _mac(n["mac"]) in by_mac and (n.get("width") or 20) > 20}
+        return {"radios": [{**r, "users": users(r["host"], r["band"]), "wide": r["width"] == "40" or r["width"] == "auto" and r["now"] in wide} for r in radios],
+                "fixed": fixed, "foreign": foreign, "heard": bool(nets), "zigbee": self.zigbee(), "extenders": ext, "old": old, "refused": self.refused}
+
+    def advise(self) -> dict:
+        """What could be better in the parts that were checked: {"at", "do": plans NetMaster can carry out, "maybe": the same but with a downside, "self": the user does it, "good": what is fine already}."""
         row = lambda area, label, value, state="", tech=(): {"area": area, "label": label, "value": value, "state": state, "tech": list(tech)}
-        radios, devs = self.radios(), self.ctx.devices()
-        known = {_mac(m): (d.get("name") or d.get("hostname") or d.get("vendor") or d.get("ip") or m, d.get("ip")) for m, d in devs.items()}
-        hosts = {r["host"] for r in radios}
-        for band, label in bands.items():
-            heard = [n for n in nets if (n["ch"] <= 14) == (band == "2g")]
-            own = [{"ch": r["now"], "name": f"{r['name']} {label}", "ctl": r, "signal": None, "width": r["width"]} for r in radios if r["band"][:2] == band and r["now"]]
-            seen = set()
-            for n in heard:
-                name, ip = known.get(_mac(n["mac"]), (None, None))
-                if name and ip not in hosts and (ip, n["ch"]) not in seen:     # several names in one router are one radio
-                    seen.add((ip, n["ch"]))
-                    own.append({"ch": n["ch"], "name": f"{name} {label}", "ctl": None, "signal": n.get("signal"), "width": None})
-            foreign = [n for n in heard if _mac(n["mac"]) not in known]
-            move = best_channels(band, own, foreign, self.zigbee())
-            for i, n in enumerate(own):
-                near = [o for j, o in enumerate(own) if j != i and disturbs(band, n["ch"], o["ch"])]
-                far = [o for o in foreign if disturbs(band, n["ch"], o["ch"])]
-                why = f"It disturbs your own {near[0]['name']} on channel {near[0]['ch']}." if near else f"{len(far)} other networks use the same space." if far else \
-                    "It gets further from your Zigbee network."
-                seen_by = [("Your own network", f"{o['name']} · channel {o['ch']}") for o in near] + [
-                    ("Other network", f"channel {o['ch']} · {o['signal']:.0f} dBm · {o.get('width') or 20} MHz") for o in sorted(far, key=lambda o: -(o.get("signal") or -100))[:6] if o.get("signal") is not None]
-                if i in move:
-                    if n["ctl"]:
-                        do.append(self.step_for(n["ctl"], "channel", str(move[i]), f"Channel {n['ch']} → {move[i]} on {n['name']}", why, seen_by))
-                    else:
-                        todo.append(row("channels", f"Channel {n['ch']} → {move[i]} on {n['name']}", why + " Change it in that router's settings.", tech=seen_by))
-                else:
-                    good.append(row("channels", n["name"], f"channel {n['ch']} is a good choice", "up"))
-            for n in own:
-                r = n["ctl"]
-                if not r:
-                    continue
-                wide = any(_mac(x["mac"]) in known and x["ch"] == r["now"] and x["width"] > 20 for x in heard)
-                if band == "2g" and (r["width"] == "40" or r["width"] == "auto" and wide) and (len(own) > 1 or foreign or self.zigbee()):
-                    do.append(self.step_for(r, "width", "20", f"Narrower channel (20 MHz) on {n['name']}", "40 MHz takes most of the band, so networks disturb each other more. 20 MHz is steadier, above all for smart home devices."))
-                if band == "5g" and r["width"] == "80" and "160" in r.get("widths", ()) and not [o for o in foreign if o.get("signal") and o.get("signal") >= -78]:
-                    maybe.append(self.step_for(r, "width", "160", f"Widest channel (160 MHz) on {n['name']}", "Doubles the top speed for the newest devices close by. It reaches less far and shares space with radar, so it can go quiet for a minute."))
-                if band == "5g" and r["width"] in ("20", "40"):
-                    do.append(self.step_for(r, "width", "80", f"Wider channel (80 MHz) on {n['name']}", "Gives two to four times the top speed for phones and computers nearby."))
-                if r["power"] == "low":
-                    do.append(self.step_for(r, "power", "high", f"Stronger signal on {n['name']}", "The signal is set to low, so it does not reach as far as it can."))
-                elif r["power"] == "middle":
-                    maybe.append(self.step_for(r, "power", "high", f"Stronger signal on {n['name']}", "The signal is set to medium. High reaches further, but disturbs your other access points more if they are close."))
-        for r in radios:            # every other setting the router has, per band and for the whole router
-            label = BANDS.get(r["band"])
-            name, fine = f"{r['name']} {label}" if label else r["name"], []
-            for key, value in r.get("more", {}).items():
-                plain = key.removeprefix("all_")
-                want, text, why = SETTINGS.get(plain) or CAREFUL.get(plain) or (None, "", "")
-                if want is None or value == want or plain == "rts" and value == "2347" or plain == "dtim" and value in ("2", "3"):
-                    if want:
-                        fine.append(NAMES[plain])
-                elif plain == "zerowait" and not any(x["band"].startswith("5g") and (x["now"] or 0) > 48 and x["host"] == r["host"] for x in radios):
-                    pass            # only matters on the channels shared with radar
-                else:
-                    (maybe if plain in CAREFUL else do).append(self.step_for(r, key, want, text.replace("{r}", name), why))
-            if fine:
-                good.append(row("routers", name, "right already: " + ", ".join(fine), "up"))
-            if r.get("more", {}).get("smart") == "on":
-                todo.append(row("routers", f"Smart Connect is on in {r['name']}", "Both bands have the same name and the router chooses for each device. If smart home devices have trouble connecting, turn it off in the router."))
+        home, devs = self.home(), self.ctx.devices()
+        radios, got = home["radios"], plan.make(home)
+        do, maybe, todo, good = got["do"], got["maybe"], got["self"], got["good"]
+        for o in (*do, *maybe):
+            o["tech"] = [(" ".join(filter(None, (s["r"]["name"], BANDS.get(s["r"]["band"])))), f"{s['what'].removeprefix('all_')}: {s['from']} → {s['to']}") for s in o["steps"]]
         for u in self.unread():
             todo.append(row("routers", f"{u['name']} {BANDS.get(u['band'], u['band'])}", f"the router did not tell · {u['why']}", "degraded"))
+        moving = any(s["what"] == "channel" and o["key"] == "2g" for o in do for s in o["steps"])
         for a in self.ctx.collect("wifi_advice"):
+            if moving and not a.get("good") and a["label"].startswith("Zigbee channel"):
+                continue        # worked out from the Wi-Fi channels as they are now, which are about to change
             (good if a.get("good") else todo).append(row(a.get("area", "channels"), a["label"], a.get("value", ""), a.get("state", "")))
         weak = sorted(((d.get("name") or d.get("hostname") or d.get("vendor") or d.get("ip"), t["signal"]) for m, d in devs.items()
                        if (t := self.ctx.traffic(m) or {}) and isinstance(t.get("signal"), (int, float)) and -100 < t["signal"] <= -75), key=lambda x: x[1])
@@ -1037,14 +962,6 @@ class Module(ModuleBase):
             have.add("routers" if not radios else "channels")       # why nothing can be changed belongs with the channels too
         return {"at": time.time(), **{k: [x for x in lst if x["area"] in have] for k, lst in (("do", do), ("maybe", maybe), ("self", todo), ("good", good))}}
 
-    @staticmethod
-    def step_for(r: dict, what: str, value: str, text: str, why: str, tech=()) -> dict:
-        now = r["more"].get(what) if what in r.get("more", {}) else r.get(what)
-        where = f"{r['name']} · {r['host']}" + (f" · {BANDS[r['band']]}" if r["band"] in BANDS else "")
-        return {"key": f"{r['host']}:{r['band']}:{what}", "r": r, "what": what, "to": value, "text": text, "why": why,
-                "area": "channels" if what in ("channel", "width") else "routers",
-                "tech": [("Router", where), ("Setting", what.removeprefix("all_")), ("Now", str(now)), ("Suggested", value), *tech]}
-
     def flood(self) -> bool:
         """A device that asks without end, while others cannot be reached."""
         return bool(self.loops) and any(g["state"] != "up" for g in self.groups)
@@ -1062,11 +979,15 @@ class Module(ModuleBase):
         return any(b["up"] - a["up"] >= max(2, b["of"] * 0.2) for b, a in zip(self.base["groups"], now["groups"]))
 
     async def optimize(self, key: str) -> None:
-        todo = [o for o in self.better["do"] if not key] or [o for o in self.better["do"] + self.better["maybe"] if o["key"] == key]
-        parts: dict[tuple, list] = {}       # everything for one radio at once, so its Wi-Fi only restarts once
-        for o in todo:
-            parts.setdefault((o["r"]["host"], o["r"]["band"]), []).append(o)
-        call, done = self.ctx.to_thread, []
+        plans = [o for o in self.better["do"] if not key] or [o for o in self.better["do"] + self.better["maybe"] if o["key"] == key]
+        parts: list[tuple[dict, list]] = []     # everything for one radio at once, so its Wi-Fi only restarts once
+        for o in plans:
+            groups: dict[tuple, list] = {}
+            for s in o["steps"]:
+                groups.setdefault((s["r"]["host"], s["r"]["band"]), []).append(s)
+            # new channels first: if a router says no to one, the others have not been touched yet
+            parts += [(o, g) for g in sorted(groups.values(), key=lambda g: not any(s["what"] == "channel" for s in g))]
+        call, done, broken, answered = self.ctx.to_thread, [], {}, {}
         self.tuned, self.tune_verdict, self.quiet = [], None, True
 
         def say(label: str, seconds: float, n: int = 1) -> None:
@@ -1081,15 +1002,25 @@ class Module(ModuleBase):
                 return
             self.base = self.picture()
             ms = {g["id"]: g["ms"] for g in self.groups}
-            for i, group in enumerate(parts.values(), 2):
-                say("Changing the router's settings", 150 if any(o["what"] == "boost" for o in group) else 25, i)
+            answered = dict(self.oks)
+            for i, (o, group) in enumerate(parts, 2):
+                if o["key"] in broken:
+                    continue
+                say("Changing the router's settings", 150 if any(s["what"] == "boost" for s in group) else 25, i)
                 for err, lot in await self.change(group):
+                    self.tuned += [{"label": self.place(s["r"]), "value": s["text"] + (f" · {err}" if err else ""), "state": "down" if err else "up"} for s in lot]
                     if not err:
-                        done.append(lot[0]["r"])
-                    self.tuned += [{"label": o["text"], "value": err or "Done", "state": "down" if err else "up"} for o in lot]
+                        done.append((o["key"], lot))
+                    elif any(s["what"] in SPACE for s in lot):
+                        # The plan only holds as a whole: half of it can put two routers in the same space
+                        broken[o["key"]] = True
+                        mine = [x for k, x in done if k == o["key"]]
+                        done = [(k, x) for k, x in done if k != o["key"]]
+                        await self.revert(mine)
+                        break
                 self.panel_rev += 1
             if not done:
-                self.tune_verdict = ("Nothing was changed", "See below why. Then try again.", "down")
+                self.tune_verdict = ("Nothing was changed", "A router did not take its part of the plan, and half a plan could make it worse. See below why." if broken else "See below why. Then try again.", "down")
                 return
             say("Waiting for the devices to come back", BACK_S, len(parts) + 2)
             end = time.monotonic() + BACK_S
@@ -1098,37 +1029,79 @@ class Module(ModuleBase):
                 await self.measure()
                 if not (bad := self.lost(self.picture(self.base))) or time.monotonic() > end:
                     break
-            if bad:
+            home = self.home()
+            crowded = any(o.get("band") and o["key"] not in broken and plan.crowd(home, o["band"]) > o["left"] for o in plans)
+            if bad or crowded:
                 say("Putting everything back", 40, len(parts) + 2)
-                ok = await self.put_back(done)
-                self.tune_verdict = ("Put back as it was", "Some devices did not come back after the change, so NetMaster undid it.", "degraded") if ok else \
+                ok = await self.put_back([lot[0]["r"] for _, lot in done])
+                self.tune_verdict = ("Put back as it was", "Some devices did not come back after the change, so NetMaster undid it." if bad else
+                                     "The routers ended up in each other's way, so NetMaster undid it.", "degraded") if ok else \
                     ("Could not put everything back", "Press Put back how it was to try again.", "down")
                 return
             for g in self.groups:
                 if g["id"] in ("2g", "5g", "other") and ms.get(g["id"]) is not None and g["ms"] is not None:
                     self.tuned.append({"label": g["label"], "value": f"Answer time {ms[g['id']]} ms before · {g['ms']} ms now", "state": ""})
-            self.tune_verdict = ("Done", "All devices came back. If something works worse later, press Put back how it was.", "up")
+            devs, gone = self.ctx.devices(), [m for m, was in answered.items() if was and not self.oks.get(m)]
+            if gone:
+                self.tuned.append({"label": "Have not answered yet", "value": ", ".join(self.name(d.get("ip") or m, {d.get("ip") or m: d}) for m in gone[:8] for d in [devs.get(m) or {}]), "state": "degraded"})
+            self.tune_verdict = ("Done", "A part of it could not be done, see below. The rest works." if broken else
+                                 "Almost all devices came back. See below which have not answered yet. If they stay away, press Put back how it was." if gone else
+                                 "All devices came back. If something works worse later, press Put back how it was.", "degraded" if broken or gone else "up")
         finally:
             self.quiet, self.base = False, None
             self.bad.clear()
+            self.digest()       # also when a router said no: the next plan has to do without that
         self.facts["channels"] = {"at": time.time(), "nets": await call(self.scan)}
         self.digest()
 
+    @staticmethod
+    def place(r: dict) -> str:
+        return f"{r['name']} {BANDS.get(r['band'], '')}".strip()
+
     async def change(self, group: list[dict]) -> list[tuple[str, list[dict]]]:
-        """Sets everything for one radio. If the router refuses, one at a time, so one setting does not stop the rest."""
+        """Sets everything for one radio. If the router refuses, the channel and width together and the rest one at a time, so one setting does not stop the others."""
         async def one(lot: list[dict]) -> str:
             r = lot[0]["r"]
             try:
-                await self.ctx.to_thread(lambda: r["mod"].tune(r["where"], r["band"], **{o["what"]: o["to"] for o in lot}))
+                await self.ctx.to_thread(lambda: r["mod"].tune(r["where"], r["band"], **{s["what"]: s["to"] for s in lot}))
                 return ""
             except Busy as e:
                 return str(e) or "Busy"
             except Exception as e:
                 return str(e) or type(e).__name__
         err = await one(group)
-        if not err or len(group) == 1 or "did not accept" not in err or "not certain" in err:
-            return [(err, group)]
-        return [(await one([o]), [o]) for o in group]
+        space = [s for s in group if s["what"] in SPACE]
+        lots = [x for x in (space, *([s] for s in group if s["what"] not in SPACE)) if x]
+        if len(lots) == 1 or not any(n in err for n in NO) or "not certain" in err:
+            out = [(err, group)]
+        else:
+            out = [(await one(x), x) for x in lots]
+        for err, lot in out:
+            if any(n in err for n in NO) and "not certain" not in err:
+                self.remember(lot)
+        return out
+
+    def remember(self, lot: list[dict]) -> None:
+        """The router does not want this, so the next plan has to do without it."""
+        moves = [s for s in lot if s["what"] == "channel" and s["to"] != str(s["r"]["now"])]
+        for s in moves or [s for s in lot if s["what"] == "width"] or lot:
+            self.refused[f"{s['r']['host']}|{s['r']['band']}|{s['what']}|{s['to']}"] = time.time()
+        try:
+            self.no_file.write_text(json.dumps(self.refused), "utf-8")
+        except OSError as e:
+            self.ctx.log.warning("refused.json: %s", e)
+
+    async def revert(self, lots: list[list[dict]]) -> None:
+        """Takes back what was done of a plan that could not be finished."""
+        for lot in lots:
+            r = lot[0]["r"]
+            if not r["changed"]:
+                await self.put_back([r])        # exactly what the router had
+                value, state = "put back, since the whole plan could not be done", "degraded"
+            else:       # changed earlier too: only this plan is taken back
+                err = (await self.change([{**s, "to": s["from"]} for s in lot]))[0][0]
+                value, state = err or "put back, since the whole plan could not be done", "down" if err else "degraded"
+            self.tuned.append({"label": self.place(r), "value": value, "state": state})
 
     async def put_back(self, radios: list[dict]) -> bool:
         ok = True

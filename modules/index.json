@@ -418,7 +418,7 @@
     {
       "id": "wifi_health",
       "name": "Network health",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "author": "NetMaster",
       "description": "Checks the internet, cables and addresses, the routers and their settings, the Wi-Fi channels and every device, and says in plain words what is wrong, what can be better and what to do, with the measured values for those who want them. Can fix much of it by itself. Also alerts when a whole Wi-Fi band stops answering.",
       "provides": [
@@ -435,13 +435,14 @@
         "fr": "Vérifie internet, les câbles et les adresses, les routeurs et leurs réglages, les canaux Wi-Fi et chaque appareil, et dit simplement ce qui ne va pas, ce qui peut être amélioré et quoi faire, avec les valeurs mesurées pour ceux qui les veulent. Peut en réparer une grande partie seul. Prévient aussi quand une bande Wi-Fi entière ne répond plus."
       },
       "sha256": {
-        "module.json": "f915870083674bb4b9e22464671b05887772eed6cbe774b11cc04e50ea9bb4a3",
-        "module.py": "f5c558d69da7b1e668710e35fc430e6bcb1a7d3fc09a57cb57928b710b637884",
-        "report.py": "b8f57bf9b48d7bf02d6742ece8bda6d0ed5e0ccbc674f96650784ba0c19c5339",
+        "module.json": "cec2c1f098f43f938dfa454198c3eca4ad007f2fbbe177073f42c8b8470d536e",
+        "module.py": "f6d69d6b08b6e9cf7a807aed25b9fa2c6b868715fa42e9ef843cae0ddd529631",
+        "report.py": "8557b5270e8344d2cd487d0627d3daf4be4eb81dc1d752b23f4745d4153f8af6",
+        "plan.py": "afac15428e6c8c1265d9ba8b64a2d83a92c163dd1b0bef95d353e3e82cf0bfdd",
         "deep.py": "d11969a177b2d63e68f43aa14187ba455ca877d3038315658a8829957b713ac3",
-        "web.js": "48a745d3de0b446938578104d1461787f09d244a49e1f364841f813391e65fad",
-        "web.css": "ccda329ae4e1d63b0ce4bbab81bef77c32a0e186418281bdeb643a5db2a8afe4",
-        "strings.tsv": "c5c64ca397924dea97703ff0aff7c4f2247460ae6652bfa37c45f9b14202b8ab"
+        "web.js": "1b32a6041441668389e4c4d5ab655032809eb7330d1bba825b48de287185a5a3",
+        "web.css": "ba579a28893eb7d67875deb5c0379f1bf8fce0cd42fcdbd7813d82f316bdaf53",
+        "strings.tsv": "2092b4de5535baf9eeec1a896b7b9f3c278a6a83dbe5c032c0a6949e36ce8565"
       }
     }
   ]

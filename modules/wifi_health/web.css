@@ -29,6 +29,9 @@
 .nh-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .nh-chip { font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--panel-2); color: var(--muted); white-space: nowrap; }
 .nh-do ul { margin: 2px 0 0; padding-left: 20px; max-width: 75ch; }
+.nh-do .nh-checks { list-style: none; padding: 0; margin-top: 6px; display: grid; gap: 6px; }
+.nh-checks li { display: flex; align-items: flex-start; gap: 8px; }
+.nh-checks b::after { content: ":"; }
 .nh-card summary { cursor: pointer; color: var(--muted); }
 .nh-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 8px 0 0; font-size: 13px; }
 .nh-facts dt { color: var(--muted); }

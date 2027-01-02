@@ -1,13 +1,13 @@
 {
   "id": "wifi_health",
   "name": "Network health",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "netmaster": "0.4.2",
   "author": "NetMaster",
   "description": "Checks the internet, cables and addresses, the routers and their settings, the Wi-Fi channels and every device, and says in plain words what is wrong, what can be better and what to do, with the measured values for those who want them. Can fix much of it by itself. Also alerts when a whole Wi-Fi band stops answering.",
   "provides": ["network_check"],
   "requires": [],
-  "files": ["module.py", "report.py", "deep.py", "web.js", "web.css", "strings.tsv"],
+  "files": ["module.py", "report.py", "plan.py", "deep.py", "web.js", "web.css", "strings.tsv"],
   "web": ["web.js", "web.css"],
   "settings": [
     {"key": "interval_min", "label": "Check every (minutes)", "type": "number", "default": 2, "help": "At least 1."}

@@ -130,14 +130,22 @@ def faults(m, signs: list[dict]) -> dict:
             "rows": [finding(s, state=s["state"]) for s in signs]}
 
 
+def changes(steps: list[dict]) -> list[list[str]]:
+    """What changes in each router: [[router, "channel 44 → 100 · width 20 → 80 MHz"]]."""
+    out: dict[str, list[str]] = {}
+    for s in steps:
+        out.setdefault(s["r"]["name"], []).append(s["text"])
+    return [[k, " · ".join(v)] for k, v in out.items()]
+
+
 def improvements(m, better: list[dict]) -> list[dict]:
     """Two sections at most: what is worth doing, and what has a downside. And what is right already."""
     b, out, blocked = m.better, [], m.troubled()
 
     def card(o: dict) -> dict:
-        if "r" not in o:        # advice: the user does it
+        if "steps" not in o:        # advice: the user does it
             return finding(o, state=o["state"] or "better", by="You do this yourself")
-        return finding(o, state="better", by="NetMaster can do this",
+        return finding(o, state="better", by="NetMaster can do this", plan=changes(o["steps"]), checks=[{"state": a, "label": b, "value": c} for a, b, c in o["checks"]],
                        actions=[] if m.busy or blocked else [m.button("optimize", o["key"], "Only this", "Yes, start")])
 
     if better:
