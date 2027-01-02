@@ -311,7 +311,7 @@
     {
       "id": "tplink_router",
       "name": "TP-Link router",
-      "version": "1.6.1",
+      "version": "1.7.0",
       "author": "NetMaster",
       "description": "Reads the system log, connected clients and live traffic from a TP-Link router (Archer and Deco models supported by tplinkrouterc6u). Adds a security check of the router's settings and lets you pause a device's internet, turn the Wi-Fi off for a while and restart the router. With the module Network health it can also choose better Wi-Fi channels. Never logs you out: if you are logged in to the router's web page, it waits.",
       "provides": [
@@ -333,9 +333,10 @@
         "fr": "Lit le journal système, les appareils connectés et le trafic en direct d'un routeur TP-Link (modèles Archer et Deco pris en charge par tplinkrouterc6u). Vérifie la sécurité de ses réglages et permet de suspendre Internet pour un appareil, de couper le Wi-Fi un moment et de redémarrer le routeur. Ne vous déconnecte jamais : si vous êtes connecté à la page du routeur, il attend. Avec le module Wi-Fi health, il peut aussi choisir de meilleurs canaux."
       },
       "sha256": {
-        "module.json": "f56048dcaf277d4e5155ec4fd6b6a136d0b8f7107cd4a8ed546f3d913f28f8e0",
-        "module.py": "72a1b043bb8d2e8d6f8ef875b21dd2f977b31b1f878592204912e7ef2b1d394f",
-        "strings.tsv": "956e36de365a2bd26b406b1c7c1cb13ed7d4c5a759c066660a957d9d267b5c23"
+        "module.json": "0585c9102544f6b523e4812d914dfd3675afb07d9ee3b6004326ad2204d2f990",
+        "module.py": "822735dba6134df98b3774f2db87c3d2cffbf5b347130a2998f4db440a7438d2",
+        "extender.py": "b550ae48174a3285279adafa956b4868167abb79f510fd3210abcc1876e4e8bd",
+        "strings.tsv": "0b65d96b0e879ebec8c9bc6770ff77a6ddbff8c1e4a33d998e05f2aaeaf16770"
       }
     },
     {

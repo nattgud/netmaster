@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import importlib.util
 import inspect
 import json
 import math
@@ -21,6 +22,13 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from netmaster.sdk import Busy, ModuleBase
+
+
+def _sibling(name: str):
+    spec = importlib.util.spec_from_file_location(f"{__name__}_{name}", Path(__file__).with_name(f"{name}.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def _row_text(row) -> str:
@@ -41,6 +49,7 @@ def _mac(m) -> str:
 
 
 BANDS = {"2g": "2.4 GHz", "5g": "5 GHz", "5g_2": "5 GHz (second)", "6g": "6 GHz"}
+LINK = ("does not hear the router", "weak signal from the router", "medium signal from the router", "good signal from the router")
 ALWAYS = ("2g", "5g")   # shown even when the router does not answer about them; the others only where they exist
 PERIODS = (("120", "for 2 minutes"), ("900", "for 15 minutes"), ("3600", "for 1 hour"), ("0", "until turned on"))
 CONFIRM_S = 20
@@ -111,6 +120,9 @@ class Module(ModuleBase):
         self.radio: dict[str, bool] = {}    # "2g" -> is it on
         self.radio_error: dict[str, str] = {}
         self.restarted = 0.0
+        self.extender = False       # a range extender: it follows its router, so its Wi-Fi is only shown
+        self.refused = ""           # the password it did not accept: not tried again, or it locks everybody out
+        self.link: dict[str, int] = {}      # band -> how well the extender hears the router, 0 to 3
         self.armed: dict[str, float] = {}   # buttons waiting for a second press
         self.radio_set: dict[str, dict] = {}    # "2g" -> network name, channel, width, power and so on; "all"
         self.band_error: dict[str, str] = {}    # "5g" -> why the router did not tell about that band
@@ -156,16 +168,24 @@ class Module(ModuleBase):
     def name(self) -> str:
         """The user's own name for it, else the model."""
         name = self.ctx.device_name
-        return ("Main router" if self.main else "Access point") if name == self.host else name
+        return ("Main router" if self.main else "Range extender" if self.extender else "Access point") if name == self.host else name
 
     # ---------- login ----------
     def _client(self):
         from tplinkrouterc6u import TplinkC1200Router, TplinkRouterProvider
         if not self.settings.get("password"):
             raise RuntimeError("No password set")
+        if self.extender:
+            return self._extender_client()
         # get_client logs in with this class by itself when no other fits: it must not log anyone out either
         TplinkC1200Router._get_login_data = staticmethod(lambda crypted: f"operation=login&password={crypted}")
-        r = TplinkRouterProvider.get_client(f"http://{self.host}", self.settings["password"], self.settings.get("username") or "admin")
+        try:
+            r = TplinkRouterProvider.get_client(f"http://{self.host}", self.settings["password"], self.settings.get("username") or "admin")
+        except Exception:
+            self.extender = not self.main and _sibling("extender").Extender(f"http://{self.host}", "", 8).there()
+            if not self.extender:
+                raise
+            return self._extender_client()
         # The library logs in with confirm=true, which logs out whoever is already logged in to the
         # router's web page. Without it the router refuses us instead, and we try again later.
         r._get_login_data = lambda crypted: f"operation=login&password={crypted}"
@@ -176,6 +196,18 @@ class Module(ModuleBase):
         except Exception as e:
             if "conflict" in str(e).lower() or "logged" in str(e).lower():
                 raise Busy("Paused: someone is logged in to the router's web page") from None
+            raise
+        return r
+
+    def _extender_client(self):
+        ex, password = _sibling("extender"), self.settings["password"]
+        if self.refused == password:
+            raise RuntimeError("The range extender does not accept the password")
+        r = ex.Extender(f"http://{self.host}", password)
+        try:
+            r.authorize()
+        except ex.WrongPassword:
+            self.refused = password
             raise
         return r
 
@@ -258,6 +290,9 @@ class Module(ModuleBase):
                 self.ctx.log.debug("log: %s", e)        # some keep no log as an access point
             st = r.get_status()
             devs = list(getattr(st, "devices", []) or [])
+            if self.extender and self.link != r.link:
+                self.link = r.link
+                self.panel_rev += 1
             if isinstance(cpu := getattr(st, "cpu_usage", None), (int, float)):
                 self.load = [*self.load[-2:], (time.time(), cpu, getattr(st, "mem_usage", None))]
             if main:
@@ -332,6 +367,10 @@ class Module(ModuleBase):
             self.seen = set(list(self.seen)[-2000:])
         self.first = False
         clients = self._clients(devs, self.host)
+        if self.extender:
+            # The rest of the network sees a device behind it with another MAC address, where only the last half is its own
+            seen = {m[9:]: m for m in self.ctx.devices() if m[1:2] in "26ae"}
+            clients = [{**c, "ip": "" if c["ip"] == "0.0.0.0" else c["ip"], "mac": seen.get(_mac(c["mac"])[9:], c["mac"])} for c in clients]
         if not self.main:
             # Only who uses its own Wi-Fi: for everything else it knows, the main router has the better answer.
             clients = [{**c, "conn": None, "down": None, "up": None, "usage": None} for c in clients if c["ap_conn"]]
@@ -520,7 +559,7 @@ class Module(ModuleBase):
         """Tries the router right now, so nobody has to wait for the next round after logging out. Blocking."""
         if not self.ready:
             return
-        self.more_ts = 0.0
+        self.more_ts, self.refused = 0.0, ""
         self.absent.clear()
         try:
             self._with(self._read_radio)
@@ -618,7 +657,7 @@ class Module(ModuleBase):
     def wifi_control(self) -> list[dict]:
         """The routers this module can control: [{"where", "name", "host", "bands": [those that are on]}]."""
         return [{"where": self.ctx.device, "name": self.name, "host": self.host,
-                 "bands": [] if self._own_wifi() else [b for b in BANDS if self.radio.get(b) and self._can(b, "enable") != []]}] if self.ready else []
+                 "bands": [] if self._own_wifi() else [b for b in BANDS if self.radio.get(b) and self._can(b, "enable") != []]}] if self.ready and not self.extender else []
 
     def router_load(self) -> dict | None:
         """How hard the router works, in per cent: {"host", "cpu", "mem"}. None when it does not tell."""
@@ -637,12 +676,12 @@ class Module(ModuleBase):
                  "locked": [n for n in TUNE if self._can(b, n) == []], "proven": [n for n in TUNE if self._can(b, n)],
                  "more": {x: v for x, v in d.items() if x in TUNE and x not in ("channel", "width", "power")}}
                 | {x: d.get(x) for x in ("ssid", "channel", "now", "width", "power")}
-                for b, d in self.radio_set.items() if self.ready and (b == "all" or self.radio.get(b))]
+                for b, d in self.radio_set.items() if self.ready and not self.extender and (b == "all" or self.radio.get(b))]
 
     def unread(self) -> list[dict]:
         """Bands the router did not tell about: [{"where", "band", "name", "why"}]."""
         name = self.name
-        return [{"where": self.ctx.device, "band": b, "name": name, "why": why} for b, why in self.band_error.items()] if self.ready else []
+        return [{"where": self.ctx.device, "band": b, "name": name, "why": why} for b, why in self.band_error.items()] if self.ready and not self.extender else []
 
     def tune(self, where: str, band: str, **change: str) -> None:
         """Changes settings (see TUNE), and checks that the router took them and kept everything else. Blocking."""
@@ -909,8 +948,10 @@ class Module(ModuleBase):
             if not on and band in self.radio_error:
                 value += f" · {self.radio_error[band]}"
             rows.append({"label": f"{name} {label}", "value": value, "state": "up" if on else "degraded",
-                         "actions": [] if on and self._can(band, "enable") == [] else [self._switch(band, on)]})
+                         "actions": [] if self.extender or on and self._can(band, "enable") == [] else [self._switch(band, on)]})
         kind = "main router" if self.main else "access point"
+        if self.extender:
+            kind = " · ".join(["range extender", *(f"{LINK[min(n, 3)]} on {BANDS[b]}" for b, n in self.link.items())])
         again = time.time() - self.restarted < 120 and self.ctx.expected(self.host)
         rows.append({"label": name, "value": "restarting, back in about two minutes" if again else self.last_error or kind, "state": "" if again or not self.last_error else "down" if self._fails else "degraded",
                      "actions": [*([{"id": "read_wifi", "label": "Try again"}] if self.last_error and not again else []), self._button("restart", "", "Restart", "Yes, restart it")]})
@@ -921,7 +962,7 @@ class Module(ModuleBase):
         """The same buttons on the router itself in the device list."""
         if not ip or ip != self.host or not self.ready:
             return None
-        return [*(self._switch(b, on, name) for b, name in BANDS.items() if (on := self.radio.get(b)) is not None and not (on and self._can(b, "enable") == [])),
+        return [*(self._switch(b, on, name) for b, name in BANDS.items() if (on := self.radio.get(b)) is not None and not self.extender and not (on and self._can(b, "enable") == [])),
                 self._button("restart", "", "Restart", "Yes, restart it")]
 
     @staticmethod
