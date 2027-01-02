@@ -103,7 +103,9 @@ async def lifespan(app: FastAPI):
     from .planned import Planned
     s.planned = Planned(events, net, inventory)
     s.planned.traffic = lambda: s.modules.traffic
-    inventory.on_move = [s.checks.move, push.move]
+    from .always import AlwaysOnline
+    s.always = AlwaysOnline(db, hub, events, inventory, net, s.checks, s.planned)
+    inventory.on_move = [s.checks.move, s.always.move, push.move]
     from .hostflows import HostFlows
     from .geo import Geo
     s.geo = s.modules.geo = Geo(db)
@@ -125,7 +127,7 @@ async def lifespan(app: FastAPI):
         net.run(), dnsm.run(), freeze.run(), _prune_loop(cfg, db), _status_loop(app),
         inventory.run_poll(), inventory.run_sweep(), inventory.run_names(), dhcp.run(), dnsguard.run(), refresh_oui(),
         s.ports.run(), s.exposure.run(), s.speed.run(), s.services.run(), s.hostflows.run(),
-        s.calls.run(), inventory.run_presence(), s.updater.run(), s.checks.run(), s.planned.run(),
+        s.calls.run(), inventory.run_presence(), s.updater.run(), s.checks.run(), s.planned.run(), s.always.run(),
     )]
     s.modules.start_all()
     sniffer.start()
@@ -218,6 +220,8 @@ def update_device(request: Request, mac: str, body: dict = Body(...)):
                                            share=bool(share) if share is not None else None)
     if not d:
         raise HTTPException(404, "Unknown device")
+    if isinstance(body.get("always"), bool):
+        request.app.state.always.choose(d["mac"], body["always"])
     return d
 
 

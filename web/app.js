@@ -1224,6 +1224,7 @@ function sheetParts(d) {
 
   parts.push(['choices', `<h3 class="sub-h">Choices</h3><div class="choices">
     ${switchRow('data-act="watch"', d.watch, 'Tell me when it comes and goes', 'A notification when it comes online or goes offline.')}
+    ${d.always && !d.watch && !isGw && ls.routers[d.ip] === undefined ? switchRow('data-act="always"', d.always === 'on', 'Tell me if it disappears', 'NetMaster has learned that it is always online.') : ''}
     ${isGw ? switchRow('', true, ROUTER_TEXT[0], 'This is your main router. It is always watched.', true)
       : switchRow('data-act="router"', ls.routers[d.ip] !== undefined, ...ROUTER_TEXT, !d.ip)}
     ${why && !own ? switchRow('', true, PROTECT_TEXT[0], 'Always on here, so the network keeps working.', true)
@@ -2034,6 +2035,12 @@ async function devAction(btn, mac) {
   if (act === 'watch') {
     const d = state.devices.get(mac);
     state.devices.set(mac, await api(`/api/devices/${mac}`, 'PATCH', { watch: !d.watch }));
+    renderDevices();
+    return;
+  }
+  if (act === 'always') {
+    const d = state.devices.get(mac);
+    state.devices.set(mac, await api(`/api/devices/${mac}`, 'PATCH', { always: d.always !== 'on' }));
     renderDevices();
     return;
   }

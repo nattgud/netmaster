@@ -43,6 +43,8 @@ NOTIF_TYPES = [
        r" is down$"),
     _T("wifi", "Devices", "Wi-Fi problems on a device", "A device keeps switching Wi-Fi or has weak signal while in use.",
        r"keeps switching Wi-Fi|weak Wi-Fi"),
+    _T("always_online", "Devices", "A device that is always online disappears", "NetMaster learns by itself which devices are on around the clock.",
+       r" always online (?:but has|have) disappeared$| online again$"),
     _T("presence", "Devices", "Device comes online or goes offline", "Only for devices where you turned on 🔔 in the device list.",
        r" came online$| went offline$"),
     _T("new_device", "Security", "New device on the network", "An unknown device connects to your network.", r"^New device on the network"),
