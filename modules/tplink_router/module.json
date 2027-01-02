@@ -1,14 +1,14 @@
 {
   "id": "tplink_router",
   "name": "TP-Link router",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "recognizes": "tp-?link|archer|deco",
   "netmaster": "0.4.3",
   "author": "NetMaster",
-  "description": "Reads the system log, connected clients and live traffic from a TP-Link router (Archer and Deco models supported by tplinkrouterc6u). Adds a security check of the router's settings and lets you pause a device's internet, turn the Wi-Fi off for a while and restart the router. With the module Network health it can also choose better Wi-Fi channels. Never logs you out: if you are logged in to the router's web page, it waits.",
+  "description": "Reads the system log, connected clients and live traffic from a TP-Link router (Archer and Deco models supported by tplinkrouterc6u). Adds a security check of the router's settings and lets you pause a device's internet, turn the Wi-Fi off for a while and restart the router. With the module Network health it can also choose better Wi-Fi channels. Never logs you out: if you are logged in to the router's web page, it waits. Manages the mesh on routers that have it.",
   "provides": ["router", "logs", "wifi"],
   "requires": ["tplinkrouterc6u>=5.0"],
-  "files": ["module.py", "extender.py", "strings.tsv"],
+  "files": ["module.py", "extender.py", "mesh.py", "strings.tsv"],
   "devices": {
     "add": "Add a router", "by": "host", "unique": true, "gateway": true,
     "moved": [{"id": "ap", "settings": {"host": "ap_host", "username": "ap_username", "password": "ap_password"}}]
@@ -23,6 +23,12 @@
     {"id": "wifi_off", "label": "Turn off", "panel_only": true, "disrupts": true},
     {"id": "wifi_on", "label": "Turn on now", "panel_only": true, "disrupts": true},
     {"id": "restart", "label": "Restart", "panel_only": true, "disrupts": true},
+    {"id": "mesh_on", "label": "Turn on", "panel_only": true, "disrupts": true},
+    {"id": "mesh_off", "label": "Turn off", "panel_only": true, "disrupts": true},
+    {"id": "mesh_remove", "label": "Remove from mesh", "panel_only": true},
+    {"id": "mesh_place", "label": "Set place", "panel_only": true},
+    {"id": "mesh_find", "label": "Find units to add", "panel_only": true},
+    {"id": "mesh_add", "label": "Add", "panel_only": true},
     {"id": "read_wifi", "label": "Try again", "panel_only": true}
   ]
 }

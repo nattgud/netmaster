@@ -74,6 +74,12 @@ def _iw_iface() -> str | None:
     return m.group(1) if m else None
 
 
+def iw_name(text: str) -> str:
+    """The name as people write it: iw gives å as \\xc3\\xa5, and a hidden network as a row of \\x00."""
+    raw = re.sub(rb"\\x([0-9a-f]{2})", lambda m: bytes([int(m.group(1), 16)]), text.encode())
+    return raw.decode("utf-8", "replace").replace("\0", "").strip()
+
+
 def iw_security(part: str, line: str) -> set[str]:
     if part == "WPA":
         return {"WPA"}
@@ -100,7 +106,7 @@ def parse_iw(text: str) -> list[dict]:
         elif line.startswith("signal:"):
             cur["signal"] = float(line.split()[1])
         elif line.startswith("SSID:"):
-            cur["ssid"] = line[5:].strip()
+            cur["ssid"] = iw_name(line[5:].strip())
         elif line.startswith("capability:"):
             cur["_sec"] = {"WEP"} if "Privacy" in line else set()
         elif "Authentication suites:" in line and part in ("RSN", "WPA"):
@@ -492,13 +498,15 @@ class Module(ModuleBase):
     # ---------- analysis ----------
     def analyse(self) -> dict:
         own = self.own_ssids()
-        nets = []
+        nets, hidden = [], []       # hidden: nameless ones from the home's own routers, the same radio as their other networks
         for n in self.wifi:
             if strength(n.get("signal")) == 0 and n.get("ssid") not in own:
                 continue
             band = 2 if n["freq"] < 3000 else 5 if n["freq"] < 5925 else 6
             nets.append(n | {"band": band, "own": n.get("ssid") in own, "chan": wifi_chan(n["freq"]) if band != 6 else (n["freq"] - 5950) // 5,
                              "range": (n["center"] - n["width"] / 2, n["center"] + n["width"] / 2)})
+            if not n.get("ssid") and self._near(n["bssid"]):
+                hidden.append(nets.pop() | {"own": True})
         zb_ch = self.zb.get("channel") if self.zb.get("found") else None
         energy = {int(k): v for k, v in (self.zb.get("energy") or {}).items()}
         typical, samples = zb_typical(self.zb_hist)
@@ -627,7 +635,7 @@ class Module(ModuleBase):
                         f"Zigbee channel after at least {ZB_MIN_SCANS} scans over {ZB_MIN_DAYS} days, compares the "
                         "typical noise, and never uses the noise on the channel the network is on: there the network's "
                         "own traffic counts as noise.")
-        return {"nets": nets, "zb": zb_ch, "energy": energy, "typical": typical, "advice": advice,
+        return {"nets": nets, "hidden": hidden, "zb": zb_ch, "energy": energy, "typical": typical, "advice": advice,
                 "findings": findings, "tips": tips}
 
     # ---------- for other modules ("zigbee" and "wifi_scan") ----------
@@ -698,18 +706,25 @@ class Module(ModuleBase):
                         "(bars show the typical noise ZHA measured per channel over many scans; your own channel has no bar, since its own traffic would count as noise). Blue ticks: Bluetooth advertising channels. "
                         "Red: overlaps with yours."}
 
-    def _who(self, n: dict, nets: list[dict], radios: list[dict]) -> str:
-        """Which router a network comes from: one of the home's own, or the maker when it is someone else's."""
-        mac = [int(x, 16) for x in n["bssid"].split(":")]
-        hosts = {r["host"]: r["name"] for r in radios if r.get("host")}
+    def _near(self, bssid: str) -> dict | None:
+        """The home's own router behind a network. Its networks have nearly the same address as the router itself:
+        another last part, or a marked first one."""
+        mac = [int(x, 16) for x in bssid.split(":")]
         for m, d in self.ctx.devices().items():
             try:
                 o = [int(x, 16) for x in m.split(":")]
             except ValueError:
                 continue
-            # a router's networks have nearly the same address as the router itself: another last part, or a marked first one
-            if len(o) == 6 and o[1:5] == mac[1:5] and abs(o[5] - mac[5]) <= 8 and (d.get("ip") in hosts or o[5] == mac[5] or n["own"]):
-                return hosts.get(d.get("ip")) or d.get("name") or d.get("hostname") or d.get("vendor") or ""
+            if len(o) == 6 and o[1:5] == mac[1:5] and abs(o[5] - mac[5]) <= 8:
+                return d
+        return None
+
+    def _who(self, n: dict, nets: list[dict], radios: list[dict]) -> str:
+        """Which router a network comes from: one of the home's own, or the maker when it is someone else's."""
+        mac = [int(x, 16) for x in n["bssid"].split(":")]
+        hosts = {r["host"]: r["name"] for r in radios if r.get("host")}
+        if d := self._near(n["bssid"]):
+            return hosts.get(d.get("ip")) or d.get("name") or d.get("hostname") or d.get("vendor") or ""
         if n["own"]:
             same = lambda x: x.get("ssid") == n["ssid"] and str(x.get("now") or x.get("channel")) == str(n["chan"])
             mine = {r["name"] for r in radios if same(r)}
@@ -733,7 +748,7 @@ class Module(ModuleBase):
         zr = (zb_freq(a["zb"]) - 1, zb_freq(a["zb"]) + 1) if a["zb"] else None
         own = [n for n in a["nets"] if n["own"]]
         nets = []
-        for n in a["nets"]:
+        for n in [*a["nets"], *a["hidden"]]:
             level = strength(n["signal"])
             clash = sorted({m["ssid"] or "?" for m in own if m["bssid"] != n["bssid"] and overlap(n["range"], m["range"]) > 0}) if not n["own"] and level >= 2 else []
             zb = bool(zr and n["band"] == 2 and overlap(n["range"], zr) > 0)

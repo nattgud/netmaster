@@ -77,7 +77,7 @@
     {
       "id": "channels",
       "name": "Wi-Fi and Zigbee",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "author": "NetMaster",
       "description": "Shows which Wi-Fi networks around you share channels with yours, and where Wi-Fi, Zigbee (ZHA) and Bluetooth overlap. With ZHA in Home Assistant: add Zigbee devices step by step and see what ZHA does with them, check that they really work, remove devices, see every device's signal, battery and last contact, and ZHA's warnings in plain words. Watches the Zigbee stick: whether it answers, what changed, which devices did not follow a stick or channel change, and its own error counters. Tells when a sensor's values stand still although it still sends. Never changes a channel.",
       "provides": [
@@ -95,12 +95,12 @@
         "fr": "Montre quels réseaux Wi-Fi autour de vous partagent des canaux avec les vôtres, et où Wi-Fi, Zigbee (ZHA) et Bluetooth se chevauchent. Avec ZHA dans Home Assistant : ajoutez des appareils Zigbee pas à pas et voyez ce que ZHA en fait, vérifiez qu'ils fonctionnent vraiment, retirez des appareils, voyez le signal, la pile et le dernier contact de chacun, et les avertissements de ZHA en mots simples. Surveille la clé Zigbee : si elle répond, ce qui a changé, quels appareils n'ont pas suivi un changement de clé ou de canal, et ses propres compteurs d'erreurs. Prévient quand les valeurs d'un capteur restent figées alors qu'il émet encore. Ne change jamais de canal."
       },
       "sha256": {
-        "module.json": "b28c6cfa31008c312a86ef8e8cad4625c31a0bea4778b3d2caffd3d0bd5f2181",
-        "module.py": "a28ad96b371368a3b3a8d6d95735c6563170456185b8b06164269a4f0451edb2",
+        "module.json": "5a3cd89c7738c953ae6b1ce67ae8c6f4ad1dfa68d258faba602f7750f605050d",
+        "module.py": "144e4a0a2371b7d47066ecd4096493d3a79cc10da90983eb599ba21571d607df",
         "zhalink.py": "bf5605ffad3bf478c2e20371d2f9974ed2af1bcdf54dd19cb36733b5f4b2ab7e",
         "zbwatch.py": "8446022ce4db2742ba1a016dc34306021d21acb532b0f1a9ddb429196deb8cd7",
-        "strings.tsv": "99e98b57a75e5b99a8d9e3274b0530b304200223cfa140496a2481a59a3f2651",
-        "web.js": "dec25a0bf6150e441c6422b2a92b353fea8922ec0157df00dcd70c8644d635be",
+        "strings.tsv": "4c6b943ca891ea5bf41a3292b03e23fa235bad5c7f42705f16026d8c92037164",
+        "web.js": "a18cbb82f5ab25fa52f2391b2937c177a6f04f989dfaea3b1841898524fa3c1b",
         "web.css": "57c11cc9037f3d1253fda81325e39ed991018a7028689edb905512d4cda22a48"
       }
     },
@@ -311,9 +311,9 @@
     {
       "id": "tplink_router",
       "name": "TP-Link router",
-      "version": "1.7.0",
+      "version": "1.8.0",
       "author": "NetMaster",
-      "description": "Reads the system log, connected clients and live traffic from a TP-Link router (Archer and Deco models supported by tplinkrouterc6u). Adds a security check of the router's settings and lets you pause a device's internet, turn the Wi-Fi off for a while and restart the router. With the module Network health it can also choose better Wi-Fi channels. Never logs you out: if you are logged in to the router's web page, it waits.",
+      "description": "Reads the system log, connected clients and live traffic from a TP-Link router (Archer and Deco models supported by tplinkrouterc6u). Adds a security check of the router's settings and lets you pause a device's internet, turn the Wi-Fi off for a while and restart the router. With the module Network health it can also choose better Wi-Fi channels. Never logs you out: if you are logged in to the router's web page, it waits. Manages the mesh on routers that have it.",
       "provides": [
         "router",
         "logs",
@@ -325,18 +325,19 @@
       ],
       "netmaster": "0.4.3",
       "description_i18n": {
-        "sv": "Läser systemloggen, anslutna enheter och trafik i realtid från en TP-Link-router (Archer- och Deco-modeller som stöds av tplinkrouterc6u). Kontrollerar routerns säkerhetsinställningar och låter dig pausa internet för en enhet, stänga av wifi en stund och starta om routern. Loggar aldrig ut dig: är du inloggad på routerns webbsida så väntar den. Med modulen Wi-Fi health kan den också välja bättre wifikanaler.",
-        "zh": "读取 TP-Link 路由器（tplinkrouterc6u 支持的 Archer 和 Deco 型号）的系统日志、已连接设备和实时流量。检查路由器的安全设置，并可暂停设备上网、暂时关闭 Wi-Fi 和重启路由器。绝不会让你退出登录：如果你已登录路由器网页，它会等待。 配合 Wi-Fi health 模块还可选择更好的 Wi-Fi 信道。",
-        "hi": "TP-Link राउटर (tplinkrouterc6u द्वारा समर्थित Archer और Deco मॉडल) से सिस्टम लॉग, जुड़े डिवाइस और लाइव ट्रैफ़िक पढ़ता है। राउटर की सुरक्षा सेटिंग जाँचता है और किसी डिवाइस का इंटरनेट रोकने, Wi-Fi थोड़ी देर बंद करने और राउटर रीस्टार्ट करने देता है। आपको कभी लॉग आउट नहीं करता: आप राउटर के वेब पेज पर लॉग इन हों तो यह इंतज़ार करता है। Wi-Fi health मॉड्यूल के साथ यह बेहतर Wi-Fi चैनल भी चुन सकता है।",
-        "es": "Lee el registro del sistema, los dispositivos conectados y el tráfico en directo de un router TP-Link (modelos Archer y Deco compatibles con tplinkrouterc6u). Comprueba la seguridad de sus ajustes y permite pausar internet de un dispositivo, apagar el Wi-Fi un rato y reiniciar el router. Nunca cierra tu sesión: si estás en la página web del router, espera. Con el módulo Wi-Fi health también puede elegir mejores canales.",
-        "ar": "يقرأ سجل النظام والأجهزة المتصلة والحركة المباشرة من راوتر TP-Link (طرازات Archer وDeco التي يدعمها tplinkrouterc6u). يفحص إعدادات الأمان ويتيح إيقاف الإنترنت عن جهاز، وإيقاف Wi-Fi لفترة، وإعادة تشغيل الراوتر. لا يسجّل خروجك أبداً: إن كنت داخل صفحة الراوتر فإنه ينتظر. ومع وحدة Wi-Fi health يمكنه أيضاً اختيار قنوات أفضل.",
-        "fr": "Lit le journal système, les appareils connectés et le trafic en direct d'un routeur TP-Link (modèles Archer et Deco pris en charge par tplinkrouterc6u). Vérifie la sécurité de ses réglages et permet de suspendre Internet pour un appareil, de couper le Wi-Fi un moment et de redémarrer le routeur. Ne vous déconnecte jamais : si vous êtes connecté à la page du routeur, il attend. Avec le module Wi-Fi health, il peut aussi choisir de meilleurs canaux."
+        "sv": "Läser systemloggen, anslutna enheter och trafik i realtid från en TP-Link-router (Archer- och Deco-modeller som stöds av tplinkrouterc6u). Kontrollerar routerns säkerhetsinställningar och låter dig pausa internet för en enhet, stänga av wifi en stund och starta om routern. Loggar aldrig ut dig: är du inloggad på routerns webbsida så väntar den. Med modulen Wi-Fi health kan den också välja bättre wifikanaler. Hanterar meshen på routrar som har det.",
+        "zh": "读取 TP-Link 路由器（tplinkrouterc6u 支持的 Archer 和 Deco 型号）的系统日志、已连接设备和实时流量。检查路由器的安全设置，并可暂停设备上网、暂时关闭 Wi-Fi 和重启路由器。绝不会让你退出登录：如果你已登录路由器网页，它会等待。 配合 Wi-Fi health 模块还可选择更好的 Wi-Fi 信道。在支持的路由器上还可管理 Mesh 组网。",
+        "hi": "TP-Link राउटर (tplinkrouterc6u द्वारा समर्थित Archer और Deco मॉडल) से सिस्टम लॉग, जुड़े डिवाइस और लाइव ट्रैफ़िक पढ़ता है। राउटर की सुरक्षा सेटिंग जाँचता है और किसी डिवाइस का इंटरनेट रोकने, Wi-Fi थोड़ी देर बंद करने और राउटर रीस्टार्ट करने देता है। आपको कभी लॉग आउट नहीं करता: आप राउटर के वेब पेज पर लॉग इन हों तो यह इंतज़ार करता है। Wi-Fi health मॉड्यूल के साथ यह बेहतर Wi-Fi चैनल भी चुन सकता है। जिन राउटर में मेश है, उनका मेश भी सँभालता है।",
+        "es": "Lee el registro del sistema, los dispositivos conectados y el tráfico en directo de un router TP-Link (modelos Archer y Deco compatibles con tplinkrouterc6u). Comprueba la seguridad de sus ajustes y permite pausar internet de un dispositivo, apagar el Wi-Fi un rato y reiniciar el router. Nunca cierra tu sesión: si estás en la página web del router, espera. Con el módulo Wi-Fi health también puede elegir mejores canales. Gestiona la malla en los routers que la tienen.",
+        "ar": "يقرأ سجل النظام والأجهزة المتصلة والحركة المباشرة من راوتر TP-Link (طرازات Archer وDeco التي يدعمها tplinkrouterc6u). يفحص إعدادات الأمان ويتيح إيقاف الإنترنت عن جهاز، وإيقاف Wi-Fi لفترة، وإعادة تشغيل الراوتر. لا يسجّل خروجك أبداً: إن كنت داخل صفحة الراوتر فإنه ينتظر. ومع وحدة Wi-Fi health يمكنه أيضاً اختيار قنوات أفضل. يدير الشبكة المتداخلة في أجهزة التوجيه التي تدعمها.",
+        "fr": "Lit le journal système, les appareils connectés et le trafic en direct d'un routeur TP-Link (modèles Archer et Deco pris en charge par tplinkrouterc6u). Vérifie la sécurité de ses réglages et permet de suspendre Internet pour un appareil, de couper le Wi-Fi un moment et de redémarrer le routeur. Ne vous déconnecte jamais : si vous êtes connecté à la page du routeur, il attend. Avec le module Wi-Fi health, il peut aussi choisir de meilleurs canaux. Gère le maillage sur les routeurs qui en ont un."
       },
       "sha256": {
-        "module.json": "0585c9102544f6b523e4812d914dfd3675afb07d9ee3b6004326ad2204d2f990",
-        "module.py": "822735dba6134df98b3774f2db87c3d2cffbf5b347130a2998f4db440a7438d2",
+        "module.json": "d867516b3b2a6aa0b0b6bc8f2eaa059dd9fee35759dd618dd2f6fa6a4e02d429",
+        "module.py": "8ab079026b10d512a7853e63de89d715a0cd3889716056d9628e51143c0acbcf",
         "extender.py": "b550ae48174a3285279adafa956b4868167abb79f510fd3210abcc1876e4e8bd",
-        "strings.tsv": "0b65d96b0e879ebec8c9bc6770ff77a6ddbff8c1e4a33d998e05f2aaeaf16770"
+        "mesh.py": "246def3826f712d0c2a39a6695a7c34bbc763c65ee2b8105c746b5016d6187f6",
+        "strings.tsv": "b1f289522028105558fdf76337292ea992eddc30b012f4a2bf14ad0f48c47118"
       }
     },
     {

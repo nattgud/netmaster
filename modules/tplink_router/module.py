@@ -128,6 +128,7 @@ class Module(ModuleBase):
         self.band_error: dict[str, str] = {}    # "5g" -> why the router did not tell about that band
         self.absent: set[str] = set()       # "6g", a form: what this router does not have, so it is asked once
         self.more_ts = 0.0
+        self.mesh = _sibling("mesh").Mesh(self)
         self.was: dict[str, dict] = self._saved("wifi_before.json", dict)   # "2g" -> what tune() changed, as it was before the first change
         self.can: dict[str, dict] = self._saved("can_set.json", dict)       # "2g/channel" -> how this router takes it, or that it does not
         self.off_until: dict[str, float] = self._saved("wifi_off.json", float)  # "2g" -> when to turn it on again
@@ -302,6 +303,7 @@ class Module(ModuleBase):
                     pass
             if time.time() - self._radio_ts > (300 if main else 900):
                 self._read_radio(r)
+                self.mesh.read(r)
             if not self.audit_ts or time.time() - self.audit_ts > self.ctx.cfg.audit_interval_h * 3600:
                 audit = self._audit(r)
             return (rows if isinstance(rows, list) else []), devs, audit
@@ -313,6 +315,7 @@ class Module(ModuleBase):
             await self._read_loop()
         finally:
             side.cancel()
+            self.mesh.stop()
 
     async def _read_loop(self) -> None:
         while True:
@@ -929,6 +932,15 @@ class Module(ModuleBase):
         armed = time.time() - self.armed.get(f"{aid}/{value}", 0) < CONFIRM_S
         return {"id": aid, "value": value, "label": sure if armed else label, **({"style": "danger"} if armed else {})}
 
+    def confirmed(self, aid: str, value: str) -> bool:
+        """Is this the second press? The first one only changes the button."""
+        k = f"{aid}/{value}"
+        self.panel_rev += 1
+        if time.time() - self.armed.pop(k, 0) < CONFIRM_S:
+            return True
+        self.armed[k] = time.time()
+        return False
+
     def panel(self) -> dict | None:
         if not self.ready:
             return None
@@ -955,13 +967,16 @@ class Module(ModuleBase):
         again = time.time() - self.restarted < 120 and self.ctx.expected(self.host)
         rows.append({"label": name, "value": "restarting, back in about two minutes" if again else self.last_error or kind, "state": "" if again or not self.last_error else "down" if self._fails else "degraded",
                      "actions": [*([{"id": "read_wifi", "label": "Try again"}] if self.last_error and not again else []), self._button("restart", "", "Restart", "Yes, restart it")]})
-        return {"panels": [{"id": "wifi-control", "place": "network/wifi", "place_label": "Wi-Fi", "list": "wifi-control", "title": "Wi-Fi on and off", "rows": rows,
+        mesh = self.mesh.panel()
+        return {"panels": [*([mesh] if mesh else []), {"id": "wifi-control", "place": "network/wifi", "place_label": "Wi-Fi", "list": "wifi-control", "title": "Wi-Fi on and off", "rows": rows,
                             "note": "Devices on a Wi-Fi that is turned off lose contact until it is on again. A restart takes about two minutes, and the main router takes the internet with it."}]}
 
     def device_actions(self, mac: str, ip: str | None) -> list[dict] | None:
         """The same buttons on the router itself in the device list."""
-        if not ip or ip != self.host or not self.ready:
+        if not self.ready:
             return None
+        if not ip or ip != self.host:
+            return self.mesh.unit_actions(mac) or None
         return [*(self._switch(b, on, name) for b, name in BANDS.items() if (on := self.radio.get(b)) is not None and not self.extender and not (on and self._can(b, "enable") == [])),
                 self._button("restart", "", "Restart", "Yes, restart it")]
 
@@ -988,15 +1003,14 @@ class Module(ModuleBase):
             await self.ctx.to_thread(self.turn_on, self.ctx.device, v)
             return " "
         if action_id == "restart":
-            k = "restart/"
-            if time.time() - self.armed.get(k, 0) > CONFIRM_S:
-                self.armed[k] = time.time()
-                self.panel_rev += 1
+            if not self.confirmed(action_id, ""):
                 return " "
-            self.armed.pop(k, None)
             await self.ctx.to_thread(self.restart, self.ctx.device)
             self.restarted = time.time()
             self.panel_rev += 1
+            return " "
+        if action_id.startswith("mesh_"):
+            await self.mesh.action(action_id, v)
             return " "
         raise ValueError("This module has no such action")
 

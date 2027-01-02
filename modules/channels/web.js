@@ -246,6 +246,7 @@ export default function setup(nm) {
       ${row('Channel in use', n.load != null ? `${n.load} %` : '')}
       ${row('Address', esc(n.id))}
       ${n.clash.length ? row('Shares channels with', asIs(n.clash.join(', '))) : ''}</dl>
+      ${n.own && !n.ssid ? '<div class="muted">Your own router sends it, usually to link mesh units or extenders. It does not count as a disturbance.</div>' : ''}
       ${n.own && n.zigbee ? '<div class="st-down">Overlaps your Zigbee channel</div>' : ''}`;
   }
   let tipFor = null;
