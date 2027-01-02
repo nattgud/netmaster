@@ -165,6 +165,7 @@ class ModuleManager:
         self.l2 = self.geo = None           # packet access and traceroute, set by app
         self.status_fn = lambda: {}         # the same status the web page gets, set by app
         self.instances: dict[str, ModuleBase] = {}
+        self.born: dict[str, int] = {}          # when each of them started (ms)
         self.tasks: dict[str, asyncio.Task] = {}
         self.load_errors: dict[str, str] = {}
         self.traffic: dict[str, dict] = {}
@@ -399,6 +400,7 @@ class ModuleManager:
                 continue
             self.load_errors.pop(key, None)
             self.instances[key] = inst
+            self.born[key] = time.time_ns() // 1_000_000
             self.tasks[key] = asyncio.create_task(self._guard(key, inst))
 
     async def _guard(self, mid: str, inst: ModuleBase) -> None:
@@ -770,11 +772,11 @@ class ModuleManager:
         return out
 
     # ---------- panels ----------
-    @staticmethod
-    def _panel_rev(insts: list[ModuleBase]) -> int | str | None:
-        """Changes whenever one of the module's devices has something new to draw."""
+    def _panel_rev(self, insts: list[ModuleBase]) -> str | None:
+        """Changes whenever one of the module's devices has something new to draw. A module counts from the start
+        again when it is updated or restarted, so when it started is part of it."""
         revs = [getattr(m, "panel_rev", 0) for m in insts]
-        return None if not any(revs) else revs[0] if len(revs) == 1 else "-".join(f"{m.ctx.device}.{r}" for m, r in zip(insts, revs))
+        return "-".join(f"{m.ctx.device}.{self.born.get(m.ctx.key, 0)}.{r}" for m, r in zip(insts, revs)) if any(revs) else None
 
     @staticmethod
     def _panel_id(pid: str, m: ModuleBase) -> str:
@@ -906,8 +908,12 @@ class ModuleManager:
         inst = self.instances.get(_key(mid, device)) if device else next(iter(self.of(mid)), None)
         if not inst:
             raise ValueError("Turn the module on first")
-        if aid not in {a["id"] for a in inst.meta.get("actions", [])}:
+        act = next((a for a in inst.meta.get("actions", []) if a["id"] == aid), None)
+        if not act:
             raise ValueError("Unknown action")
+        # a button that takes the network down for someone waits until nothing else is measuring or restarting
+        if act.get("disrupts") and (why := self.events.planned.busy()):
+            raise ValueError(why)
         return str(await inst.action(aid, value) or "Done")
 
     def install(self, mid: str, progress=lambda pct, step: None) -> dict:
@@ -991,6 +997,9 @@ class ModuleManager:
 
         async def go():
             try:
+                while self.events.planned.working():    # an update restarts the module, maybe in the middle of a change
+                    job["step"] = "Waiting for the network check"
+                    await asyncio.sleep(1)
                 await asyncio.to_thread(self.install, mid, progress)
                 if mid in self.instances or self._state().get(mid, {}).get("enabled"):
                     self.start(mid)  # an update: restart with the new code

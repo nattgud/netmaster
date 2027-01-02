@@ -334,11 +334,11 @@ class DnsMonitor:
                     extra += (f" Every device that uses {t.host} for DNS is affected. Restart the DNS service there, "
                               "or temporarily set the router's DNS to a public one such as 1.1.1.1.")
                 self.events.emit("disruption", "warning", f"{t.name} is not responding",
-                                 f"Lookups against {t.host} fail.{extra}", t.host)
+                                 f"Lookups against {t.host} fail.{extra}", t.host, about=t.key)
             elif new == "degraded":
-                self.events.emit("disruption", "notice", f"{t.name} is slow", t.problem(), t.host)
+                self.events.emit("disruption", "notice", f"{t.name} is slow", t.problem(), t.host, about=t.key)
             elif prev in ("down", "degraded"):
-                self.events.emit("disruption", "info", f"{t.name} is working again", "", t.host)
+                self.events.emit("disruption", "info", f"{t.name} is working again", "", t.host, about=t.key)
 
     def status(self) -> dict:
         return {"targets": [t.to_dict() for t in self.targets]}
@@ -381,7 +381,7 @@ class FreezeWatch:
             self.lost += 1
             self.gw_ok += gw_ok
             return
-        if self.lost >= self.MIN_LOST:
+        if self.lost >= self.MIN_LOST and not (self.events.planned and self.events.planned.covers(up.host)):
             dur = time.time() - self.start
             through = gw is not None and self.gw_ok >= self.lost * 0.8
             self.freezes.append({"ts": self.start, "s": round(dur), "gateway_ok": through})
@@ -470,7 +470,8 @@ class CallQuality:
                                 [(m["ts"], m["ms"], m["jitter"], m["loss"], m["load"], m["grade"])])
             except Exception:
                 pass
-        if self.net.local_down or ms is None:  # a full outage is already alerted by the network monitor
+        # a full outage is already alerted by the network monitor, and a planned restart is no news
+        if self.net.local_down or ms is None or self.events.planned and self.events.planned.covers("internet"):
             self._poor = 0
             return
         self._poor = self._poor + 1 if g == "poor" else 0

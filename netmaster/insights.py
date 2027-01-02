@@ -367,6 +367,8 @@ class SpeedTest:
     async def run(self) -> None:
         await asyncio.sleep(30)
         while True:
+            while self.events.planned and self.events.planned.busy():   # it would measure the wrong thing, and disturb
+                await asyncio.sleep(5)
             await self.test()
             await asyncio.sleep(self.cfg.speedtest_interval_min * 60)
 

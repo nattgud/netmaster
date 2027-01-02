@@ -396,8 +396,9 @@ class Module(ModuleBase):
         return ""
 
     def alerts(self) -> None:
+        gw = self.ctx.gateway or ""
         for g in self.groups:
-            if g["id"] not in ("2g", "5g", "6g"):
+            if g["id"] not in ("2g", "5g", "6g") or self.ctx.expected(gw, g["id"]):     # the bands are the main router's
                 continue
             t = self.turn(g["id"], g["state"] == "down", g["of"] >= FEW and g["share"] >= 0.5)
             if t == "on":
@@ -407,7 +408,7 @@ class Module(ModuleBase):
             elif t == "off":
                 self.ctx.emit("disruption", "info", f"Devices answer again on {g['label']}", f"{g['up']} of {g['of']} devices answer.",
                               f"wifi_health:{g['id']}", kind="wifi_band_up")
-        t = self.turn("flood", self.flood(), not self.loops)
+        t = None if self.ctx.expected(gw) else self.turn("flood", self.flood(), not self.loops)
         if t == "on":
             n, ip, x = self.loops[0]
             self.ctx.emit("disruption", "warning", f"{n} asks the same thing over and over", f"{x:.0f} times per second, and all the others answer. Devices on the Wi-Fi do not get through. Pull its plug for a minute. {ip}",
@@ -424,7 +425,11 @@ class Module(ModuleBase):
 
         async def go() -> None:
             try:
-                await work()
+                while r := self.ctx.restarting():       # measured now, it would only tell that the router is away
+                    self.say(f"Waiting for {r['name']} to come back", 0)
+                    await asyncio.sleep(1)
+                with self.ctx.network_work():
+                    await work()
             except Exception as e:
                 self.failed = str(e) or type(e).__name__
                 self.ctx.log.warning("%s failed: %s", label, e)

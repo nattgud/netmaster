@@ -188,7 +188,7 @@
     {
       "id": "netgear_log",
       "name": "NETGEAR router",
-      "version": "1.3.1",
+      "version": "1.4.0",
       "author": "NetMaster",
       "description": "Reads the log from a NETGEAR router or access point (tested with R6850), since it cannot send it, and alerts when it restarts. Tells which devices use its Wi-Fi, lets you turn the Wi-Fi off for a while and restart the router. With the module Network health it can also make the Wi-Fi faster. NETGEAR only lets one person in at a time, so it never logs out someone who is already logged in.",
       "provides": [
@@ -197,7 +197,7 @@
       ],
       "recognizes": "netgear|nighthawk|orbi",
       "requires": [],
-      "netmaster": "0.4.0",
+      "netmaster": "0.4.3",
       "description_i18n": {
         "sv": "Läser loggen från en NETGEAR-router eller accesspunkt (testad med R6850), eftersom den inte kan skicka den, och larmar när den startar om. Visar vilka enheter som använder dess wifi, låter dig stänga av wifi en stund och starta om routern. Med modulen Nätverkshälsa kan den också göra wifi snabbare. NETGEAR släpper bara in en person i taget, så den loggar aldrig ut någon som redan är inloggad.",
         "zh": "从 NETGEAR 路由器或接入点读取日志（已用 R6850 测试），因为它无法自行发送，并在其重启时发出警报。显示哪些设备使用其 Wi-Fi，可暂时关闭 Wi-Fi 并重启路由器。配合 网络健康模块，还可以让 Wi-Fi 更快。NETGEAR 一次只允许一人登录，因此它绝不会让已登录的人退出。",
@@ -207,8 +207,8 @@
         "fr": "Lit le journal d'un routeur ou point d'accès NETGEAR (testé avec R6850), car il ne peut pas l'envoyer, et alerte quand il redémarre. Indique quels appareils utilisent son Wi-Fi, permet d'éteindre le Wi-Fi un moment et de redémarrer le routeur. Avec le module Santé du réseau, il peut aussi rendre le Wi-Fi plus rapide. NETGEAR ne laisse entrer qu'une personne à la fois : il ne déconnecte donc jamais quelqu'un déjà connecté."
       },
       "sha256": {
-        "module.json": "a4ebe0e0b165e568f5168d8400bbaf4a877eff06ac079591fe03f5bb4ff5cf3c",
-        "module.py": "af7b66741cb4c2872524b8f7e64bc12ab6494065cc2579d113d0db48c529101a",
+        "module.json": "8fab40688cd3230afe2c03957b38e1273a84869682064f08b67e4988e00a3b11",
+        "module.py": "1278c68660c2fda8495f467d2f3667ce33e0c1dd752c642d5c1b48cb82db0a4f",
         "wifipages.py": "bd7e4ce668107d0f2a7a01a2034c65ac097c3c6a5a27a2eeb41cfa39ffb08467",
         "strings.tsv": "a8eabe729e25516c386fa8d047ac681bfe91c9fc6419fde5c57e62a7a22beba7"
       }
@@ -311,7 +311,7 @@
     {
       "id": "tplink_router",
       "name": "TP-Link router",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "author": "NetMaster",
       "description": "Reads the system log, connected clients and live traffic from a TP-Link router (Archer and Deco models supported by tplinkrouterc6u). Adds a security check of the router's settings and lets you pause a device's internet, turn the Wi-Fi off for a while and restart the router. With the module Network health it can also choose better Wi-Fi channels. Never logs you out: if you are logged in to the router's web page, it waits.",
       "provides": [
@@ -323,7 +323,7 @@
       "requires": [
         "tplinkrouterc6u>=5.0"
       ],
-      "netmaster": "0.4.0",
+      "netmaster": "0.4.3",
       "description_i18n": {
         "sv": "Läser systemloggen, anslutna enheter och trafik i realtid från en TP-Link-router (Archer- och Deco-modeller som stöds av tplinkrouterc6u). Kontrollerar routerns säkerhetsinställningar och låter dig pausa internet för en enhet, stänga av wifi en stund och starta om routern. Loggar aldrig ut dig: är du inloggad på routerns webbsida så väntar den. Med modulen Wi-Fi health kan den också välja bättre wifikanaler.",
         "zh": "读取 TP-Link 路由器（tplinkrouterc6u 支持的 Archer 和 Deco 型号）的系统日志、已连接设备和实时流量。检查路由器的安全设置，并可暂停设备上网、暂时关闭 Wi-Fi 和重启路由器。绝不会让你退出登录：如果你已登录路由器网页，它会等待。 配合 Wi-Fi health 模块还可选择更好的 Wi-Fi 信道。",
@@ -333,15 +333,15 @@
         "fr": "Lit le journal système, les appareils connectés et le trafic en direct d'un routeur TP-Link (modèles Archer et Deco pris en charge par tplinkrouterc6u). Vérifie la sécurité de ses réglages et permet de suspendre Internet pour un appareil, de couper le Wi-Fi un moment et de redémarrer le routeur. Ne vous déconnecte jamais : si vous êtes connecté à la page du routeur, il attend. Avec le module Wi-Fi health, il peut aussi choisir de meilleurs canaux."
       },
       "sha256": {
-        "module.json": "d1999daa48c4807c041ef0beee49872c2ddc132c7722009cd83fc1e492e886cf",
-        "module.py": "3a702ab822b6c90aec1605230f239122e966ee3f151ef802ad1fec3a5340c109",
+        "module.json": "d84ba2466cdec9057e1d10f6c1cedf13929da81d0365fabfe413ad6784929e9a",
+        "module.py": "f914f830afb8faa3cc3cf5801d1c546e67b33a8574954e47a872fd4f3dbd86b0",
         "strings.tsv": "965c1a4a0d77075bb8f4dc32d2333b5fe6960e5ce891bbde9cc7a6893401e290"
       }
     },
     {
       "id": "unifi",
       "name": "UniFi",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "author": "NetMaster",
       "description": "Reads your UniFi access points and Wi-Fi from the UniFi controller: a UniFi OS console (Cloud Key, Dream Machine, Cloud Gateway, Express) or your own UniFi Network application. Shows every access point with its clients, channels, how busy each channel is and its firmware, and every Wi-Fi device with its access point, band, signal and experience. Finds problems such as a busy channel, overlapping channels, weak devices and access points that stop responding. Blink an access point's light to find it, restart it, reconnect or block a device. Adds signal and access point to NetMaster's device list.",
       "provides": [
@@ -349,7 +349,7 @@
       ],
       "recognizes": "ubiquiti|unifi",
       "requires": [],
-      "netmaster": "0.3.0",
+      "netmaster": "0.4.3",
       "description_i18n": {
         "sv": "Läser dina UniFi-accesspunkter och ditt Wi-Fi från UniFi-kontrollern: en UniFi OS-konsol (Cloud Key, Dream Machine, Cloud Gateway, Express) eller din egen UniFi Network-app. Visar varje accesspunkt med dess enheter, kanaler, hur upptagen varje kanal är och dess firmware, och varje Wi-Fi-enhet med dess accesspunkt, band, signal och upplevelse. Hittar problem som en upptagen kanal, kanaler som överlappar, svaga enheter och accesspunkter som slutar svara. Blinka en accesspunkts lampa för att hitta den, starta om den, anslut om eller blockera en enhet. Lägger till signal och accesspunkt i NetMasters enhetslista.",
         "zh": "从 UniFi 控制器读取你的 UniFi 接入点和 Wi-Fi：UniFi OS 控制台（Cloud Key、Dream Machine、Cloud Gateway、Express）或你自己的 UniFi Network 应用。显示每个接入点及其设备、信道、每个信道的繁忙程度和固件，以及每台 Wi-Fi 设备所连的接入点、频段、信号和体验。发现信道繁忙、信道重叠、信号弱的设备和停止响应的接入点等问题。让接入点的指示灯闪烁以找到它、重启它、让设备重新连接或屏蔽设备。在 NetMaster 的设备列表中加入信号和接入点。",
@@ -359,8 +359,8 @@
         "fr": "Lit vos points d'accès UniFi et votre Wi-Fi depuis le contrôleur UniFi : une console UniFi OS (Cloud Key, Dream Machine, Cloud Gateway, Express) ou votre propre application UniFi Network. Affiche chaque point d'accès avec ses appareils, ses canaux, l'occupation de chaque canal et son firmware, et chaque appareil Wi-Fi avec son point d'accès, sa bande, son signal et son expérience. Repère les problèmes comme un canal saturé, des canaux qui se chevauchent, des appareils au signal faible et des points d'accès qui ne répondent plus. Faites clignoter le voyant d'un point d'accès pour le trouver, redémarrez-le, reconnectez ou bloquez un appareil. Ajoute le signal et le point d'accès à la liste des appareils de NetMaster."
       },
       "sha256": {
-        "module.json": "da89dc8ab06192484ae8016c3750d9fba1666dc82909290cd56baf49338c1679",
-        "module.py": "32964f25e8412adbea333ee509294f46f0024e61c8422963638a997db128d9a6",
+        "module.json": "06e286f586512e7d2b7159cc86c94323e6836aa6752ee28ed770f43afd1b0245",
+        "module.py": "9c7606f6cbab1b6e94a339e4e66cc42617ee9f686c4525045dbf256794e6f67b",
         "strings.tsv": "3ea1e22b68d891781ac437e5e52da2fffa7b7e3322dc4d1a7af1139d4e7360eb",
         "web.js": "55530394356c115e890830d160792ed1f6dcafa5ddd4e72c8c3a495c479dd511",
         "web.css": "9e849a2a0748935ae7b543acf3b9bbba848cea4ef633ea986f02b68d887b84c2"
@@ -418,14 +418,14 @@
     {
       "id": "wifi_health",
       "name": "Network health",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "author": "NetMaster",
       "description": "Checks the internet, cables and addresses, the routers and their settings, the Wi-Fi channels and every device, and says in plain words what is wrong, what can be better and what to do, with the measured values for those who want them. Can fix much of it by itself. Also alerts when a whole Wi-Fi band stops answering.",
       "provides": [
         "network_check"
       ],
       "requires": [],
-      "netmaster": "0.4.2",
+      "netmaster": "0.4.3",
       "description_i18n": {
         "sv": "Kontrollerar internet, kablar och adresser, routrarna och deras inställningar, wifi-kanalerna och alla enheter, och säger med enkla ord vad som är fel, vad som kan bli bättre och vad du kan göra. Alla mätvärden finns med för den som vill se dem. Kan laga mycket av det själv. Larmar också när ett helt wifi-band slutar svara.",
         "zh": "检查互联网、网线和地址、路由器及其设置、Wi-Fi 信道和每台设备，并用通俗的话说明哪里有问题、哪里可以改进以及该怎么做，同时提供测量数值。很多问题可以自动修复。当整个 Wi-Fi 频段停止响应时也会发出警报。",
@@ -435,14 +435,14 @@
         "fr": "Vérifie internet, les câbles et les adresses, les routeurs et leurs réglages, les canaux Wi-Fi et chaque appareil, et dit simplement ce qui ne va pas, ce qui peut être amélioré et quoi faire, avec les valeurs mesurées pour ceux qui les veulent. Peut en réparer une grande partie seul. Prévient aussi quand une bande Wi-Fi entière ne répond plus."
       },
       "sha256": {
-        "module.json": "cec2c1f098f43f938dfa454198c3eca4ad007f2fbbe177073f42c8b8470d536e",
-        "module.py": "f6d69d6b08b6e9cf7a807aed25b9fa2c6b868715fa42e9ef843cae0ddd529631",
+        "module.json": "d98e2f4386d137d800929e4f28f9917bf21b0460004f55078d2f98df5a2a893e",
+        "module.py": "dfcb57ecfde94a010e2139e3e058032c3e3f61ced8ff51ec46a868e89c763b12",
         "report.py": "8557b5270e8344d2cd487d0627d3daf4be4eb81dc1d752b23f4745d4153f8af6",
         "plan.py": "afac15428e6c8c1265d9ba8b64a2d83a92c163dd1b0bef95d353e3e82cf0bfdd",
         "deep.py": "d11969a177b2d63e68f43aa14187ba455ca877d3038315658a8829957b713ac3",
         "web.js": "1b32a6041441668389e4c4d5ab655032809eb7330d1bba825b48de287185a5a3",
         "web.css": "ba579a28893eb7d67875deb5c0379f1bf8fce0cd42fcdbd7813d82f316bdaf53",
-        "strings.tsv": "2092b4de5535baf9eeec1a896b7b9f3c278a6a83dbe5c032c0a6949e36ce8565"
+        "strings.tsv": "999d3311dbd06292721d356b8398e1284c7e4d15bb424bc09a74712bbf5c3ab0"
       }
     }
   ]

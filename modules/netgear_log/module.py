@@ -6,6 +6,7 @@ import html
 import http.client
 import importlib.util
 import json
+import math
 import re
 import ssl
 import sys
@@ -262,6 +263,8 @@ class Module(ModuleBase):
             self.ctx.add_log(msg, self.host, alarm=not first, ts=ts)
             if first:
                 continue
+            if msg.startswith("[Initialized") and self.ctx.was_restarted(self.host, ts):
+                continue        # NetMaster did it
             if msg.startswith("[Initialized"):
                 self.ctx.emit("disruption", "warning", f"{name} restarted",
                               f"The router rebooted at {time.strftime('%H:%M', time.localtime(ts))}.", self.host)
@@ -401,7 +404,7 @@ class Module(ModuleBase):
             raise ValueError("NetMaster cannot control that router")
         if self._own_wifi():
             raise ValueError("NetMaster's own computer uses Wi-Fi, so it could lose contact in the middle. Connect it with a cable first.")
-        with self._login() as s:
+        with self.ctx.expect(self.host, "wifi", () if band == "all" else (band,)), self._login() as s:
             w = wp.Wifi.read(s)
             self._keep(w)
             want = pick(w)
@@ -503,14 +506,16 @@ class Module(ModuleBase):
             self._save("wifi_off.json", self.off_until)     # before it goes off, so a crash cannot leave it off
         elif self.off_until.pop(band, None):
             self._save("wifi_off.json", self.off_until)
-        self._set_radio(band, False)
+        with self.ctx.expect(self.host, "wifi", (band,), seconds or math.inf):
+            self._set_radio(band, False)
 
     def turn_on(self, where: str, band: str) -> None:
         """Turns a band on. If it fails, it is tried again until it works."""
         if where != self.ctx.device or not self.ready:      # also right after a start, before the pages have been read
             raise ValueError("NetMaster cannot control that router")
         self.off_until[band] = time.time()
-        self._set_radio(band, True)
+        with self.ctx.expect(self.host, "wifi", (band,)):
+            self._set_radio(band, True)
         self.off_until.pop(band, None)
         self.radio_error.pop(band, None)
         self._save("wifi_off.json", self.off_until)
@@ -518,7 +523,7 @@ class Module(ModuleBase):
     def restart(self, where: str) -> None:
         """Restarts the router."""
         self._mine(where)
-        with self._login() as s:
+        with self.ctx.expect(self.host), self._login() as s:
             wp.restart(s)
 
     async def _keep_wifi(self) -> None:

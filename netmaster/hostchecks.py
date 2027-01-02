@@ -110,10 +110,10 @@ class HostChecks:
         if new == "down":
             self.events.emit("disruption", "warning", f"{name} stopped answering",
                              f"{ip} has not answered {what} for the last {st['fails']} checks "
-                             f"({fmt_duration(st['fails'] * INTERVAL_S)}).", c["mac"], kind="host_down")
+                             f"({fmt_duration(st['fails'] * INTERVAL_S)}).", c["mac"], kind="host_down", about=c["id"])
         elif prev == "down":
             self.events.emit("disruption", "info", f"{name} answers again",
-                             f"It was down for {fmt_duration(dur)}.", c["mac"], kind="host_up")
+                             f"It was down for {fmt_duration(dur)}.", c["mac"], kind="host_up", about=c["id"])
 
     async def run(self) -> None:
         self._wake = asyncio.Event()

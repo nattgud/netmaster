@@ -98,11 +98,11 @@ class Inventory:
                         continue
                     name = d.get("name") or d.get("hostname") or d.get("vendor") or mac
                     if on:
-                        self.events.emit("presence", "notice", f"{name} came online", f"IP {d.get('ip')}.", mac)
+                        self.events.emit("presence", "notice", f"{name} came online", f"IP {d.get('ip')}.", mac, about="presence", back=True)
                     else:
                         seen = time.strftime("%H:%M", time.localtime(d.get("last_seen") or 0))
                         self.events.emit("presence", "notice", f"{name} went offline",
-                                         f"Last seen {seen} (no sign of it for {self.OFFLINE_S // 60} min).", mac)
+                                         f"Last seen {seen} (no sign of it for {self.OFFLINE_S // 60} min).", mac, about="presence")
                 self.look_for_moved()
             except Exception:
                 log.exception("Presence check failed")

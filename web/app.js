@@ -344,7 +344,11 @@ function renderOvState(bad = state.ovBad || []) {
   if (!state.status) return;
   state.ovBad = bad;
   const u = state.update, todo = [];  // [class, text, where it leads]
-  for (const c of bad) if (!c.sec && (c.state === 'down' || c.state === 'degraded')) todo.push([c.state, `<b>${c.label}</b>: <span>${c.value}</span>`, c.go]);
+  // A restart NetMaster makes itself is said as one calm line, instead of everything it takes down for a moment
+  const away = (state.status.planned || []).filter((p) => p.what === 'restart');
+  const due = (c) => away.some((p) => p.wide || c.label === 'Access points');
+  for (const p of away) todo.push(['', `<b>${esc(p.name)} is restarting</b> · <span>alerts wait until it is back</span>`, `ip:${p.host}`]);
+  for (const c of bad) if (!c.sec && !due(c) && (c.state === 'down' || c.state === 'degraded')) todo.push([c.state, `<b>${c.label}</b>: <span>${c.value}</span>`, c.go]);
   for (const m of state.status.modules || []) for (const a of m.attention || []) todo.push([a.state === 'down' ? 'down' : 'degraded', `<b>${esc(a.label)}</b>${a.value ? `: ${mpParts(a.value)}` : ''}`, `mod:${m.id}/${a.panel || 'main'}`]);
   for (const [id, text] of state.secFound) todo.push(['degraded', `<span>${esc(text)}</span>`, `sec:${id}`]);
   if (u?.updating) todo.push(['', `<b>Updating to ${esc(u.updating)}…</b> <span class="muted small">This page reloads by itself.</span>`, 'update']);
@@ -3701,6 +3705,10 @@ async function mpLoadView(m) {
   const js = (m.web || []).find((f) => f.endsWith('.js'));
   if (!js) { delete mpViews[m.id]; return; }
   if (mpViews[m.id]?.ver === m.version) return;
+  if (mpViews[m.id]) {  // updated: the old version's buttons and details sheet must not live on
+    for (const k of mpListeners.keys()) if (k.startsWith(`${m.id}|`)) mpListeners.set(k, null);
+    if (mpSheetFor === m.id) mpCloseSheet();
+  }
   for (const css of (m.web || []).filter((f) => f.endsWith('.css'))) {
     let l = document.querySelector(`link[data-mp-css="${CSS.escape(`${m.id}/${css}`)}"]`);
     if (!l) { l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.mpCss = `${m.id}/${css}`; document.head.append(l); }
@@ -3714,7 +3722,7 @@ async function mpLoadView(m) {
     mpViews[m.id] = { ver: m.version, views: {} };
   }
 }
-const mpListeners = new Set();  // [module id, type] already wired
+const mpListeners = new Map();  // "module id|type|selector", wired once → what the module's current version does
 function mpHelpers(mid) {
   const mine = (t) => t.closest(`.mod-panel[data-mp="${CSS.escape(mid)}"]`) || (t.closest('#mp-sheet') && mpSheetFor === mid);
   return {
@@ -3741,11 +3749,12 @@ function mpHelpers(mid) {
     // events inside the module's own panels and its details sheet: nm.on('click', '[data-x]', (e, el) => …)
     on: (type, sel, fn) => {
       const k = `${mid}|${type}|${sel}`;
-      if (mpListeners.has(k)) return;
-      mpListeners.add(k);
+      const wired = mpListeners.has(k);
+      if (!mpListeners.get(k)) mpListeners.set(k, fn);
+      if (wired) return;
       document.addEventListener(type, (e) => {
         const t = e.target.closest?.(sel);
-        if (t && mine(t)) fn(e, t);
+        if (t && mine(t)) mpListeners.get(k)?.(e, t);
       });
     },
     // the details sheet at the side (as for a network device); draw() → {title, state, html}, drawn again on updates
@@ -4006,13 +4015,16 @@ function mpSettings(mid) {
 function renderModPanels(mods) {
   if (!$('#ov-grid')) return;
   const live = (mods || []).filter((m) => m.enabled && m.panel);
+  // Just updated or restarted, and not done with its first round: what it drew before stays until then.
+  const starting = (mods || []).filter((m) => m.enabled && m.running && !m.panel && !m.last_ok && !m.last_error);
   for (const el of $$('.mod-panel[data-mp]')) {
-    if (!live.some((m) => m.id === el.dataset.mp)) { delete modPanelRev[el.dataset.mp]; delete mpOwn[el.dataset.mp]; el.replaceWith(); }
+    if (![...live, ...starting].some((m) => m.id === el.dataset.mp)) { delete modPanelRev[el.dataset.mp]; delete mpOwn[el.dataset.mp]; el.replaceWith(); }
   }
   mpShowBoxes();
   for (const m of live) {
-    if (modPanelRev[m.id] === m.panel) continue;
-    modPanelRev[m.id] = m.panel;
+    const rev = `${m.version}/${m.panel}`;
+    if (modPanelRev[m.id] === rev) continue;
+    modPanelRev[m.id] = rev;
     Promise.all([api(`/api/modules/${encodeURIComponent(m.id)}/panel`), mpLoadView(m)]).then(([data]) => {
       mpData[m.id] = [m, data];
       mpDraw(m, data);

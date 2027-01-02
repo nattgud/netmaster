@@ -1,9 +1,9 @@
 {
   "id": "tplink_router",
   "name": "TP-Link router",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "recognizes": "tp-?link|archer|deco",
-  "netmaster": "0.4.0",
+  "netmaster": "0.4.3",
   "author": "NetMaster",
   "description": "Reads the system log, connected clients and live traffic from a TP-Link router (Archer and Deco models supported by tplinkrouterc6u). Adds a security check of the router's settings and lets you pause a device's internet, turn the Wi-Fi off for a while and restart the router. With the module Network health it can also choose better Wi-Fi channels. Never logs you out: if you are logged in to the router's web page, it waits.",
   "provides": ["router", "logs", "wifi"],
@@ -20,9 +20,9 @@
     {"key": "interval_s", "label": "Read every (seconds)", "type": "number", "default": 10}
   ],
   "actions": [
-    {"id": "wifi_off", "label": "Turn off", "panel_only": true},
-    {"id": "wifi_on", "label": "Turn on now", "panel_only": true},
-    {"id": "restart", "label": "Restart", "panel_only": true},
+    {"id": "wifi_off", "label": "Turn off", "panel_only": true, "disrupts": true},
+    {"id": "wifi_on", "label": "Turn on now", "panel_only": true, "disrupts": true},
+    {"id": "restart", "label": "Restart", "panel_only": true, "disrupts": true},
     {"id": "read_wifi", "label": "Try again", "panel_only": true}
   ]
 }

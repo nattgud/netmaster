@@ -109,7 +109,7 @@ colours that read on both dark and light backgrounds. "rows" are listed under it
 NetMaster 0.2.17+: a row may add "detail" (raw text behind a click) and "actions" (buttons, see below).
 "actions": [{"id", "label", "value", "style": "primary" | "danger", "options": [{"value", "label"}]}] are
 buttons; the id must be one of the module's actions in module.json (add "panel_only": true there to keep
-it out of the Settings card), and action(id, value) gets the value or the chosen option.
+it out of the Settings card, and "disrupts": true when it takes a router or Wi-Fi down, see ctx.expect()), and action(id, value) gets the value or the chosen option.
 "sections": [{"id", "title", "badge", "open", "note", "actions", "rows", "filter", "countdown"}] are
 folds under the picture that stay open or closed while the panel updates; "filter": true adds a search
 box and a problems-only choice. "countdown": {"seconds", "label"} ticks down on the page by itself.
@@ -343,6 +343,32 @@ class Context:
         """An event. category: security|disruption|presence|system. severity: info|notice|warning|critical.
         kind: a fixed id for the type of alert (lowercase, _), used by automations such as Home Assistant."""
         self._m.events.emit(category, severity, title, detail, key or self.id, kind=kind)
+
+    # --- restarts and changes NetMaster makes itself ---
+    def expect(self, host: str, what: str = "restart", bands: tuple = (), seconds: float | None = None, wide: bool = False):
+        """with ctx.expect(ip): send the restart. NetMaster then holds back the alerts it causes until the router is
+        back, and alerts if it does not come back. what="wifi": only its Wi-Fi, or these bands ("2g", "5g", "6g"), for
+        that many seconds (math.inf: until it is turned on), or else just while the block runs. wide: everything behind it loses contact too (known by
+        itself for the main router). If the block raises, nothing is expected. Mark the button in module.json with
+        "disrupts": true, so it cannot be pressed in the middle of something. NetMaster 0.4.3+."""
+        return self._m.events.planned.expect(host, self.router_name(host), what, tuple(bands), seconds, wide)
+
+    def expected(self, host: str, band: str | None = None) -> bool:
+        """Is this router, or this band of it, away because of something planned, or only just back? NetMaster 0.4.3+."""
+        return self._m.events.planned.affects(host, band)
+
+    def was_restarted(self, host: str, ts: float) -> bool:
+        """Did NetMaster itself restart this router around that time? NetMaster 0.4.3+."""
+        return self._m.events.planned.was_restarted(host, ts)
+
+    def restarting(self) -> dict | None:
+        """A router that is restarting now, {"name", "host", "until"}: wait before measuring. NetMaster 0.4.3+."""
+        return self._m.events.planned.restarting()
+
+    def network_work(self):
+        """with ctx.network_work(): around a job that measures or changes the network as a whole. Meanwhile no button
+        restarts a router, no module is updated and no speed test runs. NetMaster 0.4.3+."""
+        return self._m.events.planned.work(self.key)
 
     def record(self, key: str, value: float, label: str = "", unit: str = "") -> None:
         """A measurement to keep history for (at most one per minute is stored, kept 30 days). Every key gets

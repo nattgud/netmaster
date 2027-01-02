@@ -665,10 +665,12 @@ class Module(ModuleBase):
             if not d:
                 raise ValueError("The controller does not know that device")
             if action_id == "restart":
-                if a.mode == "integration":
-                    await self.ctx.to_thread(a.iaction, f"devices/{d['_id']}", {"action": "RESTART"})
-                else:
-                    await self.ctx.to_thread(a.cmd, "devmgr", {"cmd": "restart", "mac": v, "reboot_type": "soft"})
+                # what hangs on a switch or gateway is not known here, so all of it may lose contact
+                with self.ctx.expect(d["ip"] or v, wide=not d["ap"]):
+                    if a.mode == "integration":
+                        await self.ctx.to_thread(a.iaction, f"devices/{d['_id']}", {"action": "RESTART"})
+                    else:
+                        await self.ctx.to_thread(a.cmd, "devmgr", {"cmd": "restart", "mac": v, "reboot_type": "soft"})
                 self.now_read = True
                 return f"{d['name']} restarts. It is back in about two minutes; its devices move to other access points meanwhile."
             on = not d["locating"]

@@ -12,6 +12,7 @@ import asyncio
 import hashlib
 import inspect
 import json
+import math
 import re
 import sys
 import threading
@@ -285,7 +286,7 @@ class Module(ModuleBase):
                     self.last_error = str(e)
                     await self.ctx.sleep(max(0, BUSY_S - interval))
                 except Exception as e:
-                    self._fails += 1
+                    self._fails = self._fails + 1 if not self.ctx.expected(self.host) else min(self._fails, 2)
                     self.error(e)
                     if self._fails == 3 and self.main:
                         self.ctx.emit("system", "warning", "Cannot read the main router log", self.last_error, self.host or "")
@@ -688,10 +689,11 @@ class Module(ModuleBase):
                     except Exception:
                         pass
                 if slow:
-                    try:
-                        r.reboot()          # the router only uses it after a restart
-                    except Exception:       # it may have begun by itself
-                        pass
+                    with self.ctx.expect(self.host):
+                        try:
+                            r.reboot()      # the router only uses it after a restart
+                        except Exception:   # it may have begun by itself
+                            pass
                 return
             if not put(r, {k: old[k] for k in todo}, place, rest):
                 raise RuntimeError("The router did not accept the change, and it is not certain that everything is as before. Check its Wi-Fi settings.")
@@ -703,7 +705,8 @@ class Module(ModuleBase):
             raise RuntimeError("The router did not accept the change, so it is as before")
         try:
             before = self.radio_set.get(band, {}).get("boost")
-            self._with(work)
+            with self.ctx.expect(self.host, "wifi", () if band == "all" else (band,)):
+                self._with(work)
             if slow and self.radio_set.get(band, {}).get("boost") != before:
                 self.restarted = time.time()
                 self._wait_back()
@@ -735,13 +738,15 @@ class Module(ModuleBase):
             self._save("wifi_off.json", self.off_until)     # before it goes off, so a crash cannot leave it off
         elif self.off_until.pop(band, None):
             self._save("wifi_off.json", self.off_until)
-        self._set_radio(band, False)
+        with self.ctx.expect(self.host, "wifi", (band,), seconds or math.inf):
+            self._set_radio(band, False)
 
     def turn_on(self, where: str, band: str) -> None:
         """Turns a band on. If it fails, it is tried again until it works. Blocking."""
         self._mine(where)
         self.off_until[band] = time.time()
-        self._set_radio(band, True)
+        with self.ctx.expect(self.host, "wifi", (band,)):
+            self._set_radio(band, True)
         self.off_until.pop(band, None)
         self.radio_error.pop(band, None)
         self._save("wifi_off.json", self.off_until)
@@ -749,7 +754,7 @@ class Module(ModuleBase):
     def restart(self, where: str) -> None:
         """Restarts the router. Blocking."""
         self._mine(where)
-        with self._lock:
+        with self._lock, self.ctx.expect(self.host):
             r = self._client()
             try:
                 r.reboot()                  # no logout: it is already going down

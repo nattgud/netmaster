@@ -100,6 +100,9 @@ async def lifespan(app: FastAPI):
     s.services = Services(cfg, events)
     from .hostchecks import HostChecks
     s.checks = HostChecks(db, events, inventory, net)
+    from .planned import Planned
+    s.planned = Planned(events, net, inventory)
+    s.planned.traffic = lambda: s.modules.traffic
     inventory.on_move = [s.checks.move, push.move]
     from .hostflows import HostFlows
     from .geo import Geo
@@ -122,7 +125,7 @@ async def lifespan(app: FastAPI):
         net.run(), dnsm.run(), freeze.run(), _prune_loop(cfg, db), _status_loop(app),
         inventory.run_poll(), inventory.run_sweep(), inventory.run_names(), dhcp.run(), dnsguard.run(), refresh_oui(),
         s.ports.run(), s.exposure.run(), s.speed.run(), s.services.run(), s.hostflows.run(),
-        s.calls.run(), inventory.run_presence(), s.updater.run(), s.checks.run(),
+        s.calls.run(), inventory.run_presence(), s.updater.run(), s.checks.run(), s.planned.run(),
     )]
     s.modules.start_all()
     sniffer.start()
@@ -155,7 +158,7 @@ def _status(app: FastAPI) -> dict:
         },
         "push": s.push.status(),
         "services": s.services.status() + s.modules.services(), "speedtest": s.speed.status(), "update": s.updater.status(),
-        "lists": {k: getattr(s.cfg, k) for k in LISTS},
+        "lists": {k: getattr(s.cfg, k) for k in LISTS}, "planned": s.planned.status(),
         "checks": s.checks.status(), "ports": s.ports.status(), "exposure": s.exposure.status(), "host_flows": s.hostflows.status() if host.IS_WIN else None,
     }
 
